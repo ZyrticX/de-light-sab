@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Edit, Users, MapPin, Phone } from 'lucide-react';
+import { Plus, Search, Edit, Users, MapPin, Phone, Building2 } from 'lucide-react';
 import CustomerForm from '../components/customers/CustomerForm';
 
 export default function Customers() {
@@ -120,6 +120,26 @@ export default function Customers() {
                 <div className="pt-3 border-t">
                   <span className="text-xs text-gray-500">אזור חלוקה: </span>
                   <span className="text-sm font-medium">{customer.delivery_zone}</span>
+                </div>
+              )}
+
+              {customer.branches && customer.branches.length > 0 && (
+                <div className="pt-3 border-t">
+                  <div className="flex items-center gap-2 text-sm font-medium mb-2">
+                    <Building2 className="w-4 h-4 text-gray-500" />
+                    <span>סניפים ({customer.branches.length})</span>
+                  </div>
+                  <div className="space-y-2">
+                    {customer.branches.slice(0, 2).map((branch, idx) => (
+                      <div key={idx} className="text-xs bg-white p-2 rounded border">
+                        <p className="font-medium text-gray-700">{branch.branch_name}</p>
+                        <p className="text-gray-500">{branch.address}</p>
+                      </div>
+                    ))}
+                    {customer.branches.length > 2 && (
+                      <p className="text-xs text-gray-500">ועוד {customer.branches.length - 2} סניפים...</p>
+                    )}
+                  </div>
                 </div>
               )}
 

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { X } from 'lucide-react';
+import { X, Plus, Trash2 } from 'lucide-react';
 
 export default function CustomerForm({ customer, onClose }) {
   const [formData, setFormData] = useState(customer || {
@@ -20,7 +20,8 @@ export default function CustomerForm({ customer, onClose }) {
     delivery_zone: 'מרכז',
     credit_limit: 0,
     payment_terms: 'שוטף+30',
-    status: 'פעיל'
+    status: 'פעיל',
+    branches: []
   });
 
   const queryClient = useQueryClient();
@@ -37,6 +38,33 @@ export default function CustomerForm({ customer, onClose }) {
       onClose();
     },
   });
+
+  const addBranch = () => {
+    setFormData({
+      ...formData,
+      branches: [...(formData.branches || []), {
+        branch_name: '',
+        address: '',
+        city: '',
+        contact_person: '',
+        phone: '',
+        email: ''
+      }]
+    });
+  };
+
+  const updateBranch = (index, field, value) => {
+    const newBranches = [...(formData.branches || [])];
+    newBranches[index][field] = value;
+    setFormData({ ...formData, branches: newBranches });
+  };
+
+  const removeBranch = (index) => {
+    setFormData({
+      ...formData,
+      branches: formData.branches.filter((_, i) => i !== index)
+    });
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -186,6 +214,90 @@ export default function CustomerForm({ customer, onClose }) {
                   value={formData.credit_limit}
                   onChange={(e) => setFormData({...formData, credit_limit: parseFloat(e.target.value)})}
                 />
+              </div>
+            </div>
+
+            {/* Branches Section */}
+            <div className="space-y-3 pt-4 border-t">
+              <div className="flex justify-between items-center">
+                <Label className="text-base font-semibold">סניפים ({formData.branches?.length || 0})</Label>
+                <Button type="button" variant="outline" size="sm" onClick={addBranch}>
+                  <Plus className="w-4 h-4 ml-1" />
+                  הוסף סניף
+                </Button>
+              </div>
+
+              <div className="space-y-3 max-h-96 overflow-y-auto">
+                {formData.branches?.map((branch, index) => (
+                  <Card key={index} className="bg-gray-50">
+                    <CardContent className="p-4 space-y-3">
+                      <div className="flex justify-between items-center">
+                        <Label className="font-medium">סניף {index + 1}</Label>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => removeBranch(index)}
+                        >
+                          <Trash2 className="w-4 h-4 text-red-500" />
+                        </Button>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="space-y-2">
+                          <Label className="text-sm">שם הסניף</Label>
+                          <Input
+                            value={branch.branch_name}
+                            onChange={(e) => updateBranch(index, 'branch_name', e.target.value)}
+                            placeholder="למשל: סניף ת״א"
+                          />
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label className="text-sm">איש קשר</Label>
+                          <Input
+                            value={branch.contact_person}
+                            onChange={(e) => updateBranch(index, 'contact_person', e.target.value)}
+                          />
+                        </div>
+
+                        <div className="space-y-2 md:col-span-2">
+                          <Label className="text-sm">כתובת</Label>
+                          <Input
+                            value={branch.address}
+                            onChange={(e) => updateBranch(index, 'address', e.target.value)}
+                          />
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label className="text-sm">עיר</Label>
+                          <Input
+                            value={branch.city}
+                            onChange={(e) => updateBranch(index, 'city', e.target.value)}
+                          />
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label className="text-sm">טלפון</Label>
+                          <Input
+                            type="tel"
+                            value={branch.phone}
+                            onChange={(e) => updateBranch(index, 'phone', e.target.value)}
+                          />
+                        </div>
+
+                        <div className="space-y-2 md:col-span-2">
+                          <Label className="text-sm">אימייל</Label>
+                          <Input
+                            type="email"
+                            value={branch.email}
+                            onChange={(e) => updateBranch(index, 'email', e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
             </div>
 
