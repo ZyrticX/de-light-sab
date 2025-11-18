@@ -1,0 +1,136 @@
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Plus, Search, ShoppingCart, Calendar, Truck } from 'lucide-react';
+import OrderForm from '../components/orders/OrderForm';
+
+export default function Orders() {
+  const [search, setSearch] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [editingOrder, setEditingOrder] = useState(null);
+
+  const { data: orders = [], isLoading } = useQuery({
+    queryKey: ['orders'],
+    queryFn: () => base44.entities.Order.list('-created_date'),
+  });
+
+  const filteredOrders = orders.filter(o =>
+    o.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
+    o.order_number?.includes(search) ||
+    o.driver_name?.includes(search)
+  );
+
+  const statusColors = {
+    'חדשה': 'bg-blue-100 text-blue-700',
+    'בהכנה': 'bg-yellow-100 text-yellow-700',
+    'מוכנה_למשלוח': 'bg-purple-100 text-purple-700',
+    'בדרך': 'bg-orange-100 text-orange-700',
+    'נמסרה': 'bg-green-100 text-green-700',
+    'בוטלה': 'bg-red-100 text-red-700',
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">ניהול הזמנות</h1>
+          <p className="text-gray-500 mt-1">{orders.length} הזמנות במערכת</p>
+        </div>
+        <Button
+          onClick={() => {
+            setEditingOrder(null);
+            setShowForm(true);
+          }}
+          className="bg-green-600 hover:bg-green-700"
+        >
+          <Plus className="w-4 h-4 ml-2" />
+          הזמנה חדשה
+        </Button>
+      </div>
+
+      <div className="relative">
+        <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+        <Input
+          placeholder="חיפוש הזמנות..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="pr-10"
+        />
+      </div>
+
+      {showForm && (
+        <OrderForm
+          order={editingOrder}
+          onClose={() => {
+            setShowForm(false);
+            setEditingOrder(null);
+          }}
+        />
+      )}
+
+      <div className="space-y-4">
+        {filteredOrders.map((order) => (
+          <Card key={order.id} className="hover:shadow-lg transition-shadow cursor-pointer"
+                onClick={() => {
+                  setEditingOrder(order);
+                  setShowForm(true);
+                }}>
+            <CardContent className="p-5">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-4">
+                  <div className="bg-gradient-to-br from-green-100 to-emerald-100 p-3 rounded-xl">
+                    <ShoppingCart className="w-6 h-6 text-green-600" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-lg text-gray-900">{order.customer_name}</h3>
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      <Badge className={statusColors[order.status]}>
+                        {order.status?.replace(/_/g, ' ')}
+                      </Badge>
+                      {order.order_number && (
+                        <Badge variant="outline">#{order.order_number}</Badge>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-4 mt-3 text-sm text-gray-600">
+                      <div className="flex items-center gap-1">
+                        <Calendar className="w-4 h-4" />
+                        <span>{order.order_date}</span>
+                      </div>
+                      {order.driver_name && (
+                        <div className="flex items-center gap-1">
+                          <Truck className="w-4 h-4" />
+                          <span>{order.driver_name}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-left">
+                  <p className="text-2xl font-bold text-green-600">
+                    ₪{(order.total_amount || 0).toLocaleString('he-IL')}
+                  </p>
+                  {order.items && (
+                    <p className="text-sm text-gray-500 mt-1">
+                      {order.items.length} פריטים
+                    </p>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {filteredOrders.length === 0 && !isLoading && (
+        <div className="text-center py-12">
+          <ShoppingCart className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+          <p className="text-gray-500">לא נמצאו הזמנות</p>
+        </div>
+      )}
+    </div>
+  );
+}

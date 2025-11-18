@@ -1,0 +1,63 @@
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Plus, AlertTriangle } from 'lucide-react';
+import WastageForm from '../components/wastage/WastageForm';
+
+export default function Wastage() {
+  const [showForm, setShowForm] = useState(false);
+
+  const { data: wastage = [] } = useQuery({
+    queryKey: ['wastage'],
+    queryFn: () => base44.entities.Wastage.list('-created_date'),
+  });
+
+  const totalLoss = wastage.reduce((sum, w) => sum + (w.estimated_loss || 0), 0);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">דיווח פחת</h1>
+          <p className="text-red-600 font-semibold mt-1">
+            הפסד כולל: ₪{totalLoss.toLocaleString('he-IL')}
+          </p>
+        </div>
+        <Button onClick={() => setShowForm(true)} className="bg-red-600 hover:bg-red-700">
+          <Plus className="w-4 h-4 ml-2" />
+          דווח פחת
+        </Button>
+      </div>
+
+      {showForm && <WastageForm onClose={() => setShowForm(false)} />}
+
+      <div className="space-y-4">
+        {wastage.map((w) => (
+          <Card key={w.id}>
+            <CardContent className="p-5">
+              <div className="flex justify-between">
+                <div className="flex gap-4">
+                  <div className="bg-red-100 p-3 rounded-xl">
+                    <AlertTriangle className="w-6 h-6 text-red-600" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-lg">{w.product_name}</h3>
+                    <p className="text-sm text-gray-500">
+                      {w.quantity} {w.unit} • {w.reason?.replace(/_/g, ' ')} • {w.location}
+                    </p>
+                    <p className="text-xs text-gray-400 mt-1">{w.report_date}</p>
+                  </div>
+                </div>
+                <p className="text-xl font-bold text-red-600">
+                  ₪{(w.estimated_loss || 0).toLocaleString('he-IL')}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}

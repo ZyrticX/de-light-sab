@@ -1,11 +1,23 @@
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
+import Customers from './pages/Customers';
+import Orders from './pages/Orders';
+import Drivers from './pages/Drivers';
+import Purchases from './pages/Purchases';
+import Wastage from './pages/Wastage';
+import Reports from './pages/Reports';
 import __Layout from './Layout.jsx';
 
 
 export const PAGES = {
     "Dashboard": Dashboard,
     "Products": Products,
+    "Customers": Customers,
+    "Orders": Orders,
+    "Drivers": Drivers,
+    "Purchases": Purchases,
+    "Wastage": Wastage,
+    "Reports": Reports,
 }
 
 export const pagesConfig = {
