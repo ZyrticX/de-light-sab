@@ -1,0 +1,384 @@
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { X, Zap, Loader2, CheckCircle } from 'lucide-react';
+import { toast } from 'sonner';
+
+export default function RouteOptimizer({ onClose }) {
+  const [formData, setFormData] = useState({
+    route_name: `מסלול ${new Date().toLocaleDateString('he-IL')}`,
+    route_date: new Date().toISOString().split('T')[0],
+    driver_id: '',
+    selectedOrders: [],
+    start_time: '08:00'
+  });
+  const [isOptimizing, setIsOptimizing] = useState(false);
+  const [optimizationResult, setOptimizationResult] = useState(null);
+
+  const queryClient = useQueryClient();
+
+  const { data: drivers = [] } = useQuery({
+    queryKey: ['drivers'],
+    queryFn: () => base44.entities.Driver.list(),
+  });
+
+  const { data: orders = [] } = useQuery({
+    queryKey: ['orders'],
+    queryFn: () => base44.entities.Order.list(),
+  });
+
+  const { data: customers = [] } = useQuery({
+    queryKey: ['customers'],
+    queryFn: () => base44.entities.Customer.list(),
+  });
+
+  const createRouteMutation = useMutation({
+    mutationFn: (data) => base44.entities.Route.create(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['routes'] });
+      toast.success('המסלול נוצר בהצלחה!');
+      onClose();
+    },
+  });
+
+  const availableOrders = orders.filter(o => 
+    ['חדשה', 'בהכנה', 'מוכנה_למשלוח'].includes(o.status) &&
+    o.order_date === formData.route_date
+  );
+
+  const toggleOrder = (orderId) => {
+    setFormData(prev => ({
+      ...prev,
+      selectedOrders: prev.selectedOrders.includes(orderId)
+        ? prev.selectedOrders.filter(id => id !== orderId)
+        : [...prev.selectedOrders, orderId]
+    }));
+  };
+
+  const optimizeRoute = async () => {
+    if (!formData.driver_id) {
+      toast.error('יש לבחור נהג');
+      return;
+    }
+
+    if (formData.selectedOrders.length === 0) {
+      toast.error('יש לבחור לפחות הזמנה אחת');
+      return;
+    }
+
+    setIsOptimizing(true);
+
+    try {
+      const selectedDriver = drivers.find(d => d.id === formData.driver_id);
+      const selectedOrdersData = orders.filter(o => formData.selectedOrders.includes(o.id));
+      
+      // Get customer addresses
+      const ordersWithAddresses = selectedOrdersData.map(order => {
+        const customer = customers.find(c => c.name === order.customer_name);
+        return {
+          order_id: order.id,
+          customer_name: order.customer_name,
+          address: customer?.address || 'כתובת לא ידועה',
+          city: customer?.city || '',
+          delivery_zone: customer?.delivery_zone || '',
+          total_weight: order.items?.reduce((sum, item) => sum + (item.quantity || 0), 0) || 0
+        };
+      });
+
+      const totalWeight = ordersWithAddresses.reduce((sum, o) => sum + o.total_weight, 0);
+
+      // Call AI to optimize route
+      const prompt = `אתה מומחה לאופטימיזציה של מסלולי משלוחים. 
+      
+יש לך נהג עם רכב בקיבולת ${selectedDriver.max_capacity || 1000} ק״ג.
+משקל כולל של ההזמנות: ${totalWeight} ק״ג.
+
+הזמנות למשלוח:
+${ordersWithAddresses.map((o, i) => `${i + 1}. ${o.customer_name} - ${o.address}, ${o.city} (${o.total_weight} ק״ג)`).join('\n')}
+
+בבקשה:
+1. סדר את התחנות לפי סדר אופטימלי (קרוב לרחוק, לפי אזורים)
+2. העריך זמן נסיעה לכל תחנה (בדקות)
+3. העריך שעת הגעה לכל תחנה (התחל מ-${formData.start_time})
+4. חשב ציון אופטימיזציה (0-100) על בסיס יעילות המסלול
+5. העריך מרחק כולל בק״מ
+6. העריך זמן כולל בדקות
+
+החזר JSON בפורמט הבא (ללא טקסט נוסף):
+{
+  "stops": [
+    {
+      "stop_number": 1,
+      "order_id": "...",
+      "customer_name": "...",
+      "address": "...",
+      "estimated_arrival": "08:30",
+      "status": "ממתין"
+    }
+  ],
+  "optimization_score": 85,
+  "total_distance": 45,
+  "estimated_duration": 180
+}`;
+
+      const result = await base44.integrations.Core.InvokeLLM({
+        prompt: prompt,
+        response_json_schema: {
+          type: "object",
+          properties: {
+            stops: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  stop_number: { type: "number" },
+                  order_id: { type: "string" },
+                  customer_name: { type: "string" },
+                  address: { type: "string" },
+                  estimated_arrival: { type: "string" },
+                  status: { type: "string" }
+                }
+              }
+            },
+            optimization_score: { type: "number" },
+            total_distance: { type: "number" },
+            estimated_duration: { type: "number" }
+          }
+        }
+      });
+
+      setOptimizationResult(result);
+      toast.success('המסלול אופטמז בהצלחה!');
+    } catch (error) {
+      toast.error('שגיאה באופטימיזציה');
+      console.error(error);
+    } finally {
+      setIsOptimizing(false);
+    }
+  };
+
+  const createOptimizedRoute = () => {
+    if (!optimizationResult) return;
+
+    const selectedDriver = drivers.find(d => d.id === formData.driver_id);
+    
+    createRouteMutation.mutate({
+      route_name: formData.route_name,
+      route_date: formData.route_date,
+      driver_id: formData.driver_id,
+      driver_name: selectedDriver?.name || '',
+      vehicle_capacity: selectedDriver?.max_capacity || 0,
+      total_weight: orders.filter(o => formData.selectedOrders.includes(o.id))
+        .reduce((sum, o) => sum + (o.items?.reduce((s, i) => s + (i.quantity || 0), 0) || 0), 0),
+      stops: optimizationResult.stops,
+      status: 'מתוכנן',
+      start_time: formData.start_time,
+      estimated_duration: optimizationResult.estimated_duration,
+      total_distance: optimizationResult.total_distance,
+      optimization_score: optimizationResult.optimization_score
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <Card className="w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+        <CardHeader className="flex flex-row items-center justify-between border-b sticky top-0 bg-white z-10">
+          <CardTitle className="flex items-center gap-2">
+            <Zap className="w-5 h-5 text-yellow-500" />
+            אופטימיזציה חכמה של מסלול
+          </CardTitle>
+          <Button variant="ghost" size="icon" onClick={onClose}>
+            <X className="w-4 h-4" />
+          </Button>
+        </CardHeader>
+        <CardContent className="pt-6 space-y-6">
+          {!optimizationResult ? (
+            <>
+              {/* Form */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>שם המסלול</Label>
+                  <Input
+                    value={formData.route_name}
+                    onChange={(e) => setFormData({...formData, route_name: e.target.value})}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>תאריך</Label>
+                  <Input
+                    type="date"
+                    value={formData.route_date}
+                    onChange={(e) => setFormData({...formData, route_date: e.target.value})}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>נהג *</Label>
+                  <Select
+                    value={formData.driver_id}
+                    onValueChange={(value) => setFormData({...formData, driver_id: value})}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="בחר נהג" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {drivers.filter(d => d.status === 'פעיל').map(d => (
+                        <SelectItem key={d.id} value={d.id}>
+                          {d.name} - {d.vehicle_type?.replace(/_/g, ' ')} ({d.max_capacity} ק״ג)
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>שעת התחלה</Label>
+                  <Input
+                    type="time"
+                    value={formData.start_time}
+                    onChange={(e) => setFormData({...formData, start_time: e.target.value})}
+                  />
+                </div>
+              </div>
+
+              {/* Orders Selection */}
+              <div className="space-y-3">
+                <Label>בחר הזמנות למסלול ({formData.selectedOrders.length} נבחרו)</Label>
+                <div className="max-h-96 overflow-y-auto space-y-2 border rounded-lg p-3">
+                  {availableOrders.map(order => {
+                    const customer = customers.find(c => c.name === order.customer_name);
+                    return (
+                      <div
+                        key={order.id}
+                        className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
+                        onClick={() => toggleOrder(order.id)}
+                      >
+                        <Checkbox
+                          checked={formData.selectedOrders.includes(order.id)}
+                          onCheckedChange={() => toggleOrder(order.id)}
+                        />
+                        <div className="flex-1">
+                          <p className="font-medium">{order.customer_name}</p>
+                          <p className="text-sm text-gray-500">
+                            {customer?.address}, {customer?.city} • {customer?.delivery_zone}
+                          </p>
+                          <p className="text-xs text-gray-400 mt-1">
+                            {order.items?.length || 0} פריטים • ₪{order.total_amount}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {availableOrders.length === 0 && (
+                    <p className="text-center text-gray-500 py-8">
+                      אין הזמנות זמינות לתאריך זה
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Optimize Button */}
+              <Button
+                onClick={optimizeRoute}
+                disabled={isOptimizing}
+                className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
+                size="lg"
+              >
+                {isOptimizing ? (
+                  <>
+                    <Loader2 className="w-5 h-5 ml-2 animate-spin" />
+                    מבצע אופטימיזציה...
+                  </>
+                ) : (
+                  <>
+                    <Zap className="w-5 h-5 ml-2" />
+                    אופטמז מסלול
+                  </>
+                )}
+              </Button>
+            </>
+          ) : (
+            <>
+              {/* Optimization Result */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-green-600">
+                  <CheckCircle className="w-6 h-6" />
+                  <h3 className="text-xl font-bold">המסלול אופטמז בהצלחה!</h3>
+                </div>
+
+                {/* Stats */}
+                <div className="grid grid-cols-3 gap-4">
+                  <Card>
+                    <CardContent className="p-4 text-center">
+                      <p className="text-sm text-gray-500">ציון אופטימיזציה</p>
+                      <p className="text-3xl font-bold text-green-600">
+                        {optimizationResult.optimization_score}%
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="p-4 text-center">
+                      <p className="text-sm text-gray-500">מרחק כולל</p>
+                      <p className="text-3xl font-bold">{optimizationResult.total_distance} ק״מ</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="p-4 text-center">
+                      <p className="text-sm text-gray-500">זמן משוער</p>
+                      <p className="text-3xl font-bold">{optimizationResult.estimated_duration} דק׳</p>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Stops */}
+                <div className="space-y-2">
+                  <h4 className="font-semibold">סדר התחנות המיטבי:</h4>
+                  <div className="space-y-2">
+                    {optimizationResult.stops.map((stop, index) => (
+                      <div key={index} className="flex gap-3 p-3 border rounded-lg">
+                        <div className="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold flex-shrink-0">
+                          {stop.stop_number}
+                        </div>
+                        <div className="flex-1">
+                          <p className="font-medium">{stop.customer_name}</p>
+                          <p className="text-sm text-gray-500">{stop.address}</p>
+                          <p className="text-xs text-gray-400 mt-1">הגעה משוערת: {stop.estimated_arrival}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex gap-3 pt-4">
+                  <Button
+                    onClick={createOptimizedRoute}
+                    className="flex-1 bg-green-600 hover:bg-green-700"
+                    size="lg"
+                  >
+                    <CheckCircle className="w-5 h-5 ml-2" />
+                    צור מסלול
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => setOptimizationResult(null)}
+                  >
+                    חזור
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

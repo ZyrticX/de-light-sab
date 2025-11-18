@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { createPageUrl } from './utils';
 import { 
   Menu, X, Home, Package, Users, ShoppingCart, Truck, 
-  ShoppingBag, AlertTriangle, BarChart3, Apple
+  ShoppingBag, AlertTriangle, BarChart3, Apple, Navigation
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -16,6 +16,8 @@ export default function Layout({ children, currentPageName }) {
     { name: 'לקוחות', icon: Users, page: 'Customers' },
     { name: 'הזמנות', icon: ShoppingCart, page: 'Orders' },
     { name: 'נהגים', icon: Truck, page: 'Drivers' },
+    { name: 'מסלולים', icon: Menu, page: 'RoutePlanning' },
+    { name: 'אפליקציית נהג', icon: Navigation, page: 'DriverApp' },
     { name: 'רכש', icon: ShoppingBag, page: 'Purchases' },
     { name: 'פחת', icon: AlertTriangle, page: 'Wastage' },
     { name: 'דוחות', icon: BarChart3, page: 'Reports' },

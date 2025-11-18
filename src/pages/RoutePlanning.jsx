@@ -1,0 +1,345 @@
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { 
+  MapPin, Truck, Clock, Route as RouteIcon, Zap, 
+  ExternalLink, Navigation, CheckCircle, AlertCircle 
+} from 'lucide-react';
+import { toast } from 'sonner';
+import RouteOptimizer from '../components/routes/RouteOptimizer';
+import RouteMap from '../components/routes/RouteMap';
+
+export default function RoutePlanning() {
+  const [selectedRoute, setSelectedRoute] = useState(null);
+  const [showOptimizer, setShowOptimizer] = useState(false);
+  const queryClient = useQueryClient();
+
+  const { data: routes = [], isLoading } = useQuery({
+    queryKey: ['routes'],
+    queryFn: () => base44.entities.Route.list('-created_date'),
+  });
+
+  const { data: drivers = [] } = useQuery({
+    queryKey: ['drivers'],
+    queryFn: () => base44.entities.Driver.list(),
+  });
+
+  const deleteRouteMutation = useMutation({
+    mutationFn: (id) => base44.entities.Route.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['routes'] });
+      toast.success('המסלול נמחק בהצלחה');
+    },
+  });
+
+  const openInWaze = (route) => {
+    if (!route.stops || route.stops.length === 0) {
+      toast.error('אין תחנות במסלול');
+      return;
+    }
+    
+    // Create waypoints string for Waze
+    const firstStop = route.stops[0];
+    const wazeUrl = `https://waze.com/ul?q=${encodeURIComponent(firstStop.address)}`;
+    window.open(wazeUrl, '_blank');
+    toast.success('נפתח ב-Waze');
+  };
+
+  const openInGoogleMaps = (route) => {
+    if (!route.stops || route.stops.length === 0) {
+      toast.error('אין תחנות במסלול');
+      return;
+    }
+    
+    // Create waypoints for Google Maps
+    const origin = route.stops[0].address;
+    const destination = route.stops[route.stops.length - 1].address;
+    const waypoints = route.stops.slice(1, -1).map(s => s.address).join('|');
+    
+    let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`;
+    if (waypoints) {
+      url += `&waypoints=${encodeURIComponent(waypoints)}`;
+    }
+    
+    window.open(url, '_blank');
+    toast.success('נפתח ב-Google Maps');
+  };
+
+  const statusColors = {
+    'מתוכנן': 'bg-blue-100 text-blue-700',
+    'פעיל': 'bg-green-100 text-green-700',
+    'הושלם': 'bg-gray-100 text-gray-700',
+    'בוטל': 'bg-red-100 text-red-700',
+  };
+
+  const stopStatusIcons = {
+    'ממתין': Clock,
+    'בדרך': Navigation,
+    'נמסר': CheckCircle,
+    'תקלה': AlertCircle,
+    'דילוג': AlertCircle,
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">תכנון מסלולים</h1>
+          <p className="text-gray-500 mt-1">{routes.length} מסלולים במערכת</p>
+        </div>
+        <Button
+          onClick={() => setShowOptimizer(true)}
+          className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
+        >
+          <Zap className="w-4 h-4 ml-2" />
+          אופטימיזציה חכמה
+        </Button>
+      </div>
+
+      {/* Optimizer Modal */}
+      {showOptimizer && (
+        <RouteOptimizer onClose={() => setShowOptimizer(false)} />
+      )}
+
+      {/* Statistics */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-blue-100 p-2 rounded-lg">
+                <RouteIcon className="w-5 h-5 text-blue-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-500">מסלולים היום</p>
+                <p className="text-2xl font-bold">
+                  {routes.filter(r => r.route_date === new Date().toISOString().split('T')[0]).length}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-green-100 p-2 rounded-lg">
+                <Truck className="w-5 h-5 text-green-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-500">נהגים פעילים</p>
+                <p className="text-2xl font-bold">
+                  {routes.filter(r => r.status === 'פעיל').length}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-purple-100 p-2 rounded-lg">
+                <MapPin className="w-5 h-5 text-purple-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-500">תחנות היום</p>
+                <p className="text-2xl font-bold">
+                  {routes.reduce((sum, r) => sum + (r.stops?.length || 0), 0)}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-orange-100 p-2 rounded-lg">
+                <Clock className="w-5 h-5 text-orange-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-500">זמן משוער ממוצע</p>
+                <p className="text-2xl font-bold">
+                  {Math.round(routes.reduce((sum, r) => sum + (r.estimated_duration || 0), 0) / (routes.length || 1))} דק׳
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Routes List */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-4">
+          <h2 className="text-xl font-bold">רשימת מסלולים</h2>
+          {routes.map((route) => (
+            <Card 
+              key={route.id} 
+              className={`hover:shadow-lg transition-all cursor-pointer ${
+                selectedRoute?.id === route.id ? 'ring-2 ring-blue-500' : ''
+              }`}
+              onClick={() => setSelectedRoute(route)}
+            >
+              <CardContent className="p-5 space-y-4">
+                {/* Header */}
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h3 className="font-bold text-lg">{route.route_name}</h3>
+                    <div className="flex items-center gap-2 mt-1 text-sm text-gray-500">
+                      <Truck className="w-4 h-4" />
+                      <span>{route.driver_name}</span>
+                      <span>•</span>
+                      <span>{route.route_date}</span>
+                    </div>
+                  </div>
+                  <Badge className={statusColors[route.status]}>
+                    {route.status}
+                  </Badge>
+                </div>
+
+                {/* Stats */}
+                <div className="grid grid-cols-3 gap-3 text-sm">
+                  <div className="bg-gray-50 p-2 rounded-lg">
+                    <p className="text-gray-500 text-xs">תחנות</p>
+                    <p className="font-bold">{route.stops?.length || 0}</p>
+                  </div>
+                  <div className="bg-gray-50 p-2 rounded-lg">
+                    <p className="text-gray-500 text-xs">זמן משוער</p>
+                    <p className="font-bold">{route.estimated_duration || 0} דק׳</p>
+                  </div>
+                  <div className="bg-gray-50 p-2 rounded-lg">
+                    <p className="text-gray-500 text-xs">משקל</p>
+                    <p className="font-bold">{route.total_weight || 0} ק״ג</p>
+                  </div>
+                </div>
+
+                {/* Optimization Score */}
+                {route.optimization_score && (
+                  <div className="flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-yellow-500" />
+                    <div className="flex-1 bg-gray-200 rounded-full h-2">
+                      <div 
+                        className="bg-gradient-to-r from-yellow-400 to-green-500 h-2 rounded-full"
+                        style={{ width: `${route.optimization_score}%` }}
+                      />
+                    </div>
+                    <span className="text-sm font-medium">{route.optimization_score}%</span>
+                  </div>
+                )}
+
+                {/* Actions */}
+                <div className="flex gap-2 pt-2 border-t">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="flex-1"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openInWaze(route);
+                    }}
+                  >
+                    <ExternalLink className="w-3 h-3 ml-1" />
+                    Waze
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="flex-1"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openInGoogleMaps(route);
+                    }}
+                  >
+                    <MapPin className="w-3 h-3 ml-1" />
+                    Maps
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+
+          {routes.length === 0 && (
+            <div className="text-center py-12">
+              <RouteIcon className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+              <p className="text-gray-500">אין מסלולים. צור מסלול חדש עם האופטימיזציה החכמה</p>
+            </div>
+          )}
+        </div>
+
+        {/* Route Details */}
+        <div className="space-y-4">
+          <h2 className="text-xl font-bold">פרטי מסלול</h2>
+          {selectedRoute ? (
+            <>
+              <RouteMap route={selectedRoute} />
+              
+              <Card>
+                <CardHeader>
+                  <CardTitle>תחנות במסלול</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {selectedRoute.stops?.map((stop, index) => {
+                      const StatusIcon = stopStatusIcons[stop.status] || Clock;
+                      return (
+                        <div key={index} className="flex gap-3 p-3 border rounded-lg">
+                          <div className="flex flex-col items-center">
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white ${
+                              stop.status === 'נמסר' ? 'bg-green-500' :
+                              stop.status === 'תקלה' ? 'bg-red-500' :
+                              stop.status === 'בדרך' ? 'bg-blue-500' :
+                              'bg-gray-400'
+                            }`}>
+                              {index + 1}
+                            </div>
+                            {index < (selectedRoute.stops?.length || 0) - 1 && (
+                              <div className="w-0.5 h-8 bg-gray-300 my-1" />
+                            )}
+                          </div>
+                          <div className="flex-1">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <p className="font-medium">{stop.customer_name}</p>
+                                <p className="text-sm text-gray-500">{stop.address}</p>
+                                {stop.estimated_arrival && (
+                                  <p className="text-xs text-gray-400 mt-1">
+                                    <Clock className="w-3 h-3 inline ml-1" />
+                                    {stop.estimated_arrival}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <StatusIcon className={`w-4 h-4 ${
+                                  stop.status === 'נמסר' ? 'text-green-500' :
+                                  stop.status === 'תקלה' ? 'text-red-500' :
+                                  stop.status === 'בדרך' ? 'text-blue-500' :
+                                  'text-gray-400'
+                                }`} />
+                                <span className="text-xs">{stop.status}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+            </>
+          ) : (
+            <Card>
+              <CardContent className="p-12 text-center">
+                <MapPin className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                <p className="text-gray-500">בחר מסלול לצפייה בפרטים</p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

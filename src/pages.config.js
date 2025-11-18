@@ -6,6 +6,8 @@ import Drivers from './pages/Drivers';
 import Purchases from './pages/Purchases';
 import Wastage from './pages/Wastage';
 import Reports from './pages/Reports';
+import RoutePlanning from './pages/RoutePlanning';
+import DriverApp from './pages/DriverApp';
 import __Layout from './Layout.jsx';
 
 
@@ -18,6 +20,8 @@ export const PAGES = {
     "Purchases": Purchases,
     "Wastage": Wastage,
     "Reports": Reports,
+    "RoutePlanning": RoutePlanning,
+    "DriverApp": DriverApp,
 }
 
 export const pagesConfig = {
