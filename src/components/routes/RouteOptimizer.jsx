@@ -22,6 +22,7 @@ export default function RouteOptimizer({ onClose }) {
   const [optimizationResult, setOptimizationResult] = useState(null);
   const [viewMode, setViewMode] = useState('branches'); // 'branches' or 'cities'
   const [searchQuery, setSearchQuery] = useState('');
+  const [useWazeOptimization, setUseWazeOptimization] = useState(false);
 
   const queryClient = useQueryClient();
 
@@ -156,12 +157,51 @@ export default function RouteOptimizer({ onClose }) {
 
       const selectedBranches = allBranches.filter(b => formData.selectedOrders.includes(b.id));
 
-      const loadingPointAddress = selectedDriver.loading_point === 'בית_ברל' ? 'בית ברל' :
-                                   selectedDriver.loading_point === 'חדרה' ? 'חדרה' :
-                                   selectedDriver.loading_point === 'מושב_ישע' ? 'מושב ישע, דרום' : 'נקודת העמסה';
+      const loadingPointAddress = selectedDriver.loading_point || 'נקודת העמסה';
 
       // Call AI to optimize route
-      const prompt = `אתה מומחה לאופטימיזציה של מסלולי משלוחים. 
+      const prompt = useWazeOptimization 
+        ? `אתה מומחה לאופטימיזציה של מסלולי משלוחים עם גישה למידע תנועה בזמן אמת.
+
+יש לך נהג עם רכב בקיבולת ${selectedDriver.max_capacity || 500} קרטונים.
+הנהג יוצא מנקודת העמסה: ${loadingPointAddress}
+שעת יציאה: ${formData.start_time}
+תאריך: ${formData.route_date}
+
+סניפים למשלוח (כל סניף זה תחנה נפרדת):
+${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.branch_name} - ${b.address}, ${b.city} (אזור: ${b.delivery_zone})`).join('\n')}
+
+בבקשה השתמש במידע תנועה בזמן אמת (Waze/Google Maps) ו:
+1. סדר את הסניפים לפי המסלול האופטימלי ביותר - קח בחשבון:
+   - תנאי תנועה בזמן אמת
+   - פקקים צפויים בשעות היום השונות
+   - זמני נסיעה אמיתיים בין נקודות
+   - מרחק מנקודת ההעמסה: ${loadingPointAddress}
+2. חשב זמן נסיעה מדויק לכל סניף (בדקות) על בסיס מידע תנועה אמיתי
+3. חשב שעת הגעה משוערת לכל סניף (התחל מ-${formData.start_time})
+4. הוסף 15 דקות זמן פריקה בכל סניף
+5. חשב ציון אופטימיזציה (0-100) על בסיס יעילות המסלול
+6. חשב מרחק כולל בק״מ (כולל חזרה לנקודת ההעמסה)
+7. חשב זמן כולל בדקות (כולל זמני פריקה)
+
+החזר JSON בפורמט הבא (ללא טקסט נוסף):
+{
+  "stops": [
+    {
+      "stop_number": 1,
+      "customer_name": "שם הרשת",
+      "branch_name": "שם הסניף",
+      "address": "כתובת מלאה",
+      "estimated_arrival": "08:30",
+      "status": "ממתין",
+      "boxes_planned": 0
+    }
+  ],
+  "optimization_score": 85,
+  "total_distance": 45,
+  "estimated_duration": 180
+}`
+        : `אתה מומחה לאופטימיזציה של מסלולי משלוחים. 
 
 יש לך נהג עם רכב בקיבולת ${selectedDriver.max_capacity || 500} קרטונים.
 הנהג יוצא מנקודת העמסה: ${loadingPointAddress}
@@ -197,6 +237,7 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.br
 
       const result = await base44.integrations.Core.InvokeLLM({
         prompt: prompt,
+        add_context_from_internet: useWazeOptimization,
         response_json_schema: {
           type: "object",
           properties: {
@@ -471,6 +512,24 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.br
                 )}
               </div>
 
+              {/* Waze Optimization Toggle */}
+              <div className="flex items-center gap-3 p-4 border rounded-lg bg-blue-50">
+                <Checkbox
+                  id="waze-optimization"
+                  checked={useWazeOptimization}
+                  onCheckedChange={setUseWazeOptimization}
+                />
+                <Label htmlFor="waze-optimization" className="flex-1 cursor-pointer">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-blue-600" />
+                    <span className="font-medium">אופטימיזציה חכמה עם Waze</span>
+                  </div>
+                  <p className="text-sm text-gray-600 mt-1">
+                    חישוב מסלול מדויק לפי תנאי תנועה בזמן אמת, פקקים, וזמני נסיעה אמיתיים
+                  </p>
+                </Label>
+              </div>
+
               {/* Optimize Button */}
               <Button
                 onClick={optimizeRoute}
@@ -481,12 +540,12 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.br
                 {isOptimizing ? (
                   <>
                     <Loader2 className="w-5 h-5 ml-2 animate-spin" />
-                    מבצע אופטימיזציה...
+                    {useWazeOptimization ? 'מחשב מסלול עם Waze...' : 'מבצע אופטימיזציה...'}
                   </>
                 ) : (
                   <>
                     <Zap className="w-5 h-5 ml-2" />
-                    אופטמז מסלול
+                    {useWazeOptimization ? 'אופטמז מסלול עם Waze' : 'אופטמז מסלול'}
                   </>
                 )}
               </Button>
