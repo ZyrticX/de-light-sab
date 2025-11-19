@@ -59,6 +59,7 @@ export default function RoutePlanning() {
       message += `${index + 1}. *${stop.customer_name}*\n`;
       if (stop.branch_name) message += `   סניף: ${stop.branch_name}\n`;
       message += `   📍 ${stop.address}\n`;
+      if (stop.phone) message += `   📞 ${stop.phone}\n`;
       if (stop.boxes_planned) message += `   📦 ${stop.boxes_planned} קרטונים\n`;
       if (stop.estimated_arrival) message += `   ⏰ ${stop.estimated_arrival}\n`;
       message += `\n`;

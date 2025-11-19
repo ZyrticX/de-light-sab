@@ -102,7 +102,8 @@ export default function RouteOptimizer({ onClose }) {
           branch_name: branch.branch_name,
           address: branch.address,
           city: branch.city,
-          delivery_zone: customer.delivery_zone
+          delivery_zone: customer.delivery_zone,
+          phone: branch.phone || customer.phone
         }))
       );
 
@@ -172,6 +173,17 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.br
             estimated_duration: { type: "number" }
           }
         }
+      });
+
+      // Enrich stops with phone numbers
+      result.stops = result.stops.map(stop => {
+        const branch = selectedBranches.find(b => 
+          b.customer_name === stop.customer_name && b.branch_name === stop.branch_name
+        );
+        return {
+          ...stop,
+          phone: branch?.phone || ''
+        };
       });
 
       setOptimizationResult(result);
