@@ -76,36 +76,33 @@ export default function RouteOptimizer({ onClose }) {
 
     try {
       const selectedDriver = drivers.find(d => d.id === formData.driver_id);
-      const selectedOrdersData = orders.filter(o => formData.selectedOrders.includes(o.id));
       
-      // Get customer addresses
-      const ordersWithAddresses = selectedOrdersData.map(order => {
-        const customer = customers.find(c => c.name === order.customer_name);
-        return {
-          order_id: order.id,
-          customer_name: order.customer_name,
-          address: customer?.address || 'כתובת לא ידועה',
-          city: customer?.city || '',
-          delivery_zone: customer?.delivery_zone || '',
-          total_weight: order.items?.reduce((sum, item) => sum + (item.quantity || 0), 0) || 0
-        };
-      });
+      // Get all branches from customers
+      const allBranches = customers.flatMap(customer => 
+        (customer.branches || []).map((branch, idx) => ({
+          id: `${customer.id}_${idx}`,
+          customer_name: customer.name,
+          branch_name: branch.branch_name,
+          address: branch.address,
+          city: branch.city,
+          delivery_zone: customer.delivery_zone
+        }))
+      );
 
-      const totalWeight = ordersWithAddresses.reduce((sum, o) => sum + o.total_weight, 0);
+      const selectedBranches = allBranches.filter(b => formData.selectedOrders.includes(b.id));
 
       // Call AI to optimize route
       const prompt = `אתה מומחה לאופטימיזציה של מסלולי משלוחים. 
-      
-יש לך נהג עם רכב בקיבולת ${selectedDriver.max_capacity || 1000} ק״ג.
-משקל כולל של ההזמנות: ${totalWeight} ק״ג.
 
-הזמנות למשלוח:
-${ordersWithAddresses.map((o, i) => `${i + 1}. ${o.customer_name} - ${o.address}, ${o.city} (${o.total_weight} ק״ג)`).join('\n')}
+יש לך נהג עם רכב בקיבולת ${selectedDriver.max_capacity || 500} קרטונים.
+
+סניפים למשלוח (כל סניף זה תחנה נפרדת):
+${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.branch_name} - ${b.address}, ${b.city} (אזור: ${b.delivery_zone})`).join('\n')}
 
 בבקשה:
-1. סדר את התחנות לפי סדר אופטימלי (קרוב לרחוק, לפי אזורים)
-2. העריך זמן נסיעה לכל תחנה (בדקות)
-3. העריך שעת הגעה לכל תחנה (התחל מ-${formData.start_time})
+1. סדר את הסניפים לפי סדר אופטימלי (קרוב לרחוק, לפי אזורים גיאוגרפיים)
+2. העריך זמן נסיעה לכל סניף (בדקות, קח בחשבון פקקים)
+3. העריך שעת הגעה לכל סניף (התחל מ-${formData.start_time})
 4. חשב ציון אופטימיזציה (0-100) על בסיס יעילות המסלול
 5. העריך מרחק כולל בק״מ
 6. העריך זמן כולל בדקות
@@ -115,11 +112,12 @@ ${ordersWithAddresses.map((o, i) => `${i + 1}. ${o.customer_name} - ${o.address}
   "stops": [
     {
       "stop_number": 1,
-      "order_id": "...",
-      "customer_name": "...",
-      "address": "...",
+      "customer_name": "שם הרשת",
+      "branch_name": "שם הסניף",
+      "address": "כתובת מלאה",
       "estimated_arrival": "08:30",
-      "status": "ממתין"
+      "status": "ממתין",
+      "boxes_planned": 0
     }
   ],
   "optimization_score": 85,
@@ -138,11 +136,12 @@ ${ordersWithAddresses.map((o, i) => `${i + 1}. ${o.customer_name} - ${o.address}
                 type: "object",
                 properties: {
                   stop_number: { type: "number" },
-                  order_id: { type: "string" },
                   customer_name: { type: "string" },
+                  branch_name: { type: "string" },
                   address: { type: "string" },
                   estimated_arrival: { type: "string" },
-                  status: { type: "string" }
+                  status: { type: "string" },
+                  boxes_planned: { type: "number" }
                 }
               }
             },
@@ -173,9 +172,9 @@ ${ordersWithAddresses.map((o, i) => `${i + 1}. ${o.customer_name} - ${o.address}
       route_date: formData.route_date,
       driver_id: formData.driver_id,
       driver_name: selectedDriver?.name || '',
+      loading_point: selectedDriver?.loading_point || '',
       vehicle_capacity: selectedDriver?.max_capacity || 0,
-      total_weight: orders.filter(o => formData.selectedOrders.includes(o.id))
-        .reduce((sum, o) => sum + (o.items?.reduce((s, i) => s + (i.quantity || 0), 0) || 0), 0),
+      boxes_loaded: optimizationResult.stops.reduce((sum, s) => sum + (s.boxes_planned || 0), 0),
       stops: optimizationResult.stops,
       status: 'מתוכנן',
       start_time: formData.start_time,
@@ -248,38 +247,42 @@ ${ordersWithAddresses.map((o, i) => `${i + 1}. ${o.customer_name} - ${o.address}
                 </div>
               </div>
 
-              {/* Orders Selection */}
+              {/* Branch Selection */}
               <div className="space-y-3">
-                <Label>בחר הזמנות למסלול ({formData.selectedOrders.length} נבחרו)</Label>
+                <Label>בחר סניפים למסלול ({formData.selectedOrders.length} נבחרו)</Label>
                 <div className="max-h-96 overflow-y-auto space-y-2 border rounded-lg p-3">
-                  {availableOrders.map(order => {
-                    const customer = customers.find(c => c.name === order.customer_name);
-                    return (
-                      <div
-                        key={order.id}
-                        className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
-                        onClick={() => toggleOrder(order.id)}
-                      >
-                        <Checkbox
-                          checked={formData.selectedOrders.includes(order.id)}
-                          onCheckedChange={() => toggleOrder(order.id)}
-                        />
-                        <div className="flex-1">
-                          <p className="font-medium">{order.customer_name}</p>
-                          <p className="text-sm text-gray-500">
-                            {customer?.address}, {customer?.city} • {customer?.delivery_zone}
-                          </p>
-                          <p className="text-xs text-gray-400 mt-1">
-                            {order.items?.length || 0} פריטים • ₪{order.total_amount}
-                          </p>
-                        </div>
+                  {customers.flatMap(customer => 
+                    (customer.branches || []).map((branch, idx) => ({
+                      id: `${customer.id}_${idx}`,
+                      customer_id: customer.id,
+                      customer_name: customer.name,
+                      branch_name: branch.branch_name,
+                      address: branch.address,
+                      city: branch.city,
+                      delivery_zone: customer.delivery_zone
+                    }))
+                  ).map(branch => (
+                    <div
+                      key={branch.id}
+                      className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
+                      onClick={() => toggleOrder(branch.id)}
+                    >
+                      <Checkbox
+                        checked={formData.selectedOrders.includes(branch.id)}
+                        onCheckedChange={() => toggleOrder(branch.id)}
+                      />
+                      <div className="flex-1">
+                        <p className="font-medium">{branch.customer_name} - {branch.branch_name}</p>
+                        <p className="text-sm text-gray-500">
+                          {branch.address}, {branch.city} • {branch.delivery_zone}
+                        </p>
                       </div>
-                    );
-                  })}
+                    </div>
+                  ))}
 
-                  {availableOrders.length === 0 && (
+                  {customers.filter(c => c.branches?.length > 0).length === 0 && (
                     <p className="text-center text-gray-500 py-8">
-                      אין הזמנות זמינות לתאריך זה
+                      אין סניפים זמינים. הוסף סניפים ללקוחות כדי ליצור מסלולים
                     </p>
                   )}
                 </div>
@@ -348,7 +351,7 @@ ${ordersWithAddresses.map((o, i) => `${i + 1}. ${o.customer_name} - ${o.address}
                           {stop.stop_number}
                         </div>
                         <div className="flex-1">
-                          <p className="font-medium">{stop.customer_name}</p>
+                          <p className="font-medium">{stop.customer_name} - {stop.branch_name}</p>
                           <p className="text-sm text-gray-500">{stop.address}</p>
                           <p className="text-xs text-gray-400 mt-1">הגעה משוערת: {stop.estimated_arrival}</p>
                         </div>

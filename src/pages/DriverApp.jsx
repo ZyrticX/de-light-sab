@@ -231,7 +231,13 @@ export default function DriverApp() {
                 <CardContent className="p-4 space-y-4">
                   <div>
                     <h3 className="font-bold text-lg">{currentStop.customer_name}</h3>
+                    {currentStop.branch_name && (
+                      <p className="text-sm font-medium text-blue-600">סניף: {currentStop.branch_name}</p>
+                    )}
                     <p className="text-gray-600">{currentStop.address}</p>
+                    {currentStop.boxes_planned && (
+                      <p className="text-sm text-gray-500 mt-1">קרטונים: {currentStop.boxes_planned}</p>
+                    )}
                     {currentStop.estimated_arrival && (
                       <div className="flex items-center gap-2 text-sm text-gray-500 mt-1">
                         <Clock className="w-4 h-4" />
@@ -312,7 +318,13 @@ export default function DriverApp() {
                             <div className="flex justify-between items-start">
                               <div>
                                 <p className="font-medium">{stop.customer_name}</p>
+                                {stop.branch_name && (
+                                  <p className="text-xs font-medium text-blue-600">סניף: {stop.branch_name}</p>
+                                )}
                                 <p className="text-sm text-gray-500">{stop.address}</p>
+                                {stop.boxes_planned && (
+                                  <p className="text-xs text-gray-500">קרטונים: {stop.boxes_planned}</p>
+                                )}
                               </div>
                               <div className="flex items-center gap-1 text-sm">
                                 <StatusIcon className="w-4 h-4" />
