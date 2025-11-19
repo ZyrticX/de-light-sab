@@ -126,7 +126,7 @@ json_schema: {
     <div className="max-w-4xl mx-auto space-y-6">
       <div>
         <h1 className="text-3xl font-bold text-gray-900">ייבוא לקוחות וסניפים</h1>
-        <p className="text-gray-500 mt-1">העלה קובץ אקסל או CSV לייבוא רשתות וסניפים</p>
+        <p className="text-gray-500 mt-1">העלה קובץ CSV לייבוא רשתות וסניפים</p>
       </div>
 
       <Card>
@@ -139,7 +139,7 @@ json_schema: {
             <Input
               type="file"
               onChange={handleFileChange}
-              accept=".xlsx,.xls,.csv,.png,.jpg,.jpeg,.pdf"
+              accept=".csv"
               className="max-w-md mx-auto"
             />
             {file && (
@@ -225,11 +225,11 @@ json_schema: {
           <CardTitle>הנחיות</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-gray-600">
-          <p>1. הכן קובץ אקסל או CSV עם העמודות הנדרשות</p>
+          <p>1. בגוגל שיטס: לחץ על File → Download → CSV (.csv)</p>
           <p>2. כל שורה צריכה לייצג סניף אחד</p>
           <p>3. סניפים עם אותו שם רשת יקובצו יחד תחת אותו לקוח</p>
           <p>4. המערכת תזהה אוטומטית את המבנה של הקובץ</p>
-          <p>5. לאחר הייבוא, ניתן לערוך את הלקוחות בעמוד "ניהול לקוחות"</p>
+          <p>5. לאחר הייבוא, ניתן לערוך את הלקוחות בעמוד "לקוחות"</p>
         </CardContent>
       </Card>
     </div>
