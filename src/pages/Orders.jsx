@@ -18,6 +18,14 @@ export default function Orders() {
     queryFn: () => base44.entities.Order.list('-created_date'),
   });
 
+  const deleteOrderMutation = useMutation({
+    mutationFn: (id) => base44.entities.Order.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      toast.success('ההזמנה נמחקה בהצלחה');
+    },
+  });
+
   const filteredOrders = orders.filter(o =>
     o.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
     o.order_number?.includes(search) ||

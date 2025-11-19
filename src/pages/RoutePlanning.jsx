@@ -246,6 +246,18 @@ export default function RoutePlanning() {
                     <ExternalLink className="w-3 h-3 ml-1" />
                     שלח בווצאפ
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (confirm('למחוק את המסלול?')) {
+                        deleteRouteMutation.mutate(route.id);
+                      }
+                    }}
+                  >
+                    מחק
+                  </Button>
                 </div>
               </CardContent>
             </Card>
