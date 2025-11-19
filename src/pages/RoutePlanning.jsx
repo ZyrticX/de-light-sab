@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
   MapPin, Truck, Clock, Route as RouteIcon, Zap, 
-  ExternalLink, Navigation, CheckCircle, AlertCircle 
+  ExternalLink, CheckCircle, AlertCircle 
 } from 'lucide-react';
 import { toast } from 'sonner';
 import RouteOptimizer from '../components/routes/RouteOptimizer';
@@ -35,37 +35,38 @@ export default function RoutePlanning() {
     },
   });
 
-  const openInWaze = (route) => {
+  const sendRouteToDriver = (route) => {
     if (!route.stops || route.stops.length === 0) {
       toast.error('אין תחנות במסלול');
       return;
     }
-    
-    // Create waypoints string for Waze
-    const firstStop = route.stops[0];
-    const wazeUrl = `https://waze.com/ul?q=${encodeURIComponent(firstStop.address)}`;
-    window.open(wazeUrl, '_blank');
-    toast.success('נפתח ב-Waze');
-  };
 
-  const openInGoogleMaps = (route) => {
-    if (!route.stops || route.stops.length === 0) {
-      toast.error('אין תחנות במסלול');
+    const driver = drivers.find(d => d.id === route.driver_id);
+    const phone = driver?.phone?.replace(/[^\d]/g, '');
+    
+    if (!phone) {
+      toast.error('אין מספר טלפון לנהג');
       return;
     }
+
+    let message = `🚚 *סידור קו - ${route.route_name}*\n\n`;
+    message += `📍 *נקודת יציאה:* ${route.loading_point?.replace(/_/g, ' ')}\n`;
+    message += `⏰ *שעת יציאה:* ${route.start_time}\n`;
+    message += `📦 *קרטונים:* ${route.boxes_loaded || 0}\n\n`;
+    message += `*תחנות (${route.stops.length}):*\n\n`;
     
-    // Create waypoints for Google Maps
-    const origin = route.stops[0].address;
-    const destination = route.stops[route.stops.length - 1].address;
-    const waypoints = route.stops.slice(1, -1).map(s => s.address).join('|');
-    
-    let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`;
-    if (waypoints) {
-      url += `&waypoints=${encodeURIComponent(waypoints)}`;
-    }
-    
-    window.open(url, '_blank');
-    toast.success('נפתח ב-Google Maps');
+    route.stops.forEach((stop, index) => {
+      message += `${index + 1}. *${stop.customer_name}*\n`;
+      if (stop.branch_name) message += `   סניף: ${stop.branch_name}\n`;
+      message += `   📍 ${stop.address}\n`;
+      if (stop.boxes_planned) message += `   📦 ${stop.boxes_planned} קרטונים\n`;
+      if (stop.estimated_arrival) message += `   ⏰ ${stop.estimated_arrival}\n`;
+      message += `\n`;
+    });
+
+    const whatsappUrl = `https://wa.me/972${phone}?text=${encodeURIComponent(message)}`;
+    window.open(whatsappUrl, '_blank');
+    toast.success('נפתח בווצאפ');
   };
 
   const statusColors = {
@@ -235,27 +236,14 @@ export default function RoutePlanning() {
                 <div className="flex gap-2 pt-2 border-t">
                   <Button
                     size="sm"
-                    variant="outline"
-                    className="flex-1"
+                    className="flex-1 bg-green-600 hover:bg-green-700 text-white"
                     onClick={(e) => {
                       e.stopPropagation();
-                      openInWaze(route);
+                      sendRouteToDriver(route);
                     }}
                   >
                     <ExternalLink className="w-3 h-3 ml-1" />
-                    Waze
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openInGoogleMaps(route);
-                    }}
-                  >
-                    <MapPin className="w-3 h-3 ml-1" />
-                    Maps
+                    שלח בווצאפ
                   </Button>
                 </div>
               </CardContent>

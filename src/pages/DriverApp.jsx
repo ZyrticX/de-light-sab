@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { 
   Navigation, MapPin, Phone, Clock, CheckCircle, 
-  AlertCircle, ExternalLink, Package, Truck 
+  AlertCircle, Package, Truck 
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -105,11 +105,6 @@ export default function DriverApp() {
       routeId: activeRoute.id,
       status: 'הושלם'
     });
-  };
-
-  const openInWaze = (address) => {
-    const wazeUrl = `https://waze.com/ul?q=${encodeURIComponent(address)}`;
-    window.open(wazeUrl, '_blank');
   };
 
   const callCustomer = (phone) => {
@@ -247,13 +242,6 @@ export default function DriverApp() {
                   </div>
 
                   <div className="flex gap-2">
-                    <Button
-                      onClick={() => openInWaze(currentStop.address)}
-                      className="flex-1 bg-blue-500 hover:bg-blue-600"
-                    >
-                      <ExternalLink className="w-4 h-4 ml-1" />
-                      נווט
-                    </Button>
                     <Button
                       onClick={() => callCustomer('050-0000000')}
                       variant="outline"

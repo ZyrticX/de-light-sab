@@ -91,20 +91,25 @@ export default function RouteOptimizer({ onClose }) {
 
       const selectedBranches = allBranches.filter(b => formData.selectedOrders.includes(b.id));
 
+      const loadingPointAddress = selectedDriver.loading_point === 'בית_ברל' ? 'בית ברל' :
+                                   selectedDriver.loading_point === 'חדרה' ? 'חדרה' :
+                                   selectedDriver.loading_point === 'מושב_ישע' ? 'מושב ישע, דרום' : 'נקודת העמסה';
+
       // Call AI to optimize route
       const prompt = `אתה מומחה לאופטימיזציה של מסלולי משלוחים. 
 
 יש לך נהג עם רכב בקיבולת ${selectedDriver.max_capacity || 500} קרטונים.
+הנהג יוצא מנקודת העמסה: ${loadingPointAddress}
 
 סניפים למשלוח (כל סניף זה תחנה נפרדת):
 ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.branch_name} - ${b.address}, ${b.city} (אזור: ${b.delivery_zone})`).join('\n')}
 
 בבקשה:
-1. סדר את הסניפים לפי סדר אופטימלי (קרוב לרחוק, לפי אזורים גיאוגרפיים)
-2. העריך זמן נסיעה לכל סניף (בדקות, קח בחשבון פקקים)
-3. העריך שעת הגעה לכל סניף (התחל מ-${formData.start_time})
-4. חשב ציון אופטימיזציה (0-100) על בסיס יעילות המסלול
-5. העריך מרחק כולל בק״מ
+1. סדר את הסניפים לפי סדר אופטימלי - התחל מהקרוב ביותר לנקודת ההעמסה ${loadingPointAddress}, המשך לפי אזורים גיאוגרפיים והמרחק ביניהם
+2. העריך זמן נסיעה לכל סניף (בדקות, קח בחשבון פקקים ושעות היום)
+3. העריך שעת הגעה לכל סניף (התחל מ-${formData.start_time} מנקודת ההעמסה)
+4. חשב ציון אופטימיזציה (0-100) על בסיס יעילות המסלול מנקודת ההעמסה
+5. העריך מרחק כולל בק״מ מנקודת ההעמסה
 6. העריך זמן כולל בדקות
 
 החזר JSON בפורמט הבא (ללא טקסט נוסף):
