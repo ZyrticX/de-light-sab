@@ -5,8 +5,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Edit, Users, MapPin, Phone, Building2 } from 'lucide-react';
+import { Plus, Search, Edit, Users, MapPin, Phone, Building2, Trash2 } from 'lucide-react';
 import CustomerForm from '../components/customers/CustomerForm';
+import { toast } from 'sonner';
 
 export default function Customers() {
   const [search, setSearch] = useState('');
@@ -17,6 +18,14 @@ export default function Customers() {
   const { data: customers = [], isLoading } = useQuery({
     queryKey: ['customers'],
     queryFn: () => base44.entities.Customer.list('-created_date'),
+  });
+
+  const deleteCustomerMutation = useMutation({
+    mutationFn: (id) => base44.entities.Customer.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['customers'] });
+      toast.success('הלקוח נמחק בהצלחה');
+    },
   });
 
   const filteredCustomers = customers.filter(c =>
@@ -143,18 +152,31 @@ export default function Customers() {
                 </div>
               )}
 
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  setEditingCustomer(customer);
-                  setShowForm(true);
-                }}
-              >
-                <Edit className="w-3 h-3 ml-1" />
-                ערוך
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => {
+                    setEditingCustomer(customer);
+                    setShowForm(true);
+                  }}
+                >
+                  <Edit className="w-3 h-3 ml-1" />
+                  ערוך
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => {
+                    if (confirm('למחוק את הלקוח?')) {
+                      deleteCustomerMutation.mutate(customer.id);
+                    }
+                  }}
+                >
+                  <Trash2 className="w-3 h-3" />
+                </Button>
+              </div>
             </CardContent>
           </Card>
         ))}
