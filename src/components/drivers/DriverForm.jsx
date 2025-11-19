@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,13 +15,18 @@ export default function DriverForm({ driver, onClose }) {
     license_number: '',
     vehicle_type: 'משאית_קטנה',
     vehicle_number: '',
-    loading_point: 'בית_ברל',
+    loading_point: '',
     delivery_zone: 'מרכז',
     status: 'פעיל',
     max_capacity: 0
   });
 
   const queryClient = useQueryClient();
+
+  const { data: loadingPoints = [] } = useQuery({
+    queryKey: ['loading-points'],
+    queryFn: () => base44.entities.LoadingPoint.list(),
+  });
 
   const mutation = useMutation({
     mutationFn: (data) => {
@@ -113,12 +118,14 @@ export default function DriverForm({ driver, onClose }) {
                   onValueChange={(value) => setFormData({...formData, loading_point: value})}
                 >
                   <SelectTrigger>
-                    <SelectValue />
+                    <SelectValue placeholder="בחר נקודת העמסה" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="בית_ברל">בית ברל</SelectItem>
-                    <SelectItem value="חדרה">חדרה</SelectItem>
-                    <SelectItem value="מושב_ישע">מושב ישע</SelectItem>
+                    {loadingPoints.map(point => (
+                      <SelectItem key={point.id} value={point.location}>
+                        {point.name} - {point.location}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
