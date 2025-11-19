@@ -4,8 +4,9 @@ import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { MapPin, Phone, Clock, Plus, Edit, Package, TrendingUp } from 'lucide-react';
+import { MapPin, Phone, Clock, Plus, Edit, Package, TrendingUp, Trash2 } from 'lucide-react';
 import LoadingPointForm from '../components/loading/LoadingPointForm';
+import { toast } from 'sonner';
 
 export default function LoadingPoints() {
   const [showForm, setShowForm] = useState(false);
@@ -15,6 +16,14 @@ export default function LoadingPoints() {
   const { data: loadingPoints = [] } = useQuery({
     queryKey: ['loading-points'],
     queryFn: () => base44.entities.LoadingPoint.list(),
+  });
+
+  const deletePointMutation = useMutation({
+    mutationFn: (id) => base44.entities.LoadingPoint.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['loading-points'] });
+      toast.success('נקודת העמסה נמחקה בהצלחה');
+    },
   });
 
   const { data: routes = [] } = useQuery({
@@ -80,13 +89,26 @@ export default function LoadingPoints() {
                       </Badge>
                     </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => { setEditingPoint(point); setShowForm(true); }}
-                  >
-                    <Edit className="w-4 h-4" />
-                  </Button>
+                  <div className="flex gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => { setEditingPoint(point); setShowForm(true); }}
+                    >
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        if (confirm('למחוק את נקודת ההעמסה?')) {
+                          deletePointMutation.mutate(point.id);
+                        }
+                      }}
+                    >
+                      <Trash2 className="w-4 h-4 text-red-600" />
+                    </Button>
+                  </div>
                 </div>
               </CardHeader>
               

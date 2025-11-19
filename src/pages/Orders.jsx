@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, ShoppingCart, Calendar, Truck } from 'lucide-react';
+import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2 } from 'lucide-react';
 import OrderForm from '../components/orders/OrderForm';
+import { toast } from 'sonner';
 
 export default function Orders() {
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingOrder, setEditingOrder] = useState(null);
+  const queryClient = useQueryClient();
 
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ['orders'],
@@ -82,14 +84,13 @@ export default function Orders() {
 
       <div className="space-y-4">
         {filteredOrders.map((order) => (
-          <Card key={order.id} className="hover:shadow-lg transition-shadow cursor-pointer"
-                onClick={() => {
+          <Card key={order.id} className="hover:shadow-lg transition-shadow">
+            <CardContent className="p-5">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-4 flex-1 cursor-pointer" onClick={() => {
                   setEditingOrder(order);
                   setShowForm(true);
                 }}>
-            <CardContent className="p-5">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-start gap-4">
                   <div className="bg-gradient-to-br from-green-100 to-emerald-100 p-3 rounded-xl">
                     <ShoppingCart className="w-6 h-6 text-green-600" />
                   </div>
@@ -117,15 +118,29 @@ export default function Orders() {
                     </div>
                   </div>
                 </div>
-                <div className="text-left">
-                  <p className="text-2xl font-bold text-green-600">
-                    ₪{(order.total_amount || 0).toLocaleString('he-IL')}
-                  </p>
-                  {order.items && (
-                    <p className="text-sm text-gray-500 mt-1">
-                      {order.items.length} פריטים
+                <div className="flex flex-col items-end gap-2">
+                  <div className="text-left">
+                    <p className="text-2xl font-bold text-green-600">
+                      ₪{(order.total_amount || 0).toLocaleString('he-IL')}
                     </p>
-                  )}
+                    {order.items && (
+                      <p className="text-sm text-gray-500 mt-1">
+                        {order.items.length} פריטים
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (confirm('למחוק את ההזמנה?')) {
+                        deleteOrderMutation.mutate(order.id);
+                      }
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
                 </div>
               </div>
             </CardContent>

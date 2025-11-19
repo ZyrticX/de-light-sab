@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Wallet, Calendar, TrendingUp, DollarSign, Plus } from 'lucide-react';
+import { Wallet, Calendar, TrendingUp, DollarSign, Plus, Trash2 } from 'lucide-react';
 import DriverPaymentCard from '../components/drivers/DriverPaymentCard';
+import { toast } from 'sonner';
 
 export default function DriverPayments() {
   const [selectedDriver, setSelectedDriver] = useState(null);
   const [showCard, setShowCard] = useState(false);
+  const queryClient = useQueryClient();
 
   const { data: drivers = [] } = useQuery({
     queryKey: ['drivers'],
@@ -24,6 +26,14 @@ export default function DriverPayments() {
   const { data: payments = [] } = useQuery({
     queryKey: ['driver-payments'],
     queryFn: () => base44.entities.DriverPayment.list('-created_date'),
+  });
+
+  const deletePaymentMutation = useMutation({
+    mutationFn: (id) => base44.entities.DriverPayment.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['driver-payments'] });
+      toast.success('התשלום נמחק בהצלחה');
+    },
   });
 
   const getDriverStats = (driverId) => {
@@ -137,17 +147,30 @@ export default function DriverPayments() {
           <div className="space-y-3">
             {payments.slice(0, 10).map((payment) => (
               <div key={payment.id} className="flex justify-between items-center p-3 border rounded-lg">
-                <div>
+                <div className="flex-1">
                   <p className="font-medium">{payment.driver_name}</p>
                   <p className="text-sm text-gray-500">
                     {payment.period_start} - {payment.period_end} • {payment.days_worked} ימים
                   </p>
                 </div>
-                <div className="text-left">
-                  <p className="font-bold text-lg">₪{payment.total_payment?.toLocaleString()}</p>
-                  <Badge className={`${statusColors[payment.payment_status]} text-xs`}>
-                    {payment.payment_status}
-                  </Badge>
+                <div className="flex items-center gap-3">
+                  <div className="text-left">
+                    <p className="font-bold text-lg">₪{payment.total_payment?.toLocaleString()}</p>
+                    <Badge className={`${statusColors[payment.payment_status]} text-xs`}>
+                      {payment.payment_status}
+                    </Badge>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => {
+                      if (confirm('למחוק את התשלום?')) {
+                        deletePaymentMutation.mutate(payment.id);
+                      }
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
                 </div>
               </div>
             ))}

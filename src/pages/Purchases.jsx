@@ -1,17 +1,27 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Plus, ShoppingBag } from 'lucide-react';
+import { Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import PurchaseForm from '../components/purchases/PurchaseForm';
+import { toast } from 'sonner';
 
 export default function Purchases() {
   const [showForm, setShowForm] = useState(false);
+  const queryClient = useQueryClient();
 
   const { data: purchases = [] } = useQuery({
     queryKey: ['purchases'],
     queryFn: () => base44.entities.Purchase.list('-created_date'),
+  });
+
+  const deletePurchaseMutation = useMutation({
+    mutationFn: (id) => base44.entities.Purchase.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['purchases'] });
+      toast.success('הרכישה נמחקה בהצלחה');
+    },
   });
 
   const statusColors = {
@@ -40,7 +50,7 @@ export default function Purchases() {
           <Card key={purchase.id}>
             <CardContent className="p-5">
               <div className="flex justify-between items-start">
-                <div className="flex gap-4">
+                <div className="flex gap-4 flex-1">
                   <div className="bg-purple-100 p-3 rounded-xl">
                     <ShoppingBag className="w-6 h-6 text-purple-600" />
                   </div>
@@ -49,13 +59,26 @@ export default function Purchases() {
                     <p className="text-sm text-gray-500">{purchase.purchase_date}</p>
                   </div>
                 </div>
-                <div className="text-left">
-                  <p className="text-2xl font-bold text-purple-600">
-                    ₪{(purchase.total_amount || 0).toLocaleString('he-IL')}
-                  </p>
-                  <span className={`text-xs px-2 py-1 rounded-full ${statusColors[purchase.payment_status]}`}>
-                    {purchase.payment_status?.replace(/_/g, ' ')}
-                  </span>
+                <div className="flex flex-col items-end gap-2">
+                  <div className="text-left">
+                    <p className="text-2xl font-bold text-purple-600">
+                      ₪{(purchase.total_amount || 0).toLocaleString('he-IL')}
+                    </p>
+                    <span className={`text-xs px-2 py-1 rounded-full ${statusColors[purchase.payment_status]}`}>
+                      {purchase.payment_status?.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => {
+                      if (confirm('למחוק את הרכישה?')) {
+                        deletePurchaseMutation.mutate(purchase.id);
+                      }
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
                 </div>
               </div>
             </CardContent>

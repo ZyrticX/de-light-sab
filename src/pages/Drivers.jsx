@@ -1,21 +1,31 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Edit, Truck, Phone, MapPin } from 'lucide-react';
+import { Plus, Search, Edit, Truck, Phone, MapPin, Trash2 } from 'lucide-react';
 import DriverForm from '../components/drivers/DriverForm';
+import { toast } from 'sonner';
 
 export default function Drivers() {
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingDriver, setEditingDriver] = useState(null);
+  const queryClient = useQueryClient();
 
   const { data: drivers = [], isLoading } = useQuery({
     queryKey: ['drivers'],
     queryFn: () => base44.entities.Driver.list('-created_date'),
+  });
+
+  const deleteDriverMutation = useMutation({
+    mutationFn: (id) => base44.entities.Driver.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['drivers'] });
+      toast.success('הנהג נמחק בהצלחה');
+    },
   });
 
   const filteredDrivers = drivers.filter(d =>
@@ -119,18 +129,31 @@ export default function Drivers() {
                 )}
               </div>
 
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  setEditingDriver(driver);
-                  setShowForm(true);
-                }}
-              >
-                <Edit className="w-3 h-3 ml-1" />
-                ערוך
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => {
+                    setEditingDriver(driver);
+                    setShowForm(true);
+                  }}
+                >
+                  <Edit className="w-3 h-3 ml-1" />
+                  ערוך
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => {
+                    if (confirm('למחוק את הנהג?')) {
+                      deleteDriverMutation.mutate(driver.id);
+                    }
+                  }}
+                >
+                  <Trash2 className="w-3 h-3" />
+                </Button>
+              </div>
             </CardContent>
           </Card>
         ))}

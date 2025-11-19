@@ -1,17 +1,27 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Plus, AlertTriangle } from 'lucide-react';
+import { Plus, AlertTriangle, Trash2 } from 'lucide-react';
 import WastageForm from '../components/wastage/WastageForm';
+import { toast } from 'sonner';
 
 export default function Wastage() {
   const [showForm, setShowForm] = useState(false);
+  const queryClient = useQueryClient();
 
   const { data: wastage = [] } = useQuery({
     queryKey: ['wastage'],
     queryFn: () => base44.entities.Wastage.list('-created_date'),
+  });
+
+  const deleteWastageMutation = useMutation({
+    mutationFn: (id) => base44.entities.Wastage.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['wastage'] });
+      toast.success('דיווח הפחת נמחק בהצלחה');
+    },
   });
 
   const totalLoss = wastage.reduce((sum, w) => sum + (w.estimated_loss || 0), 0);
@@ -37,8 +47,8 @@ export default function Wastage() {
         {wastage.map((w) => (
           <Card key={w.id}>
             <CardContent className="p-5">
-              <div className="flex justify-between">
-                <div className="flex gap-4">
+              <div className="flex justify-between items-start">
+                <div className="flex gap-4 flex-1">
                   <div className="bg-red-100 p-3 rounded-xl">
                     <AlertTriangle className="w-6 h-6 text-red-600" />
                   </div>
@@ -50,9 +60,22 @@ export default function Wastage() {
                     <p className="text-xs text-gray-400 mt-1">{w.report_date}</p>
                   </div>
                 </div>
-                <p className="text-xl font-bold text-red-600">
-                  ₪{(w.estimated_loss || 0).toLocaleString('he-IL')}
-                </p>
+                <div className="flex flex-col items-end gap-2">
+                  <p className="text-xl font-bold text-red-600">
+                    ₪{(w.estimated_loss || 0).toLocaleString('he-IL')}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => {
+                      if (confirm('למחוק את דיווח הפחת?')) {
+                        deleteWastageMutation.mutate(w.id);
+                      }
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
