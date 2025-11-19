@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { X, Zap, Loader2, CheckCircle } from 'lucide-react';
+import { X, Zap, Loader2, CheckCircle, MapPin, List } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function RouteOptimizer({ onClose }) {
@@ -20,6 +20,7 @@ export default function RouteOptimizer({ onClose }) {
   });
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [optimizationResult, setOptimizationResult] = useState(null);
+  const [viewMode, setViewMode] = useState('branches'); // 'branches' or 'cities'
 
   const queryClient = useQueryClient();
 
@@ -76,6 +77,51 @@ export default function RouteOptimizer({ onClose }) {
       ...prev,
       selectedOrders: []
     }));
+  };
+
+  // Get all unique cities with branches
+  const allBranches = customers.flatMap(customer => 
+    (customer.branches || []).map((branch, idx) => ({
+      id: `${customer.id}_${idx}`,
+      customer_id: customer.id,
+      customer_name: customer.name,
+      branch_name: branch.branch_name,
+      address: branch.address,
+      city: branch.city,
+      delivery_zone: customer.delivery_zone
+    }))
+  );
+
+  const citiesWithBranches = allBranches.reduce((acc, branch) => {
+    if (!branch.city) return acc;
+    if (!acc[branch.city]) {
+      acc[branch.city] = [];
+    }
+    acc[branch.city].push(branch);
+    return acc;
+  }, {});
+
+  const cities = Object.keys(citiesWithBranches).sort();
+
+  const selectAllInCity = (cityName) => {
+    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
+    setFormData(prev => ({
+      ...prev,
+      selectedOrders: [...new Set([...prev.selectedOrders, ...cityBranchIds])]
+    }));
+  };
+
+  const deselectAllInCity = (cityName) => {
+    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
+    setFormData(prev => ({
+      ...prev,
+      selectedOrders: prev.selectedOrders.filter(id => !cityBranchIds.includes(id))
+    }));
+  };
+
+  const isCitySelected = (cityName) => {
+    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
+    return cityBranchIds.every(id => formData.selectedOrders.includes(id));
   };
 
   const optimizeRoute = async () => {
@@ -288,6 +334,24 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.br
                   <div className="flex gap-2">
                     <Button
                       type="button"
+                      variant={viewMode === 'branches' ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setViewMode('branches')}
+                    >
+                      <List className="w-4 h-4 ml-1" />
+                      סניפים
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={viewMode === 'cities' ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setViewMode('cities')}
+                    >
+                      <MapPin className="w-4 h-4 ml-1" />
+                      ערים
+                    </Button>
+                    <Button
+                      type="button"
                       variant="outline"
                       size="sm"
                       onClick={selectAllBranches}
@@ -304,42 +368,92 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.br
                     </Button>
                   </div>
                 </div>
-                <div className="max-h-96 overflow-y-auto space-y-2 border rounded-lg p-3">
-                  {customers.flatMap(customer => 
-                    (customer.branches || []).map((branch, idx) => ({
-                      id: `${customer.id}_${idx}`,
-                      customer_id: customer.id,
-                      customer_name: customer.name,
-                      branch_name: branch.branch_name,
-                      address: branch.address,
-                      city: branch.city,
-                      delivery_zone: customer.delivery_zone
-                    }))
-                  ).map(branch => (
-                    <div
-                      key={branch.id}
-                      className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
-                      onClick={() => toggleOrder(branch.id)}
-                    >
-                      <Checkbox
-                        checked={formData.selectedOrders.includes(branch.id)}
-                        onCheckedChange={() => toggleOrder(branch.id)}
-                      />
-                      <div className="flex-1">
-                        <p className="font-medium">{branch.customer_name} - {branch.branch_name}</p>
-                        <p className="text-sm text-gray-500">
-                          {branch.address}, {branch.city} • {branch.delivery_zone}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
 
-                  {customers.filter(c => c.branches?.length > 0).length === 0 && (
-                    <p className="text-center text-gray-500 py-8">
-                      אין סניפים זמינים. הוסף סניפים ללקוחות כדי ליצור מסלולים
-                    </p>
-                  )}
-                </div>
+                {viewMode === 'branches' ? (
+                  <div className="max-h-96 overflow-y-auto space-y-2 border rounded-lg p-3">
+                    {allBranches.map(branch => (
+                      <div
+                        key={branch.id}
+                        className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
+                        onClick={() => toggleOrder(branch.id)}
+                      >
+                        <Checkbox
+                          checked={formData.selectedOrders.includes(branch.id)}
+                          onCheckedChange={() => toggleOrder(branch.id)}
+                        />
+                        <div className="flex-1">
+                          <p className="font-medium">{branch.customer_name} - {branch.branch_name}</p>
+                          <p className="text-sm text-gray-500">
+                            {branch.address}, {branch.city} • {branch.delivery_zone}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+
+                    {allBranches.length === 0 && (
+                      <p className="text-center text-gray-500 py-8">
+                        אין סניפים זמינים. הוסף סניפים ללקוחות כדי ליצור מסלולים
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="max-h-96 overflow-y-auto space-y-2 border rounded-lg p-3">
+                    {cities.map(city => {
+                      const cityBranches = citiesWithBranches[city];
+                      const selectedCount = cityBranches.filter(b => formData.selectedOrders.includes(b.id)).length;
+                      
+                      return (
+                        <div key={city} className="border rounded-lg p-3 space-y-2">
+                          <div className="flex items-center gap-3">
+                            <Checkbox
+                              checked={isCitySelected(city)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  selectAllInCity(city);
+                                } else {
+                                  deselectAllInCity(city);
+                                }
+                              }}
+                            />
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <MapPin className="w-4 h-4 text-blue-600" />
+                                <p className="font-bold text-lg">{city}</p>
+                                <span className="text-sm text-gray-500">
+                                  ({selectedCount}/{cityBranches.length} נבחרו)
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="mr-7 space-y-1">
+                            {cityBranches.map(branch => (
+                              <div
+                                key={branch.id}
+                                className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer text-sm"
+                                onClick={() => toggleOrder(branch.id)}
+                              >
+                                <Checkbox
+                                  checked={formData.selectedOrders.includes(branch.id)}
+                                  onCheckedChange={() => toggleOrder(branch.id)}
+                                />
+                                <span className="text-gray-700">
+                                  {branch.customer_name} - {branch.branch_name}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {cities.length === 0 && (
+                      <p className="text-center text-gray-500 py-8">
+                        אין ערים זמינות. הוסף סניפים עם ערים ללקוחות
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Optimize Button */}
