@@ -158,13 +158,21 @@ export default function OrderForm({ order, onClose }) {
               </div>
 
               <div className="space-y-2">
-                <Label>סכום (₪)</Label>
-                <Input
-                  type="number"
-                  value={formData.total_amount}
-                  onChange={(e) => setFormData({...formData, total_amount: parseFloat(e.target.value) || 0})}
-                  placeholder="0"
-                />
+                <Label>יחידה</Label>
+                <Select
+                  value={formData.unit || 'קרטון'}
+                  onValueChange={(value) => setFormData({...formData, unit: value})}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="קרטון">קרטון</SelectItem>
+                    <SelectItem value="קג">ק״ג</SelectItem>
+                    <SelectItem value="יחידה">יחידה</SelectItem>
+                    <SelectItem value="ארגז">ארגז</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-2 md:col-span-2">
