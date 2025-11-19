@@ -24,6 +24,11 @@ export default function DriverPaymentCard({ driver, onClose }) {
     queryFn: () => base44.entities.Route.list(),
   });
 
+  const { data: workLogs = [] } = useQuery({
+    queryKey: ['driver-work-logs', driver.id],
+    queryFn: () => base44.entities.DriverWorkLog.filter({ driver_id: driver.id }, '-date'),
+  });
+
   const createPaymentMutation = useMutation({
     mutationFn: (data) => base44.entities.DriverPayment.create(data),
     onSuccess: () => {
@@ -40,8 +45,14 @@ export default function DriverPaymentCard({ driver, onClose }) {
     r.status === 'הושלם'
   );
 
+  const workedDaysInPeriod = workLogs.filter(log => 
+    log.status === 'עבד' &&
+    log.date >= periodStart &&
+    log.date <= periodEnd
+  ).length;
+
   const stats = {
-    daysWorked: new Set(driverRoutes.map(r => r.route_date)).size,
+    daysWorked: workedDaysInPeriod,
     routesCompleted: driverRoutes.length,
     totalBoxes: driverRoutes.reduce((sum, r) => sum + (r.boxes_delivered || 0), 0),
     totalCash: driverRoutes.reduce((sum, r) => sum + (r.cash_collected || 0), 0)
