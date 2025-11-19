@@ -40,7 +40,7 @@ export default function ImportCustomers() {
       setExtracting(true);
       const extractResult = await base44.integrations.Core.ExtractDataFromUploadedFile({
         file_url: fileUrl,
-        json_schema: {
+json_schema: {
           type: "object",
           properties: {
             customers: {
@@ -48,12 +48,11 @@ export default function ImportCustomers() {
               items: {
                 type: "object",
                 properties: {
-                  network_name: { type: "string" },
-                  branch_name: { type: "string" },
-                  city: { type: "string" },
-                  address: { type: "string" },
-                  phone: { type: "string" },
-                  discount: { type: "string" }
+                  רשת: { type: "string" },
+                  שם_הסניף: { type: "string" },
+                  עיר: { type: "string" },
+                  כתובת: { type: "string" },
+                  איש_קשר: { type: "string" }
                 }
               }
             }
@@ -73,12 +72,12 @@ export default function ImportCustomers() {
       setImporting(true);
       const networks = {};
       extractedData.customers.forEach(row => {
-        const networkName = row.network_name;
+        const networkName = row.רשת;
         if (!networks[networkName]) {
           networks[networkName] = {
             name: networkName,
             type: 'רשת',
-            phone: row.phone,
+            phone: row.איש_קשר || '',
             address: '',
             city: '',
             status: 'פעיל',
@@ -87,10 +86,10 @@ export default function ImportCustomers() {
         }
         
         networks[networkName].branches.push({
-          branch_name: row.branch_name,
-          address: row.address || '',
-          city: row.city || '',
-          phone: row.phone || '',
+          branch_name: row.שם_הסניף || '',
+          address: row.כתובת || '',
+          city: row.עיר || '',
+          phone: row.איש_קשר || '',
           contact_person: ''
         });
       });
@@ -151,11 +150,11 @@ export default function ImportCustomers() {
           <div className="bg-blue-50 border border-blue-200 p-4 rounded-lg text-sm">
             <p className="font-medium mb-2">פורמט הקובץ צריך להכיל:</p>
             <ul className="list-disc list-inside space-y-1 text-gray-700">
-              <li>עמודה "עיר" או "רשת" - שם הרשת</li>
-              <li>עמודה "כתובת" - שם הסניף</li>
+              <li>עמודה "רשת" - שם הרשת</li>
+              <li>עמודה "שם הסניף" - שם הסניף</li>
               <li>עמודה "עיר" - עיר הסניף</li>
               <li>עמודה "כתובת" - כתובת הסניף</li>
-              <li>עמודה "טלפון" - מספר טלפון</li>
+              <li>עמודה "איש קשר" - מספר טלפון</li>
             </ul>
           </div>
 
