@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { X, Calendar, Package, DollarSign, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
+import DriverWorkCalendar from './DriverWorkCalendar';
 
 export default function DriverPaymentCard({ driver, onClose }) {
   const today = new Date();
@@ -80,8 +81,14 @@ export default function DriverPaymentCard({ driver, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <Card className="w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto">
+      <div className="w-full max-w-6xl py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Work Calendar */}
+          <DriverWorkCalendar driver={driver} />
+
+          {/* Payment Card */}
+          <Card className="max-h-[90vh] overflow-y-auto">
         <CardHeader className="flex flex-row items-center justify-between border-b sticky top-0 bg-white z-10">
           <div>
             <CardTitle>כרטיס נהג - {driver.name}</CardTitle>
