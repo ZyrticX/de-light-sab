@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Edit, Users, MapPin, Phone, Building2, Trash2 } from 'lucide-react';
+import { Plus, Search, Edit, Users, MapPin, Phone, Building2, Trash2, Grid3x3, List } from 'lucide-react';
 import CustomerForm from '../components/customers/CustomerForm';
 import { toast } from 'sonner';
 
@@ -13,6 +13,8 @@ export default function Customers() {
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
+  const [viewMode, setViewMode] = useState('customers'); // 'customers' or 'cities'
+  const [selectedCity, setSelectedCity] = useState(null);
   const queryClient = useQueryClient();
 
   const { data: customers = [], isLoading } = useQuery({
@@ -33,6 +35,48 @@ export default function Customers() {
     c.city?.includes(search) ||
     c.phone?.includes(search)
   );
+
+  // Get all unique cities
+  const allCities = new Set();
+  customers.forEach(customer => {
+    if (customer.city) allCities.add(customer.city);
+    customer.branches?.forEach(branch => {
+      if (branch.city) allCities.add(branch.city);
+    });
+  });
+  const cities = Array.from(allCities).sort();
+
+  // Get all branches for a specific city
+  const getBranchesForCity = (cityName) => {
+    const branches = [];
+    customers.forEach(customer => {
+      // Add customer's main location if matches
+      if (customer.city === cityName) {
+        branches.push({
+          customerName: customer.name,
+          branchName: 'משרד ראשי',
+          address: customer.address,
+          city: customer.city,
+          phone: customer.phone,
+          contactPerson: customer.contact_person
+        });
+      }
+      // Add branches if city matches
+      customer.branches?.forEach(branch => {
+        if (branch.city === cityName) {
+          branches.push({
+            customerName: customer.name,
+            branchName: branch.branch_name,
+            address: branch.address,
+            city: branch.city,
+            phone: branch.phone,
+            contactPerson: branch.contact_person
+          });
+        }
+      });
+    });
+    return branches;
+  };
 
   const statusColors = {
     'פעיל': 'bg-green-100 text-green-700',
@@ -65,14 +109,33 @@ export default function Customers() {
         </Button>
       </div>
 
-      <div className="relative">
-        <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-        <Input
-          placeholder="חיפוש לקוחות..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pr-10"
-        />
+      <div className="flex gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+          <Input
+            placeholder="חיפוש..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pr-10"
+          />
+        </div>
+        <Button
+          variant={viewMode === 'customers' ? 'default' : 'outline'}
+          onClick={() => {
+            setViewMode('customers');
+            setSelectedCity(null);
+          }}
+        >
+          <Users className="w-4 h-4 ml-2" />
+          לקוחות
+        </Button>
+        <Button
+          variant={viewMode === 'cities' ? 'default' : 'outline'}
+          onClick={() => setViewMode('cities')}
+        >
+          <MapPin className="w-4 h-4 ml-2" />
+          ערים
+        </Button>
       </div>
 
       {showForm && (
@@ -85,7 +148,88 @@ export default function Customers() {
         />
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* Cities View */}
+      {viewMode === 'cities' && !selectedCity && (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          {cities
+            .filter(city => city.toLowerCase().includes(search.toLowerCase()))
+            .map((city) => {
+              const branchCount = getBranchesForCity(city).length;
+              return (
+                <Card 
+                  key={city} 
+                  className="hover:shadow-lg transition-shadow cursor-pointer"
+                  onClick={() => setSelectedCity(city)}
+                >
+                  <CardContent className="p-5 text-center">
+                    <MapPin className="w-8 h-8 text-green-600 mx-auto mb-3" />
+                    <h3 className="font-bold text-lg">{city}</h3>
+                    <p className="text-sm text-gray-500 mt-1">{branchCount} סניפים</p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+        </div>
+      )}
+
+      {/* Branches in Selected City */}
+      {viewMode === 'cities' && selectedCity && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              onClick={() => setSelectedCity(null)}
+            >
+              ← חזור לערים
+            </Button>
+            <h2 className="text-2xl font-bold">{selectedCity}</h2>
+            <Badge className="bg-green-100 text-green-700">
+              {getBranchesForCity(selectedCity).length} סניפים
+            </Badge>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {getBranchesForCity(selectedCity).map((branch, idx) => (
+              <Card key={idx} className="hover:shadow-lg transition-shadow">
+                <CardContent className="p-5 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <div className="bg-gradient-to-br from-blue-100 to-blue-200 p-3 rounded-xl">
+                      <Building2 className="w-6 h-6 text-blue-600" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-lg text-gray-900">{branch.customerName}</h3>
+                      <p className="text-sm text-gray-600">{branch.branchName}</p>
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-2 text-sm">
+                    <div className="flex items-center gap-2 text-gray-600">
+                      <MapPin className="w-4 h-4" />
+                      <span>{branch.address}</span>
+                    </div>
+                    {branch.phone && (
+                      <div className="flex items-center gap-2 text-gray-600">
+                        <Phone className="w-4 h-4" />
+                        <span>{branch.phone}</span>
+                      </div>
+                    )}
+                    {branch.contactPerson && (
+                      <div className="flex items-center gap-2 text-gray-600">
+                        <Users className="w-4 h-4" />
+                        <span>{branch.contactPerson}</span>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Customers View */}
+      {viewMode === 'customers' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredCustomers.map((customer) => (
           <Card key={customer.id} className="hover:shadow-lg transition-shadow">
             <CardContent className="p-5 space-y-4">
@@ -180,9 +324,10 @@ export default function Customers() {
             </CardContent>
           </Card>
         ))}
-      </div>
+        </div>
+      )}
 
-      {filteredCustomers.length === 0 && !isLoading && (
+      {filteredCustomers.length === 0 && !isLoading && viewMode === 'customers' && (
         <div className="text-center py-12">
           <Users className="w-16 h-16 text-gray-300 mx-auto mb-4" />
           <p className="text-gray-500">לא נמצאו לקוחות</p>
