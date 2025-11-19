@@ -8,6 +8,8 @@ import Wastage from './pages/Wastage';
 import Reports from './pages/Reports';
 import RoutePlanning from './pages/RoutePlanning';
 import DriverApp from './pages/DriverApp';
+import LoadingPoints from './pages/LoadingPoints';
+import DriverPayments from './pages/DriverPayments';
 import __Layout from './Layout.jsx';
 
 
@@ -22,6 +24,8 @@ export const PAGES = {
     "Reports": Reports,
     "RoutePlanning": RoutePlanning,
     "DriverApp": DriverApp,
+    "LoadingPoints": LoadingPoints,
+    "DriverPayments": DriverPayments,
 }
 
 export const pagesConfig = {
