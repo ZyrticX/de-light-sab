@@ -61,6 +61,23 @@ export default function RouteOptimizer({ onClose }) {
     }));
   };
 
+  const selectAllBranches = () => {
+    const allBranchIds = customers.flatMap(customer => 
+      (customer.branches || []).map((branch, idx) => `${customer.id}_${idx}`)
+    );
+    setFormData(prev => ({
+      ...prev,
+      selectedOrders: allBranchIds
+    }));
+  };
+
+  const clearAllBranches = () => {
+    setFormData(prev => ({
+      ...prev,
+      selectedOrders: []
+    }));
+  };
+
   const optimizeRoute = async () => {
     if (!formData.driver_id) {
       toast.error('יש לבחור נהג');
@@ -254,7 +271,27 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.br
 
               {/* Branch Selection */}
               <div className="space-y-3">
-                <Label>בחר סניפים למסלול ({formData.selectedOrders.length} נבחרו)</Label>
+                <div className="flex justify-between items-center">
+                  <Label>בחר סניפים למסלול ({formData.selectedOrders.length} נבחרו)</Label>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={selectAllBranches}
+                    >
+                      בחר הכל
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={clearAllBranches}
+                    >
+                      נקה הכל
+                    </Button>
+                  </div>
+                </div>
                 <div className="max-h-96 overflow-y-auto space-y-2 border rounded-lg p-3">
                   {customers.flatMap(customer => 
                     (customer.branches || []).map((branch, idx) => ({
