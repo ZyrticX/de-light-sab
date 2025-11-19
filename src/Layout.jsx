@@ -14,7 +14,6 @@ export default function Layout({ children, currentPageName }) {
     { name: 'Dashboard', icon: Home, page: 'Dashboard' },
     { name: 'מוצרים', icon: Apple, page: 'Products' },
     { name: 'לקוחות', icon: Users, page: 'Customers' },
-    { name: 'ייבוא לקוחות', icon: Package, page: 'ImportCustomers' },
     { name: 'הזמנות', icon: ShoppingCart, page: 'Orders' },
     { name: 'נהגים', icon: Truck, page: 'Drivers' },
     { name: 'נקודות העמסה', icon: Package, page: 'LoadingPoints' },
