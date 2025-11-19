@@ -185,6 +185,7 @@ export default function CustomerForm({ customer, onClose }) {
                     <SelectItem value="דרום">דרום</SelectItem>
                     <SelectItem value="ירושלים">ירושלים</SelectItem>
                     <SelectItem value="שפלה">שפלה</SelectItem>
+                    <SelectItem value="כל_הארץ">כל הארץ</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
