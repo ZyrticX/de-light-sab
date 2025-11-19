@@ -15,6 +15,7 @@ export default function DriverForm({ driver, onClose }) {
     license_number: '',
     vehicle_type: 'משאית_קטנה',
     vehicle_number: '',
+    loading_point: 'בית_ברל',
     delivery_zone: 'מרכז',
     status: 'פעיל',
     max_capacity: 0
@@ -103,6 +104,23 @@ export default function DriverForm({ driver, onClose }) {
                   value={formData.vehicle_number}
                   onChange={(e) => setFormData({...formData, vehicle_number: e.target.value})}
                 />
+              </div>
+
+              <div className="space-y-2">
+                <Label>נקודת העמסה *</Label>
+                <Select
+                  value={formData.loading_point}
+                  onValueChange={(value) => setFormData({...formData, loading_point: value})}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="בית_ברל">בית ברל</SelectItem>
+                    <SelectItem value="חדרה">חדרה</SelectItem>
+                    <SelectItem value="מושב_ישע">מושב ישע</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-2">
