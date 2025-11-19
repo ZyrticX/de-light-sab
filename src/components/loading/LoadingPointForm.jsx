@@ -11,7 +11,7 @@ import { X } from 'lucide-react';
 export default function LoadingPointForm({ point, onClose }) {
   const [formData, setFormData] = useState(point || {
     name: '',
-    location: 'בית_ברל',
+    location: '',
     address: '',
     region: 'מרכז',
     contact_person: '',
@@ -63,19 +63,12 @@ export default function LoadingPointForm({ point, onClose }) {
 
               <div className="space-y-2">
                 <Label>מיקום *</Label>
-                <Select
+                <Input
+                  required
                   value={formData.location}
-                  onValueChange={(value) => setFormData({...formData, location: value})}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="בית_ברל">בית ברל</SelectItem>
-                    <SelectItem value="חדרה">חדרה</SelectItem>
-                    <SelectItem value="מושב_ישע">מושב ישע</SelectItem>
-                  </SelectContent>
-                </Select>
+                  onChange={(e) => setFormData({...formData, location: e.target.value})}
+                  placeholder="הזן מיקום"
+                />
               </div>
 
               <div className="space-y-2 md:col-span-2">
