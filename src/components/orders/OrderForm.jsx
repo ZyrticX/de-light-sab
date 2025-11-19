@@ -158,19 +158,17 @@ export default function OrderForm({ order, onClose }) {
               </div>
 
               <div className="space-y-2">
-                <Label>יחידה</Label>
+                <Label>משקל קרטון</Label>
                 <Select
-                  value={formData.unit || 'קרטון'}
-                  onValueChange={(value) => setFormData({...formData, unit: value})}
+                  value={formData.box_weight || '3'}
+                  onValueChange={(value) => setFormData({...formData, box_weight: value})}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="קרטון">קרטון</SelectItem>
-                    <SelectItem value="קג">ק״ג</SelectItem>
-                    <SelectItem value="יחידה">יחידה</SelectItem>
-                    <SelectItem value="ארגז">ארגז</SelectItem>
+                    <SelectItem value="3">3 ק״ג</SelectItem>
+                    <SelectItem value="4">4 ק״ג</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
