@@ -7,39 +7,31 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { X, Plus, Trash2 } from 'lucide-react';
+import { X } from 'lucide-react';
 
 export default function OrderForm({ order, onClose }) {
   const [formData, setFormData] = useState(order || {
-    order_number: '',
     customer_id: '',
     customer_name: '',
+    branch_id: '',
+    branch_name: '',
+    branch_address: '',
+    branch_city: '',
     order_date: new Date().toISOString().split('T')[0],
     delivery_date: '',
-    items: [],
+    boxes_ordered: 0,
     total_amount: 0,
     status: 'חדשה',
-    driver_id: '',
-    driver_name: '',
-    delivery_route: '',
     notes: ''
   });
+
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
 
   const queryClient = useQueryClient();
 
   const { data: customers = [] } = useQuery({
     queryKey: ['customers'],
     queryFn: () => base44.entities.Customer.list(),
-  });
-
-  const { data: products = [] } = useQuery({
-    queryKey: ['products'],
-    queryFn: () => base44.entities.Product.list(),
-  });
-
-  const { data: drivers = [] } = useQuery({
-    queryKey: ['drivers'],
-    queryFn: () => base44.entities.Driver.list(),
   });
 
   const mutation = useMutation({
@@ -54,40 +46,6 @@ export default function OrderForm({ order, onClose }) {
       onClose();
     },
   });
-
-  const addItem = () => {
-    setFormData({
-      ...formData,
-      items: [...formData.items, { product_id: '', product_name: '', quantity: 1, unit: 'ק״ג', price: 0, total: 0 }]
-    });
-  };
-
-  const updateItem = (index, field, value) => {
-    const newItems = [...formData.items];
-    newItems[index][field] = value;
-    
-    if (field === 'product_id') {
-      const product = products.find(p => p.id === value);
-      if (product) {
-        newItems[index].product_name = product.name;
-        newItems[index].price = product.price_per_unit;
-        newItems[index].unit = product.unit;
-      }
-    }
-    
-    if (field === 'quantity' || field === 'price') {
-      newItems[index].total = (newItems[index].quantity || 0) * (newItems[index].price || 0);
-    }
-    
-    const total = newItems.reduce((sum, item) => sum + (item.total || 0), 0);
-    setFormData({ ...formData, items: newItems, total_amount: total });
-  };
-
-  const removeItem = (index) => {
-    const newItems = formData.items.filter((_, i) => i !== index);
-    const total = newItems.reduce((sum, item) => sum + (item.total || 0), 0);
-    setFormData({ ...formData, items: newItems, total_amount: total });
-  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -105,35 +63,64 @@ export default function OrderForm({ order, onClose }) {
         </CardHeader>
         <CardContent className="pt-6">
           <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Order Details */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>מספר הזמנה</Label>
-                <Input
-                  value={formData.order_number}
-                  onChange={(e) => setFormData({...formData, order_number: e.target.value})}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label>לקוח *</Label>
+                <Label>לקוח/רשת *</Label>
                 <Select
+                  required
                   value={formData.customer_id}
                   onValueChange={(value) => {
                     const customer = customers.find(c => c.id === value);
+                    setSelectedCustomer(customer);
                     setFormData({
                       ...formData,
                       customer_id: value,
-                      customer_name: customer?.name || ''
+                      customer_name: customer?.name || '',
+                      branch_id: '',
+                      branch_name: '',
+                      branch_address: '',
+                      branch_city: ''
                     });
                   }}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="בחר לקוח" />
+                    <SelectValue placeholder="בחר לקוח/רשת" />
                   </SelectTrigger>
                   <SelectContent>
                     {customers.map(c => (
                       <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>סניף *</Label>
+                <Select
+                  required
+                  value={formData.branch_id}
+                  onValueChange={(value) => {
+                    const branch = selectedCustomer?.branches?.find((b, idx) => `${selectedCustomer.id}_${idx}` === value);
+                    if (branch) {
+                      setFormData({
+                        ...formData,
+                        branch_id: value,
+                        branch_name: branch.branch_name,
+                        branch_address: branch.address,
+                        branch_city: branch.city
+                      });
+                    }
+                  }}
+                  disabled={!formData.customer_id}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="בחר סניף" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectedCustomer?.branches?.map((branch, idx) => (
+                      <SelectItem key={idx} value={`${selectedCustomer.id}_${idx}`}>
+                        {branch.branch_name} - {branch.city}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -159,47 +146,25 @@ export default function OrderForm({ order, onClose }) {
               </div>
 
               <div className="space-y-2">
-                <Label>סטטוס</Label>
-                <Select
-                  value={formData.status}
-                  onValueChange={(value) => setFormData({...formData, status: value})}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="חדשה">חדשה</SelectItem>
-                    <SelectItem value="בהכנה">בהכנה</SelectItem>
-                    <SelectItem value="מוכנה_למשלוח">מוכנה למשלוח</SelectItem>
-                    <SelectItem value="בדרך">בדרך</SelectItem>
-                    <SelectItem value="נמסרה">נמסרה</SelectItem>
-                    <SelectItem value="בוטלה">בוטלה</SelectItem>
-                  </SelectContent>
-                </Select>
+                <Label>כמות קרטונים *</Label>
+                <Input
+                  type="number"
+                  required
+                  min="1"
+                  value={formData.boxes_ordered}
+                  onChange={(e) => setFormData({...formData, boxes_ordered: parseFloat(e.target.value) || 0})}
+                  placeholder="הזן כמות קרטונים"
+                />
               </div>
 
               <div className="space-y-2">
-                <Label>נהג</Label>
-                <Select
-                  value={formData.driver_id}
-                  onValueChange={(value) => {
-                    const driver = drivers.find(d => d.id === value);
-                    setFormData({
-                      ...formData,
-                      driver_id: value,
-                      driver_name: driver?.name || ''
-                    });
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="בחר נהג" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {drivers.map(d => (
-                      <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label>סכום (₪)</Label>
+                <Input
+                  type="number"
+                  value={formData.total_amount}
+                  onChange={(e) => setFormData({...formData, total_amount: parseFloat(e.target.value) || 0})}
+                  placeholder="0"
+                />
               </div>
 
               <div className="space-y-2 md:col-span-2">
@@ -207,79 +172,8 @@ export default function OrderForm({ order, onClose }) {
                 <Textarea
                   value={formData.notes}
                   onChange={(e) => setFormData({...formData, notes: e.target.value})}
+                  placeholder="הערות להזמנה..."
                 />
-              </div>
-            </div>
-
-            {/* Order Items */}
-            <div className="space-y-3">
-              <div className="flex justify-between items-center">
-                <h3 className="text-lg font-semibold">פריטי הזמנה</h3>
-                <Button type="button" variant="outline" size="sm" onClick={addItem}>
-                  <Plus className="w-4 h-4 ml-1" />
-                  הוסף פריט
-                </Button>
-              </div>
-
-              <div className="space-y-2">
-                {formData.items.map((item, index) => (
-                  <div key={index} className="flex gap-2 items-end">
-                    <div className="flex-1">
-                      <Select
-                        value={item.product_id}
-                        onValueChange={(value) => updateItem(index, 'product_id', value)}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="בחר מוצר" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {products.map(p => (
-                            <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="w-24">
-                      <Input
-                        type="number"
-                        placeholder="כמות"
-                        value={item.quantity}
-                        onChange={(e) => updateItem(index, 'quantity', parseFloat(e.target.value))}
-                      />
-                    </div>
-                    <div className="w-24">
-                      <Input
-                        type="number"
-                        placeholder="מחיר"
-                        value={item.price}
-                        onChange={(e) => updateItem(index, 'price', parseFloat(e.target.value))}
-                      />
-                    </div>
-                    <div className="w-24">
-                      <Input
-                        value={`₪${item.total || 0}`}
-                        disabled
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeItem(index)}
-                    >
-                      <Trash2 className="w-4 h-4 text-red-500" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex justify-end pt-3 border-t">
-                <div className="text-left">
-                  <p className="text-sm text-gray-500">סה״כ</p>
-                  <p className="text-2xl font-bold text-green-600">
-                    ₪{formData.total_amount.toLocaleString('he-IL')}
-                  </p>
-                </div>
               </div>
             </div>
 
