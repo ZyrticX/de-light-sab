@@ -11,8 +11,11 @@ import { X, Calendar, Package, DollarSign, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function DriverPaymentCard({ driver, onClose }) {
-  const [periodStart, setPeriodStart] = useState(new Date(new Date().setDate(1)).toISOString().split('T')[0]);
-  const [periodEnd, setPeriodEnd] = useState(new Date().toISOString().split('T')[0]);
+  const today = new Date();
+  const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  
+  const [periodStart, setPeriodStart] = useState(firstDayOfMonth.toISOString().split('T')[0]);
+  const [periodEnd, setPeriodEnd] = useState(today.toISOString().split('T')[0]);
   const queryClient = useQueryClient();
 
   const { data: routes = [] } = useQuery({
