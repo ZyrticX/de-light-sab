@@ -248,6 +248,8 @@ export default function DriverPaymentCard({ driver, onClose }) {
           </form>
         </CardContent>
       </Card>
+        </div>
+      </div>
     </div>
   );
 }
