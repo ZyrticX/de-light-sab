@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { X, Zap, Loader2, CheckCircle, MapPin, List } from 'lucide-react';
+import { X, Zap, Loader2, CheckCircle, MapPin, List, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function RouteOptimizer({ onClose }) {
@@ -21,6 +21,7 @@ export default function RouteOptimizer({ onClose }) {
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [optimizationResult, setOptimizationResult] = useState(null);
   const [viewMode, setViewMode] = useState('branches'); // 'branches' or 'cities'
+  const [searchQuery, setSearchQuery] = useState('');
 
   const queryClient = useQueryClient();
 
@@ -369,9 +370,23 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.br
                   </div>
                 </div>
 
+                <div className="relative">
+                  <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                  <Input
+                    placeholder={viewMode === 'cities' ? 'חיפוש עיר...' : 'חיפוש סניף או לקוח...'}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pr-10"
+                  />
+                </div>
+
                 {viewMode === 'branches' ? (
                   <div className="max-h-96 overflow-y-auto space-y-2 border rounded-lg p-3">
-                    {allBranches.map(branch => (
+                    {allBranches.filter(branch => 
+                      branch.customer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                      branch.branch_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                      branch.city?.toLowerCase().includes(searchQuery.toLowerCase())
+                    ).map(branch => (
                       <div
                         key={branch.id}
                         className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50 cursor-pointer"
@@ -398,7 +413,7 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - סניף ${b.br
                   </div>
                 ) : (
                   <div className="max-h-96 overflow-y-auto space-y-2 border rounded-lg p-3">
-                    {cities.map(city => {
+                    {cities.filter(city => city.toLowerCase().includes(searchQuery.toLowerCase())).map(city => {
                       const cityBranches = citiesWithBranches[city];
                       const selectedCount = cityBranches.filter(b => formData.selectedOrders.includes(b.id)).length;
                       
