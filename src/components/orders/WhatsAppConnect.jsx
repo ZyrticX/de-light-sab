@@ -1,9 +1,14 @@
 import React from 'react';
+import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { X, Smartphone, CheckCircle } from 'lucide-react';
+import { X, Smartphone, CheckCircle, Link2 } from 'lucide-react';
 
 export default function WhatsAppConnect({ onClose }) {
+  const handleConnect = () => {
+    const url = base44.agents.getWhatsAppConnectURL('order_intake');
+    window.open(url, '_blank');
+  };
 
   const handleConnect = () => {
     const url = base44.agents.getWhatsAppConnectURL('order_intake');
@@ -23,24 +28,31 @@ export default function WhatsAppConnect({ onClose }) {
           </Button>
         </CardHeader>
         <CardContent className="pt-6 space-y-6">
-          <div className="bg-green-50 p-4 rounded-lg border-2 border-green-200">
+          <div className="bg-yellow-50 p-4 rounded-lg border-2 border-yellow-200">
             <div className="flex items-center gap-3 mb-3">
-              <CheckCircle className="w-6 h-6 text-green-600" />
-              <p className="font-bold text-green-700">
-                ✅ המערכת מוכנה לקבל הזמנות!
+              <Link2 className="w-6 h-6 text-yellow-600" />
+              <p className="font-bold text-yellow-700">
+                ⚠️ שלב ראשון: חבר את המספר למערכת
               </p>
             </div>
-            <p className="text-sm text-green-800">
-              האגנט פעיל ומוכן לקבל הזמנות בווטסאפ. פשוט שלחו הודעה למספר למטה.
+            <p className="text-sm text-yellow-800 mb-3">
+              לפני שהסניפים ישלחו הזמנות, צריך לחבר את מספר הווטסאפ למערכת פעם אחת.
             </p>
+            <Button
+              onClick={handleConnect}
+              className="w-full bg-yellow-600 hover:bg-yellow-700"
+            >
+              <Link2 className="w-4 h-4 ml-2" />
+              חבר מספר למערכת (פעם אחת בלבד)
+            </Button>
           </div>
 
           <div className="bg-blue-50 p-4 rounded-lg">
-            <p className="text-sm text-green-900 font-medium mb-3">
+            <p className="text-sm text-blue-900 font-medium mb-3">
               📱 מספר הווטסאפ לקליטת הזמנות:
             </p>
-            <div className="bg-white p-4 rounded-lg border-2 border-green-200 text-center">
-              <p className="text-3xl font-bold text-green-700 direction-ltr">
+            <div className="bg-white p-4 rounded-lg border-2 border-blue-200 text-center">
+              <p className="text-3xl font-bold text-blue-700 direction-ltr">
                 0505466116
               </p>
             </div>
@@ -62,18 +74,20 @@ export default function WhatsAppConnect({ onClose }) {
             </div>
           </div>
 
-          <Button
-            onClick={() => window.open('https://wa.me/972505466116?text=היי, אני בודק את החיבור למערכת הזמנות פרש מרקט 🍎', '_blank')}
-            className="w-full bg-green-600 hover:bg-green-700 h-14 text-lg"
-          >
-            <Smartphone className="w-5 h-5 ml-2" />
-            פתח ווטסאפ ושלח הודעת בדיקה
-          </Button>
-
-          <div className="bg-blue-50 p-4 rounded-lg">
-            <p className="text-sm text-blue-900">
-              <strong>לאחר החיבור:</strong> כל סניף ששולח הודעה למספר הזה יקבל מענה אוטומטי מהאגנט, וההזמנות ייכנסו ישירות למערכת! 🚀
+          <div className="bg-green-50 p-4 rounded-lg border-2 border-green-200">
+            <p className="text-sm text-green-900 font-medium mb-3">
+              ✅ אחרי שחיברת את המספר למערכת:
             </p>
+            <p className="text-sm text-green-800 mb-2">
+              כל סניף ששולח הודעה למספר 0505466116 בפורמט הבא יקבל מענה אוטומטי:
+            </p>
+            <div className="bg-white p-3 rounded border text-sm font-mono">
+              <p>אני רוצה להזמין</p>
+              <p>20 קרטונים</p>
+              <p>3 קילו</p>
+              <p>למחר</p>
+            </div>
+            <p className="text-green-700 font-medium mt-3">🚀 והאגנט יזהה אוטומטית ויצור הזמנה במערכת!</p>
           </div>
 
           <Button
