@@ -38,8 +38,8 @@ export default function Layout({ children, currentPageName }) {
       {/* Header */}
       <header className="bg-white border-b border-green-100 shadow-sm sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center gap-3">
+          <div className="flex justify-between items-center py-3">
+            <div className="flex items-center gap-3 flex-shrink-0">
               <div className="bg-gradient-to-br from-green-500 to-emerald-600 p-2 rounded-xl">
                 <Package className="w-6 h-6 text-white" />
               </div>
@@ -50,7 +50,7 @@ export default function Layout({ children, currentPageName }) {
             </div>
 
             {/* Desktop Menu */}
-            <nav className="hidden md:flex flex-wrap items-center gap-1 max-w-4xl">
+            <nav className="hidden md:flex flex-wrap items-center gap-1 max-w-3xl mr-auto ml-4">
               {menuItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = currentPageName === item.page;
