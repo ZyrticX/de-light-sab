@@ -537,7 +537,7 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
                       </p>
                     )}
                   </div>
-                ) : (
+                ) : viewMode === 'cities' ? (
                   <div className="max-h-96 overflow-y-auto space-y-2 border rounded-lg p-3">
                     {cities.filter(city => city.toLowerCase().includes(searchQuery.toLowerCase())).map(city => {
                       const cityBranches = citiesWithBranches[city];
