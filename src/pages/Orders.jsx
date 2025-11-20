@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2, Link2 } from 'lucide-react';
+import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2, Link2, MessageCircle } from 'lucide-react';
 import OrderForm from '../components/orders/OrderForm';
 import BranchOrderLinks from '../components/orders/BranchOrderLinks';
 import { toast } from 'sonner';
@@ -54,12 +54,12 @@ export default function Orders() {
         </div>
         <div className="flex gap-2">
           <Button
-            onClick={() => setShowLinks(true)}
+            onClick={() => window.open(base44.agents.getWhatsAppConnectURL('order_intake'), '_blank')}
             variant="outline"
-            className="border-blue-600 text-blue-600 hover:bg-blue-50"
+            className="border-green-600 text-green-600 hover:bg-green-50"
           >
-            <Link2 className="w-4 h-4 ml-2" />
-            לינקים לסניפים
+            <MessageCircle className="w-4 h-4 ml-2" />
+            חבר ווטסאפ
           </Button>
           <Button
             onClick={() => {
