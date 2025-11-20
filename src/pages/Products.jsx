@@ -83,12 +83,12 @@ export default function Products() {
       )}
 
       {/* Products Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
         {filteredProducts.map((product) => (
           <Card key={product.id} className="overflow-hidden hover:shadow-lg transition-shadow">
             <CardContent className="p-0">
               {/* Product Image */}
-              <div className="h-40 bg-gradient-to-br from-green-100 to-emerald-100 flex items-center justify-center">
+              <div className="h-32 bg-gradient-to-br from-green-100 to-emerald-100 flex items-center justify-center">
                 {product.image_url ? (
                   <img
                     src={product.image_url}
@@ -96,71 +96,49 @@ export default function Products() {
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <Package className="w-16 h-16 text-green-300" />
+                  <Package className="w-12 h-12 text-green-300" />
                 )}
               </div>
 
               {/* Product Info */}
-              <div className="p-4 space-y-3">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <h3 className="font-bold text-lg text-gray-900">{product.name}</h3>
-                    <Badge className={`mt-1 ${categoryColors[product.category]}`}>
-                      {product.category?.replace(/_/g, ' ')}
-                    </Badge>
-                  </div>
+              <div className="p-3 space-y-2">
+                <div>
+                  <h3 className="font-bold text-sm text-gray-900 line-clamp-1">{product.name}</h3>
+                  <Badge className={`mt-1 text-xs ${categoryColors[product.category]}`}>
+                    {product.category?.replace(/_/g, ' ')}
+                  </Badge>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="space-y-1 text-xs">
                   <div>
-                    <p className="text-gray-500">מחיר מכירה</p>
+                    <p className="text-gray-500">מחיר</p>
                     <p className="font-bold text-green-600">
-                      ₪{product.price_per_unit} / {product.unit}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-gray-500">מחיר רכש</p>
-                    <p className="font-medium">
-                      ₪{product.purchase_price || 0} / {product.unit}
+                      ₪{product.price_per_unit}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t">
-                  <div className="flex items-center gap-2">
-                    <Package className="w-4 h-4 text-gray-400" />
-                    <span className={`text-sm font-medium ${
-                      (product.stock_quantity || 0) < 100 ? 'text-red-600' : 'text-gray-700'
-                    }`}>
-                      {product.stock_quantity || 0} {product.unit} במלאי
-                    </span>
-                  </div>
-                  {(product.stock_quantity || 0) < 100 && (
-                    <AlertCircle className="w-4 h-4 text-red-500" />
-                  )}
+                <div className="flex items-center gap-1 text-xs">
+                  <Package className="w-3 h-3 text-gray-400" />
+                  <span className={`font-medium ${
+                    (product.stock_quantity || 0) < 100 ? 'text-red-600' : 'text-gray-700'
+                  }`}>
+                    {product.stock_quantity || 0}
+                  </span>
                 </div>
 
-                {product.season_start && (
-                  <div className="text-xs text-gray-500 flex items-center gap-1">
-                    <TrendingDown className="w-3 h-3" />
-                    עונה: {product.season_start} - {product.season_end}
-                  </div>
-                )}
-
-                <div className="flex gap-2 pt-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => {
-                      setEditingProduct(product);
-                      setShowForm(true);
-                    }}
-                  >
-                    <Edit className="w-3 h-3 ml-1" />
-                    ערוך
-                  </Button>
-                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full text-xs h-7"
+                  onClick={() => {
+                    setEditingProduct(product);
+                    setShowForm(true);
+                  }}
+                >
+                  <Edit className="w-3 h-3 ml-1" />
+                  ערוך
+                </Button>
               </div>
             </CardContent>
           </Card>
