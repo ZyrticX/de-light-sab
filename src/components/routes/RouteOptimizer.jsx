@@ -19,7 +19,8 @@ export default function RouteOptimizer({ onClose }) {
     driver_id: '',
     loading_point: '',
     selectedOrders: [],
-    start_time: '08:00'
+    start_time: '08:00',
+    delivery_zone: 'כל_האזורים'
   });
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [optimizationResult, setOptimizationResult] = useState(null);
@@ -89,7 +90,7 @@ export default function RouteOptimizer({ onClose }) {
   };
 
   // Get all unique cities with branches
-  const allBranches = customers.flatMap(customer => 
+  const allBranchesRaw = customers.flatMap(customer => 
     (customer.branches || []).map((branch, idx) => ({
       id: `${customer.id}_${idx}`,
       customer_id: customer.id,
@@ -100,6 +101,11 @@ export default function RouteOptimizer({ onClose }) {
       delivery_zone: customer.delivery_zone
     }))
   );
+
+  // Filter by delivery zone
+  const allBranches = formData.delivery_zone === 'כל_האזורים' 
+    ? allBranchesRaw 
+    : allBranchesRaw.filter(b => b.delivery_zone === formData.delivery_zone);
 
   const citiesWithBranches = allBranches.reduce((acc, branch) => {
     if (!branch.city) return acc;
@@ -410,12 +416,39 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
                     onChange={(e) => setFormData({...formData, start_time: e.target.value})}
                   />
                 </div>
+
+                <div className="space-y-2">
+                  <Label>אזור חלוקה</Label>
+                  <Select
+                    value={formData.delivery_zone}
+                    onValueChange={(value) => setFormData({...formData, delivery_zone: value, selectedOrders: []})}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="כל_האזורים">כל האזורים</SelectItem>
+                      <SelectItem value="צפון">צפון</SelectItem>
+                      <SelectItem value="מרכז">מרכז</SelectItem>
+                      <SelectItem value="דרום">דרום</SelectItem>
+                      <SelectItem value="ירושלים">ירושלים</SelectItem>
+                      <SelectItem value="שפלה">שפלה</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
               {/* Branch Selection */}
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
-                  <Label>בחר סניפים למסלול ({formData.selectedOrders.length} נבחרו)</Label>
+                  <Label>
+                    בחר סניפים למסלול ({formData.selectedOrders.length} נבחרו)
+                    {formData.delivery_zone !== 'כל_האזורים' && (
+                      <span className="text-sm text-blue-600 font-normal mr-2">
+                        • מוצגים רק סניפים מאזור {formData.delivery_zone}
+                      </span>
+                    )}
+                  </Label>
                   <div className="flex gap-2">
                     <Button
                       type="button"
