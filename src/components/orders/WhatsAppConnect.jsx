@@ -91,7 +91,7 @@ export default function WhatsAppConnect({ onClose }) {
             </p>
             <div className="bg-white p-4 rounded-lg border-2 border-green-200 text-center">
               <p className="text-3xl font-bold text-green-700 direction-ltr">
-                +972 505466116
+                0505466116
               </p>
             </div>
           </div>
@@ -113,11 +113,11 @@ export default function WhatsAppConnect({ onClose }) {
           </div>
 
           <Button
-            onClick={() => window.open('https://wa.me/972505466116?text=שלום', '_blank')}
+            onClick={() => window.open('https://wa.me/972505466116?text=היי, אני בודק את החיבור למערכת הזמנות פרש מרקט 🍎', '_blank')}
             className="w-full bg-green-600 hover:bg-green-700 h-14 text-lg"
           >
             <Smartphone className="w-5 h-5 ml-2" />
-            פתח ווטסאפ ושלח הודעה ניסיון
+            פתח ווטסאפ ושלח הודעת בדיקה
           </Button>
 
           <div className="bg-blue-50 p-4 rounded-lg">
