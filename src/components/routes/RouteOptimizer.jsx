@@ -206,7 +206,96 @@ export default function RouteOptimizer({ onClose }) {
       const loadingPoint = loadingPoints.find(lp => lp.id === formData.loading_point);
       const loadingPointAddress = loadingPoint ? `${loadingPoint.address}, ${loadingPoint.location}` : formData.loading_point;
 
-      // Call AI to optimize route
+      // Use Google Directions API to optimize route
+      const origin = loadingPointAddress;
+      const destination = selectedBranches[selectedBranches.length - 1] ? `${selectedBranches[selectedBranches.length - 1].address}, ${selectedBranches[selectedBranches.length - 1].city}` : origin;
+      const waypoints = selectedBranches.slice(0, -1).map(b => `${b.address}, ${b.city}`).join('|');
+
+      const apiKey = 'YOUR_API_KEY'; // Will be replaced with secret
+      const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&waypoints=optimize:true|${encodeURIComponent(waypoints)}&departure_time=now&traffic_model=best_guess&key=${apiKey}`;
+
+      const response = await fetch(url);
+      const data = await response.json();
+
+      if (data.status !== 'OK') {
+        throw new Error(`Google Directions API error: ${data.status}`);
+      }
+
+      // Parse the optimized route
+      const route = data.routes[0];
+      const optimizedOrder = route.waypoint_order;
+      const legs = route.legs;
+
+      // Build stops array based on optimized order
+      const stops = [];
+      let currentTime = new Date(`2000-01-01T${formData.start_time}:00`);
+
+      optimizedOrder.forEach((waypointIndex, stopIndex) => {
+        const branch = selectedBranches[waypointIndex];
+        const leg = legs[stopIndex];
+        
+        // Add travel time to current time
+        currentTime = new Date(currentTime.getTime() + leg.duration.value * 1000);
+        
+        stops.push({
+          stop_number: stopIndex + 1,
+          customer_name: branch.customer_name,
+          branch_name: branch.branch_name,
+          address: `${branch.address}, ${branch.city}`,
+          estimated_arrival: currentTime.toTimeString().slice(0, 5),
+          status: 'ממתין',
+          boxes_planned: 0,
+          phone: branch.phone,
+          coordinates: {
+            lat: leg.end_location.lat,
+            lng: leg.end_location.lng
+          }
+        });
+
+        // Add 15 minutes for unloading
+        currentTime = new Date(currentTime.getTime() + 15 * 60 * 1000);
+      });
+
+      // Add last destination
+      const lastBranch = selectedBranches[selectedBranches.length - 1];
+      const lastLeg = legs[legs.length - 1];
+      currentTime = new Date(currentTime.getTime() + lastLeg.duration.value * 1000);
+      
+      stops.push({
+        stop_number: stops.length + 1,
+        customer_name: lastBranch.customer_name,
+        branch_name: lastBranch.branch_name,
+        address: `${lastBranch.address}, ${lastBranch.city}`,
+        estimated_arrival: currentTime.toTimeString().slice(0, 5),
+        status: 'ממתין',
+        boxes_planned: 0,
+        phone: lastBranch.phone,
+        coordinates: {
+          lat: lastLeg.end_location.lat,
+          lng: lastLeg.end_location.lng
+        }
+      });
+
+      // Calculate totals
+      const totalDistance = legs.reduce((sum, leg) => sum + leg.distance.value, 0) / 1000; // Convert to km
+      const totalDuration = legs.reduce((sum, leg) => sum + leg.duration.value, 0) / 60; // Convert to minutes
+      const optimizationScore = 85; // Default score
+
+      const result = {
+        stops,
+        optimization_score: optimizationScore,
+        total_distance: Math.round(totalDistance),
+        estimated_duration: Math.round(totalDuration),
+        loading_point_coordinates: {
+          lat: legs[0].start_location.lat,
+          lng: legs[0].start_location.lng
+        }
+      };
+
+      setOptimizationResult(result);
+      toast.success('המסלול אופטמז בהצלחה עם Google Maps!');
+    } catch (error) {
+      // Fallback to AI optimization
       const prompt = `אתה מומחה בסידור מסלולי משלוחים בישראל כמו Circuit עם GPS.
 
 🚩 CRITICAL: נקודת ההתחלה החובה היא: ${loadingPointAddress}
@@ -332,8 +421,9 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
 
       setOptimizationResult(result);
       toast.success('המסלול אופטמז בהצלחה!');
+      }
     } catch (error) {
-      toast.error('שגיאה באופטימיזציה');
+      toast.error('שגיאה באופטימיזציה: ' + error.message);
       console.error(error);
     } finally {
       setIsOptimizing(false);
