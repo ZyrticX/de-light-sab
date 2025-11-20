@@ -169,13 +169,13 @@ export default function RouteOptimizer({ onClose }) {
       const selectedBranches = allBranches.filter(b => formData.selectedOrders.includes(b.id));
 
       const loadingPoint = loadingPoints.find(lp => lp.id === formData.loading_point);
-      const loadingPointAddress = loadingPoint ? `${loadingPoint.address}` : formData.loading_point;
+      const loadingPointAddress = loadingPoint ? `${loadingPoint.address}, ${loadingPoint.location}` : formData.loading_point;
 
       // Call AI to optimize route
       const prompt = `אתה מומחה בסידור מסלולי משלוחים בישראל כמו Circuit עם GPS.
 
-🚩 חשוב מאוד: נקודת ההתחלה היא ${loadingPointAddress}
-זו נקודת ההעמסה שממנה הנהג יוצא לדרך!
+🚩 CRITICAL: נקודת ההתחלה החובה היא: ${loadingPointAddress}
+זו נקודת ההעמסה שממנה הנהג יוצא - המסלול חייב להתחיל מכאן!
 
 📍 נקודת התחלה (נקודת העמסה): ${loadingPointAddress}
 🕐 שעת יציאה: ${formData.start_time}
@@ -187,33 +187,35 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
 
 ⚡ אלגוריתם GPS Nearest Neighbor:
 
-שלב 1️⃣ - המרת כתובות לקואורדינטות GPS:
-• המר את ${loadingPointAddress} לקואורדינטות (lat, lng)
-• המר כל כתובת סניף לקואורדינטות GPS
-• דוגמה: מושב רווחה → lat: 31.xxx, lng: 34.xxx
+שלב 1️⃣ - המרת כתובות לקואורדינטות GPS מדויקות:
+• המר את הכתובת המדויקת: ${loadingPointAddress} → lat, lng
+• המר כל כתובת סניף לקואורדינטות GPS מדויקות
+• חשוב: השתמש בכתובות המדויקות כולל עיר ומיקום
+• דוגמה: "רח' הרצל 10, תל אביב" → lat: 32.xxx, lng: 34.xxx
 
-שלב 2️⃣ - חישוב מרחקים GPS:
-• חשב מרחק בכבישים מ-${loadingPointAddress} לכל סניף
+שלב 2️⃣ - חישוב מרחקים GPS בכבישים:
+• חשב מרחק בכבישים מהכתובת ${loadingPointAddress} לכל סניף
 • חשב מרחק בכבישים בין כל זוג סניפים
-• השתמש במרחק כבישים אמיתי (לא אווירי!)
-• צור מטריצת מרחקים מלאה
+• חובה: מרחק כבישים אמיתי, לא קו אווירי!
+• השתמש בכבישים ראשיים וזמני נסיעה ריאליים בישראל
 
-שלב 3️⃣ - בניית מסלול לפי Nearest Neighbor:
-1. ✅ התחל מ-${loadingPointAddress}
-2. ✅ בחר את הסניף עם המרחק הכי קצר מהמיקום הנוכחי
-3. ✅ עבור לסניף הזה, מצא את הסניף הבא הכי קרוב (שטרם ביקרת)
-4. ✅ חזור על תהליך זה עד שביקרת בכל הסניפים
-5. ✅ התוצאה: מסלול מ-${loadingPointAddress} דרך כל הסניפים לפי סדר הקרוב ביותר
+שלב 3️⃣ - בניית מסלול מאופטמז (Nearest Neighbor):
+1. ✅ נקודת התחלה קבועה: ${loadingPointAddress}
+2. ✅ מהנקודה הזו - מצא את הסניף הקרוב ביותר במרחק כבישים
+3. ✅ מהסניף הראשון - מצא את הסניף הבא הקרוב ביותר (שטרם ביקרת)
+4. ✅ המשך כך עד שכל הסניפים מסודרים
+5. ✅ תוצאה: מסלול אופטימלי שמתחיל מ-${loadingPointAddress}
 
-שלב 4️⃣ - זמני הגעה:
-• התחל ${formData.start_time}
-• הוסף לכל סניף: זמן_נסיעה + 15 דקות פריקה
-• חשב זמן נסיעה: מרחק_בקמ / 60 (ממוצע 60 קמ"ש)
+שלב 4️⃣ - חישוב זמני הגעה מדויקים:
+• יציאה מ-${loadingPointAddress} בשעה ${formData.start_time}
+• לכל סניף: זמן_נסיעה_בכביש + 15 דקות פריקה/טעינה
+• חשב זמן נסיעה אמיתי: (מרחק_בקמ / 50) * 60 דקות (ממוצע 50 קמ"ש עירוני)
+• כלול עומסי תנועה צפויים
 
-שלב 5️⃣ - תוצאות עם GPS:
-• מרחק כולל (ק"מ)
-• זמן כולל (דקות)
-• ציון אופטימיזציה (0-100)
+שלב 5️⃣ - תוצאות מסלול:
+• מרחק כולל בכבישים (ק"מ) - מדויק!
+• זמן כולל כולל תחנות (דקות)
+• ציון אופטימיזציה (0-100) - לפי יעילות המסלול
 
 החזר JSON עם קואורדינטות:
 {
