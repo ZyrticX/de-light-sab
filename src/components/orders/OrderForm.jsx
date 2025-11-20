@@ -35,14 +35,39 @@ export default function OrderForm({ order, onClose }) {
   });
 
   const mutation = useMutation({
-    mutationFn: (data) => {
+    mutationFn: async (data) => {
       if (order) {
         return base44.entities.Order.update(order.id, data);
       }
-      return base44.entities.Order.create(data);
+      const newOrder = await base44.entities.Order.create(data);
+      
+      // שליחת מייל על הזמנה חדשה
+      try {
+        await base44.integrations.Core.SendEmail({
+          to: 'manager@freshmarket.com',
+          subject: `🛒 הזמנה חדשה - ${data.customer_name}`,
+          body: `
+            הזמנה חדשה התקבלה במערכת:
+            
+            לקוח: ${data.customer_name}
+            סניף: ${data.branch_name}
+            עיר: ${data.branch_city}
+            כמות: ${data.boxes_ordered} קרטונים
+            משקל: ${data.box_weight || '3'} ק"ג
+            תאריך משלוח: ${data.delivery_date || 'לא צוין'}
+            
+            היכנס למערכת לצפייה מלאה.
+          `
+        });
+      } catch (e) {
+        console.error('Failed to send email:', e);
+      }
+      
+      return newOrder;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['recent-orders'] });
       onClose();
     },
   });

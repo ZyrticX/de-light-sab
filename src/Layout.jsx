@@ -6,6 +6,7 @@ import {
   ShoppingBag, AlertTriangle, BarChart3, Apple, Navigation
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import NotificationBell from '@/components/notifications/NotificationBell';
 
 export default function Layout({ children, currentPageName }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -68,6 +69,7 @@ export default function Layout({ children, currentPageName }) {
                   </Link>
                 );
               })}
+              <NotificationBell />
             </nav>
 
             {/* Mobile Menu Button */}
