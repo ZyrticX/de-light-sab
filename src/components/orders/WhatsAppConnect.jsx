@@ -12,9 +12,9 @@ export default function WhatsAppConnect({ onClose }) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <Card className="w-full max-w-lg">
-        <CardHeader className="flex flex-row items-center justify-between border-b">
-          <CardTitle className="flex items-center gap-2">
+      <Card className="w-full max-w-3xl max-h-[85vh] overflow-y-auto">
+        <CardHeader className="flex flex-row items-center justify-between border-b sticky top-0 bg-white z-10">
+          <CardTitle className="flex items-center gap-2 text-lg">
             <Smartphone className="w-5 h-5 text-green-600" />
             חיבור ווטסאפ לקליטת הזמנות
           </CardTitle>
@@ -22,67 +22,54 @@ export default function WhatsAppConnect({ onClose }) {
             <X className="w-4 h-4" />
           </Button>
         </CardHeader>
-        <CardContent className="pt-6 space-y-6">
-          <div className="bg-yellow-50 p-4 rounded-lg border-2 border-yellow-200">
-            <div className="flex items-center gap-3 mb-3">
-              <Link2 className="w-6 h-6 text-yellow-600" />
-              <p className="font-bold text-yellow-700">
-                ⚠️ שלב ראשון: חבר את המספר למערכת
-              </p>
-            </div>
-            <p className="text-sm text-yellow-800 mb-3">
-              לפני שהסניפים ישלחו הזמנות, צריך לחבר את מספר הווטסאפ למערכת פעם אחת.
-            </p>
-            <Button
-              onClick={handleConnect}
-              className="w-full bg-yellow-600 hover:bg-yellow-700"
-            >
-              <Link2 className="w-4 h-4 ml-2" />
-              חבר מספר למערכת (פעם אחת בלבד)
-            </Button>
-          </div>
-
-          <div className="bg-blue-50 p-4 rounded-lg">
-            <p className="text-sm text-blue-900 font-medium mb-3">
-              📱 מספר הווטסאפ לקליטת הזמנות:
-            </p>
-            <div className="bg-white p-4 rounded-lg border-2 border-blue-200 text-center">
-              <p className="text-3xl font-bold text-blue-700 direction-ltr">
-                0505466116
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <p className="text-sm font-medium text-gray-700">
-              📨 איך זה עובד:
-            </p>
-            <div className="text-sm text-gray-600 space-y-3 bg-gray-50 p-4 rounded-lg">
-              <p className="font-medium">הסניפים פשוט שולחים הודעה למספר הזה בפורמט:</p>
-              <div className="bg-white p-3 rounded border text-sm font-mono">
-                <p>אני רוצה להזמין</p>
-                <p>20 קרטונים</p>
-                <p>3 קילו</p>
-                <p>למחר</p>
+        <CardContent className="pt-4 space-y-4">
+          <div className="grid md:grid-cols-2 gap-4">
+            <div className="bg-yellow-50 p-3 rounded-lg border-2 border-yellow-200">
+              <div className="flex items-center gap-2 mb-2">
+                <Link2 className="w-5 h-5 text-yellow-600" />
+                <p className="font-bold text-yellow-700 text-sm">
+                  ⚠️ שלב ראשון: חבר למערכת
+                </p>
               </div>
-              <p className="text-green-700 font-medium">והאגנט יטפל בכל השאר אוטומטית! ✨</p>
+              <p className="text-xs text-yellow-800 mb-3">
+                חבר את מספר הווטסאפ למערכת פעם אחת
+              </p>
+              <Button
+                onClick={handleConnect}
+                className="w-full bg-yellow-600 hover:bg-yellow-700"
+                size="sm"
+              >
+                <Link2 className="w-4 h-4 ml-2" />
+                חבר מספר
+              </Button>
+            </div>
+
+            <div className="bg-blue-50 p-3 rounded-lg">
+              <p className="text-xs text-blue-900 font-medium mb-2">
+                📱 מספר לקליטת הזמנות:
+              </p>
+              <div className="bg-white p-3 rounded-lg border-2 border-blue-200 text-center">
+                <p className="text-2xl font-bold text-blue-700 direction-ltr">
+                  0505466116
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="bg-green-50 p-4 rounded-lg border-2 border-green-200">
-            <p className="text-sm text-green-900 font-medium mb-3">
-              ✅ אחרי שחיברת את המספר למערכת:
+          <div className="bg-green-50 p-3 rounded-lg border-2 border-green-200">
+            <p className="text-sm text-green-900 font-medium mb-2">
+              ✅ איך הסניפים שולחים הזמנות:
             </p>
-            <p className="text-sm text-green-800 mb-2">
-              כל סניף ששולח הודעה למספר 0505466116 בפורמט הבא יקבל מענה אוטומטי:
+            <p className="text-xs text-green-800 mb-2">
+              פשוט לשלוח הודעה למספר 0505466116 בפורמט:
             </p>
-            <div className="bg-white p-3 rounded border text-sm font-mono">
+            <div className="bg-white p-2 rounded border text-xs font-mono">
               <p>אני רוצה להזמין</p>
               <p>20 קרטונים</p>
               <p>3 קילו</p>
               <p>למחר</p>
             </div>
-            <p className="text-green-700 font-medium mt-3">🚀 והאגנט יזהה אוטומטית ויצור הזמנה במערכת!</p>
+            <p className="text-green-700 font-medium mt-2 text-xs">🚀 והאגנט יזהה אוטומטית ויצור הזמנה במערכת!</p>
           </div>
 
           <Button
