@@ -50,7 +50,7 @@ export default function Layout({ children, currentPageName }) {
             </div>
 
             {/* Desktop Menu */}
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden md:flex flex-wrap items-center gap-1 max-w-4xl">
               {menuItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = currentPageName === item.page;
@@ -58,7 +58,7 @@ export default function Layout({ children, currentPageName }) {
                   <Link
                     key={item.page}
                     to={createPageUrl(item.page)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-all ${
                       isActive
                         ? 'bg-green-100 text-green-700 font-medium'
                         : 'text-gray-600 hover:bg-green-50 hover:text-green-600'
