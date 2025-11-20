@@ -161,29 +161,46 @@ export default function RouteOptimizer({ onClose }) {
 
       // Call AI to optimize route
       const prompt = useWazeOptimization 
-        ? `אתה מומחה לאופטימיזציה של מסלולי משלוחים. חשוב מאוד - השתמש בנתוני Google Maps/Waze בזמן אמת.
+        ? `אתה מומחה בסידור מסלולי משלוחים כמו Circuit Routing ו-Google Maps Route Optimization.
+השתמש בנתוני Google Maps/Waze בזמן אמת.
 
-נקודת התחלה: ${loadingPointAddress}
-שעת יציאה: ${formData.start_time}
-תאריך: ${formData.route_date}
-קיבולת רכב: ${selectedDriver.max_capacity || 500} קרטונים
+📍 נקודת יציאה: ${loadingPointAddress}
+🕐 שעת התחלה: ${formData.start_time}
+📅 תאריך: ${formData.route_date}
+🚚 קיבולת: ${selectedDriver.max_capacity || 500} קרטונים
 
-סניפים למשלוח:
-${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name} - ${b.address}, ${b.city}`).join('\n')}
+📦 יעדים למשלוח:
+${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name}
+   כתובת: ${b.address}, ${b.city}`).join('\n\n')}
 
-אלגוריתם אופטימיזציה - חובה לעקוב אחר השלבים הבאים:
-1. חשב את המרחק בק"מ ממוקד התחלה (${loadingPointAddress}) לכל סניף באמצעות Google Maps
-2. מיין את הסניפים לפי המרחק הקצר ביותר (Nearest Neighbor Algorithm):
-   - הסניף הראשון = הכי קרוב לנקודת ההעמסה
-   - הסניף השני = הכי קרוב לסניף הראשון
-   - הסניף השלישי = הכי קרוב לסניף השני
-   - וכן הלאה...
-3. לכל סניף חשב:
-   - זמן נסיעה בדקות (לפי תנועה בזמן אמת + פקקים)
-   - שעת הגעה (הוסף 15 דקות פריקה בכל סניף)
-4. חשב סה"כ מרחק וזמן למסלול המלא
+🎯 אופטימיזציה (בדיוק כמו Circuit/Google Maps):
 
-החזר JSON בפורמט הבא בלבד:
+שלב 1 - חישוב מרחקים וזמנים:
+• השתמש ב-Google Maps API (בזמן אמת) לחשב:
+  - מרחק בק"מ בין כל זוג נקודות
+  - זמן נסיעה בדקות (כולל תנועה ופקקים בשעה ${formData.start_time})
+• צור מטריצה של מרחקים וזמנים בין כל הנקודות
+
+שלב 2 - אלגוריתם Nearest Neighbor משופר:
+1. התחל מ-${loadingPointAddress}
+2. לכל שלב, בחר את היעד הבא לפי: זמן_נסיעה + מרחק (משוקלל)
+3. הסניף הראשון = הכי מהיר להגיע מ-${loadingPointAddress}
+4. הסניף השני = הכי מהיר להגיע מהסניף הראשון
+5. המשך כך לכל הסניפים
+
+שלב 3 - חישוב זמני הגעה:
+• התחל מ-${formData.start_time}
+• לכל סניף הוסף:
+  - זמן נסיעה (מהסניף הקודם)
+  - 15 דקות פריקה
+• חשב שעת הגעה מדויקת
+
+שלב 4 - תוצאות:
+• סה"כ מרחק (ק"מ)
+• סה"כ זמן (דקות, כולל פריקות)
+• ציון אופטימיזציה (0-100)
+
+החזר JSON:
 {
   "stops": [
     {
@@ -200,28 +217,40 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
   "total_distance": 45,
   "estimated_duration": 180
 }`
-        : `אתה מומחה לאופטימיזציה של מסלולי משלוחים.
+        : `אתה מומחה בסידור מסלולי משלוחים כמו Circuit Routing ו-Google Maps.
 
-נקודת התחלה: ${loadingPointAddress}
-שעת יציאה: ${formData.start_time}
-קיבולת רכב: ${selectedDriver.max_capacity || 500} קרטונים
+📍 נקודת יציאה: ${loadingPointAddress}
+🕐 שעת התחלה: ${formData.start_time}
+🚚 קיבולת: ${selectedDriver.max_capacity || 500} קרטונים
 
-סניפים למשלוח:
-${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name} - ${b.address}, ${b.city}`).join('\n')}
+📦 יעדים למשלוח:
+${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name}
+   כתובת: ${b.address}, ${b.city}`).join('\n\n')}
 
-אלגוריתם אופטימיזציה - חובה לעקוב אחר השלבים הבאים:
-1. חשב את המרחק האווירי בק"מ מנקודת ההתחלה (${loadingPointAddress}) לכל סניף
-2. מיין את הסניפים לפי אלגוריתם Nearest Neighbor (הקרוב ביותר):
-   - הסניף הראשון = הכי קרוב לנקודת ההעמסה ${loadingPointAddress}
-   - הסניף השני = הכי קרוב לסניף הראשון
-   - הסניף השלישי = הכי קרוב לסניף השני
-   - וכן הלאה... כל פעם בחר את הסניף הבא הכי קרוב למיקום הנוכחי
-3. לכל סניף חשב:
-   - זמן נסיעה משוער בדקות (קח בחשבון פקקים בשעות היום)
-   - שעת הגעה (התחל מ-${formData.start_time} + הוסף 15 דקות פריקה בכל סניף)
-4. חשב מרחק כולל וזמן כולל
+🎯 אופטימיזציה (אלגוריתם Nearest Neighbor):
 
-החזר JSON בפורמט הבא בלבד:
+שלב 1 - חישוב מרחקים:
+• חשב מרחק אווירי (ק"מ) בין כל זוג נקודות
+• העריך זמן נסיעה (דקות) עם תנועה רגילה
+
+שלב 2 - סידור המסלול:
+1. התחל מ-${loadingPointAddress}
+2. בחר תמיד את הסניף הכי קרוב (מרחק קצר ביותר)
+3. הסניף הראשון = הכי קרוב ל-${loadingPointAddress}
+4. הסניף השני = הכי קרוב לסניף הראשון
+5. הסניף השלישי = הכי קרוב לסניף השני
+6. וכן הלאה...
+
+שלב 3 - זמני הגעה:
+• התחל מ-${formData.start_time}
+• הוסף לכל סניף: זמן_נסיעה + 15 דקות פריקה
+
+שלב 4 - חשב:
+• מרחק כולל (ק"מ)
+• זמן כולל (דקות)
+• ציון (0-100)
+
+החזר JSON:
 {
   "stops": [
     {
