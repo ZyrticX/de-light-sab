@@ -9,6 +9,7 @@ import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2, Link2, MessageCirc
 import OrderForm from '../components/orders/OrderForm';
 import BranchOrderLinks from '../components/orders/BranchOrderLinks';
 import WhatsAppConnect from '../components/orders/WhatsAppConnect';
+import AddressLink from '../components/common/AddressLink';
 import { toast } from 'sonner';
 
 export default function Orders() {
@@ -131,6 +132,9 @@ export default function Orders() {
                         <Calendar className="w-4 h-4" />
                         <span>{order.order_date}</span>
                       </div>
+                      {order.branch_address && (
+                        <AddressLink address={order.branch_address} city={order.branch_city} className="text-xs" />
+                      )}
                       {order.driver_name && (
                         <div className="flex items-center gap-1">
                           <Truck className="w-4 h-4" />

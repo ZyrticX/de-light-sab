@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { X, Zap, Loader2, CheckCircle, MapPin, List, Search, Map } from 'lucide-react';
 import { toast } from 'sonner';
 import RouteMapView from './RouteMapView';
+import AddressLink from '../common/AddressLink';
 
 export default function RouteOptimizer({ onClose }) {
   const [formData, setFormData] = useState({
@@ -479,11 +480,10 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
                           checked={formData.selectedOrders.includes(branch.id)}
                           onCheckedChange={() => toggleOrder(branch.id)}
                         />
-                        <div className="flex-1">
+                        <div className="flex-1 space-y-1">
                           <p className="font-medium">{branch.customer_name} - {branch.branch_name}</p>
-                          <p className="text-sm text-gray-500">
-                            {branch.address}, {branch.city} • {branch.delivery_zone}
-                          </p>
+                          <AddressLink address={branch.address} city={branch.city} className="text-xs" />
+                          <p className="text-xs text-gray-500">{branch.delivery_zone}</p>
                         </div>
                       </div>
                     ))}
@@ -631,9 +631,9 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
                         <div className="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold flex-shrink-0">
                           {stop.stop_number}
                         </div>
-                        <div className="flex-1">
+                        <div className="flex-1 space-y-1">
                           <p className="font-medium">{stop.customer_name} - {stop.branch_name}</p>
-                          <p className="text-sm text-gray-500">{stop.address}</p>
+                          <AddressLink address={stop.address} className="text-xs" />
                           <p className="text-xs text-gray-400 mt-1">הגעה משוערת: {stop.estimated_arrival}</p>
                         </div>
                       </div>

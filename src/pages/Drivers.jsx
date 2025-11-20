@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Search, Edit, Truck, Phone, MapPin, Trash2 } from 'lucide-react';
 import DriverForm from '../components/drivers/DriverForm';
+import AddressLink from '../components/common/AddressLink';
 import { toast } from 'sonner';
 
 export default function Drivers() {
@@ -102,6 +103,11 @@ export default function Drivers() {
                   <Phone className="w-4 h-4" />
                   <span>{driver.phone}</span>
                 </div>
+                {driver.loading_point && (
+                  <div className="flex items-start gap-2 text-gray-600">
+                    <AddressLink address={driver.loading_point} className="text-sm" />
+                  </div>
+                )}
                 {driver.delivery_zone && (
                   <div className="flex items-center gap-2 text-gray-600">
                     <MapPin className="w-4 h-4" />

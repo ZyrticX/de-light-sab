@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { MapPin, Phone, Clock, Plus, Edit, Package, TrendingUp, Trash2 } from 'lucide-react';
 import LoadingPointForm from '../components/loading/LoadingPointForm';
+import AddressLink from '../components/common/AddressLink';
 import { toast } from 'sonner';
 
 export default function LoadingPoints() {
@@ -114,9 +115,8 @@ export default function LoadingPoints() {
               
               <CardContent className="space-y-4">
                 <div className="space-y-2 text-sm">
-                  <div className="flex items-center gap-2 text-gray-600">
-                    <MapPin className="w-4 h-4" />
-                    <span>{point.address}</span>
+                  <div className="flex items-start gap-2 text-gray-600">
+                    <AddressLink address={point.address} city={point.location} className="text-sm" />
                   </div>
                   {point.phone && (
                     <div className="flex items-center gap-2 text-gray-600">
