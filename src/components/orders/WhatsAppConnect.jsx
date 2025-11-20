@@ -10,11 +10,6 @@ export default function WhatsAppConnect({ onClose }) {
     window.open(url, '_blank');
   };
 
-  const handleConnect = () => {
-    const url = base44.agents.getWhatsAppConnectURL('order_intake');
-    window.open(url, '_blank');
-  };
-
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <Card className="w-full max-w-lg">
