@@ -98,23 +98,26 @@ export default function WhatsAppConnect({ onClose }) {
 
           <div className="space-y-3">
             <p className="text-sm font-medium text-gray-700">
-              שלבי החיבור:
+              📨 איך זה עובד:
             </p>
-            <ol className="text-sm text-gray-600 space-y-2 mr-4">
-              <li>1. לחץ על הכפתור "התחבר עכשיו" למטה</li>
-              <li>2. המערכת תציג לך QR code לסריקה</li>
-              <li>3. פתח WhatsApp במספר +972 505466116 במכשיר הנייד</li>
-              <li>4. לחץ על תפריט (⋮) → מכשירים מקושרים → קשר מכשיר</li>
-              <li>5. סרוק את ה-QR code שמוצג</li>
-            </ol>
+            <div className="text-sm text-gray-600 space-y-3 bg-gray-50 p-4 rounded-lg">
+              <p className="font-medium">הסניפים פשוט שולחים הודעה למספר הזה בפורמט:</p>
+              <div className="bg-white p-3 rounded border text-sm font-mono">
+                <p>אני רוצה להזמין</p>
+                <p>20 קרטונים</p>
+                <p>3 קילו</p>
+                <p>למחר</p>
+              </div>
+              <p className="text-green-700 font-medium">והאגנט יטפל בכל השאר אוטומטית! ✨</p>
+            </div>
           </div>
 
           <Button
-            onClick={handleConnect}
+            onClick={() => window.open('https://wa.me/972505466116?text=שלום', '_blank')}
             className="w-full bg-green-600 hover:bg-green-700 h-14 text-lg"
           >
             <Smartphone className="w-5 h-5 ml-2" />
-            התחבר עכשיו
+            פתח ווטסאפ ושלח הודעה ניסיון
           </Button>
 
           <div className="bg-blue-50 p-4 rounded-lg">
