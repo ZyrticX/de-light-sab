@@ -10,6 +10,7 @@ import RoutePlanning from './pages/RoutePlanning';
 import DriverApp from './pages/DriverApp';
 import LoadingPoints from './pages/LoadingPoints';
 import DriverPayments from './pages/DriverPayments';
+import OrderSubmission from './pages/OrderSubmission';
 import __Layout from './Layout.jsx';
 
 
@@ -26,6 +27,7 @@ export const PAGES = {
     "DriverApp": DriverApp,
     "LoadingPoints": LoadingPoints,
     "DriverPayments": DriverPayments,
+    "OrderSubmission": OrderSubmission,
 }
 
 export const pagesConfig = {
