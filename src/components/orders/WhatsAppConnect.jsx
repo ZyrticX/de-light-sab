@@ -91,7 +91,7 @@ export default function WhatsAppConnect({ onClose }) {
             </p>
             <div className="bg-white p-4 rounded-lg border-2 border-green-200 text-center">
               <p className="text-3xl font-bold text-green-700 direction-ltr">
-                +972-50-546-6116
+                +972 505466116
               </p>
             </div>
           </div>
@@ -103,7 +103,7 @@ export default function WhatsAppConnect({ onClose }) {
             <ol className="text-sm text-gray-600 space-y-2 mr-4">
               <li>1. לחץ על הכפתור "התחבר עכשיו" למטה</li>
               <li>2. המערכת תציג לך QR code לסריקה</li>
-              <li>3. פתח WhatsApp במספר +972505466116 במכשיר הנייד</li>
+              <li>3. פתח WhatsApp במספר +972 505466116 במכשיר הנייד</li>
               <li>4. לחץ על תפריט (⋮) → מכשירים מקושרים → קשר מכשיר</li>
               <li>5. סרוק את ה-QR code שמוצג</li>
             </ol>
