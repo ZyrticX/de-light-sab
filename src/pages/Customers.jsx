@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Search, Edit, Users, MapPin, Phone, Building2, Trash2, Grid3x3, List } from 'lucide-react';
 import CustomerForm from '../components/customers/CustomerForm';
+import AddressLink from '../components/common/AddressLink';
 import { toast } from 'sonner';
 
 export default function Customers() {
@@ -203,9 +204,8 @@ export default function Customers() {
                   </div>
                   
                   <div className="space-y-2 text-sm">
-                    <div className="flex items-center gap-2 text-gray-600">
-                      <MapPin className="w-4 h-4" />
-                      <span>{branch.address}</span>
+                    <div className="flex items-start gap-2">
+                      <AddressLink address={branch.address} city={branch.city} className="text-sm" />
                     </div>
                     {branch.phone && (
                       <div className="flex items-center gap-2 text-gray-600">
@@ -263,9 +263,8 @@ export default function Customers() {
                   <Phone className="w-4 h-4" />
                   <span>{customer.phone}</span>
                 </div>
-                <div className="flex items-center gap-2 text-gray-600">
-                  <MapPin className="w-4 h-4" />
-                  <span>{customer.address}, {customer.city}</span>
+                <div className="flex items-start gap-2">
+                  <AddressLink address={customer.address} city={customer.city} className="text-sm" />
                 </div>
               </div>
 
@@ -284,9 +283,9 @@ export default function Customers() {
                   </div>
                   <div className="space-y-2">
                     {customer.branches.slice(0, 2).map((branch, idx) => (
-                      <div key={idx} className="text-xs bg-white p-2 rounded border">
+                      <div key={idx} className="text-xs bg-white p-2 rounded border space-y-1">
                         <p className="font-medium text-gray-700">{branch.branch_name}</p>
-                        <p className="text-gray-500">{branch.address}</p>
+                        <AddressLink address={branch.address} city={branch.city} className="text-xs" />
                       </div>
                     ))}
                     {customer.branches.length > 2 && (
