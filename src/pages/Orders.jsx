@@ -5,13 +5,15 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2 } from 'lucide-react';
+import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2, Link2 } from 'lucide-react';
 import OrderForm from '../components/orders/OrderForm';
+import BranchOrderLinks from '../components/orders/BranchOrderLinks';
 import { toast } from 'sonner';
 
 export default function Orders() {
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [showLinks, setShowLinks] = useState(false);
   const [editingOrder, setEditingOrder] = useState(null);
   const queryClient = useQueryClient();
 
@@ -50,16 +52,26 @@ export default function Orders() {
           <h1 className="text-3xl font-bold text-gray-900">ניהול הזמנות</h1>
           <p className="text-gray-500 mt-1">{orders.length} הזמנות במערכת</p>
         </div>
-        <Button
-          onClick={() => {
-            setEditingOrder(null);
-            setShowForm(true);
-          }}
-          className="bg-green-600 hover:bg-green-700"
-        >
-          <Plus className="w-4 h-4 ml-2" />
-          הזמנה חדשה
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            onClick={() => setShowLinks(true)}
+            variant="outline"
+            className="border-blue-600 text-blue-600 hover:bg-blue-50"
+          >
+            <Link2 className="w-4 h-4 ml-2" />
+            לינקים לסניפים
+          </Button>
+          <Button
+            onClick={() => {
+              setEditingOrder(null);
+              setShowForm(true);
+            }}
+            className="bg-green-600 hover:bg-green-700"
+          >
+            <Plus className="w-4 h-4 ml-2" />
+            הזמנה חדשה
+          </Button>
+        </div>
       </div>
 
       <div className="relative">
@@ -80,6 +92,10 @@ export default function Orders() {
             setEditingOrder(null);
           }}
         />
+      )}
+
+      {showLinks && (
+        <BranchOrderLinks onClose={() => setShowLinks(false)} />
       )}
 
       <div className="space-y-4">
