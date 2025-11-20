@@ -7,8 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { X, Zap, Loader2, CheckCircle, MapPin, List, Search } from 'lucide-react';
+import { X, Zap, Loader2, CheckCircle, MapPin, List, Search, Map } from 'lucide-react';
 import { toast } from 'sonner';
+import RouteMapView from './RouteMapView';
 
 export default function RouteOptimizer({ onClose }) {
   const [formData, setFormData] = useState({
@@ -171,7 +172,7 @@ export default function RouteOptimizer({ onClose }) {
       const loadingPointAddress = loadingPoint ? `${loadingPoint.address}` : formData.loading_point;
 
       // Call AI to optimize route
-      const prompt = `אתה מומחה בסידור מסלולי משלוחים בישראל כמו Circuit.
+      const prompt = `אתה מומחה בסידור מסלולי משלוחים בישראל כמו Circuit עם GPS.
 
 🚩 חשוב מאוד: נקודת ההתחלה היא ${loadingPointAddress}
 זו נקודת ההעמסה שממנה הנהג יוצא לדרך!
@@ -182,48 +183,62 @@ export default function RouteOptimizer({ onClose }) {
 
 📦 יעדי משלוח:
 ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name}
-   📍 ${b.address}, ${b.city}`).join('\n\n')}
+   📍 כתובת: ${b.address}, ${b.city}`).join('\n\n')}
 
-⚡ אלגוריתם Nearest Neighbor (הקרוב ביותר):
+⚡ אלגוריתם GPS Nearest Neighbor:
 
-שלב 1️⃣ - חישוב מרחקים:
-• חשב מרחק בכבישים (ק"מ) מ-${loadingPointAddress} לכל סניף
+שלב 1️⃣ - המרת כתובות לקואורדינטות GPS:
+• המר את ${loadingPointAddress} לקואורדינטות (lat, lng)
+• המר כל כתובת סניף לקואורדינטות GPS
+• דוגמה: מושב רווחה → lat: 31.xxx, lng: 34.xxx
+
+שלב 2️⃣ - חישוב מרחקים GPS:
+• חשב מרחק בכבישים מ-${loadingPointAddress} לכל סניף
 • חשב מרחק בכבישים בין כל זוג סניפים
-• השתמש במרחקי כבישים אמיתיים (לא קו אווירי!)
+• השתמש במרחק כבישים אמיתי (לא אווירי!)
+• צור מטריצת מרחקים מלאה
 
-שלב 2️⃣ - בניית המסלול (מהקרוב לרחוק):
-1. ✅ התחל מנקודת ההעמסה: ${loadingPointAddress}
-2. ✅ מצא את הסניף הכי קרוב ל-${loadingPointAddress} → זה הסניף הראשון
-3. ✅ מצא את הסניף הכי קרוב לסניף הראשון (שטרם ביקרת) → זה הסניף השני
-4. ✅ המשך כך: תמיד בחר את הסניף הקרוב ביותר למיקום הנוכחי
-5. ✅ דוגמה: ${loadingPointAddress} → סניף קרוב → סניף קרוב לו → סניף קרוב לו → וכן הלאה
+שלב 3️⃣ - בניית מסלול לפי Nearest Neighbor:
+1. ✅ התחל מ-${loadingPointAddress}
+2. ✅ בחר את הסניף עם המרחק הכי קצר מהמיקום הנוכחי
+3. ✅ עבור לסניף הזה, מצא את הסניף הבא הכי קרוב (שטרם ביקרת)
+4. ✅ חזור על תהליך זה עד שביקרת בכל הסניפים
+5. ✅ התוצאה: מסלול מ-${loadingPointAddress} דרך כל הסניפים לפי סדר הקרוב ביותר
 
-שלב 3️⃣ - זמני הגעה:
+שלב 4️⃣ - זמני הגעה:
 • התחל ${formData.start_time}
 • הוסף לכל סניף: זמן_נסיעה + 15 דקות פריקה
-• העריך זמן נסיעה לפי מרחק (60 קמ״ש ממוצע)
+• חשב זמן נסיעה: מרחק_בקמ / 60 (ממוצע 60 קמ"ש)
 
-שלב 4️⃣ - תוצאות:
+שלב 5️⃣ - תוצאות עם GPS:
 • מרחק כולל (ק"מ)
 • זמן כולל (דקות)
-• ציון (0-100)
+• ציון אופטימיזציה (0-100)
 
-החזר JSON:
+החזר JSON עם קואורדינטות:
 {
   "stops": [
     {
       "stop_number": 1,
       "customer_name": "שם",
       "branch_name": "סניף",
-      "address": "כתובת",
+      "address": "כתובת מלאה",
       "estimated_arrival": "08:30",
       "status": "ממתין",
-      "boxes_planned": 0
+      "boxes_planned": 0,
+      "coordinates": {
+        "lat": 31.xxx,
+        "lng": 34.xxx
+      }
     }
   ],
   "optimization_score": 85,
   "total_distance": 45,
-  "estimated_duration": 180
+  "estimated_duration": 180,
+  "loading_point_coordinates": {
+    "lat": 31.xxx,
+    "lng": 34.xxx
+  }
 }`;
 
       const result = await base44.integrations.Core.InvokeLLM({
@@ -242,13 +257,27 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
                   address: { type: "string" },
                   estimated_arrival: { type: "string" },
                   status: { type: "string" },
-                  boxes_planned: { type: "number" }
+                  boxes_planned: { type: "number" },
+                  coordinates: {
+                    type: "object",
+                    properties: {
+                      lat: { type: "number" },
+                      lng: { type: "number" }
+                    }
+                  }
                 }
               }
             },
             optimization_score: { type: "number" },
             total_distance: { type: "number" },
-            estimated_duration: { type: "number" }
+            estimated_duration: { type: "number" },
+            loading_point_coordinates: {
+              type: "object",
+              properties: {
+                lat: { type: "number" },
+                lng: { type: "number" }
+              }
+            }
           }
         }
       });
@@ -574,6 +603,21 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
                       <p className="text-3xl font-bold">{optimizationResult.estimated_duration} דק׳</p>
                     </CardContent>
                   </Card>
+                </div>
+
+                {/* Map View */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Map className="w-4 h-4 text-blue-600" />
+                    <h4 className="font-semibold">מפת המסלול</h4>
+                  </div>
+                  <RouteMapView 
+                    route={optimizationResult}
+                    loadingPoint={{
+                      name: formData.loading_point,
+                      coordinates: optimizationResult.loading_point_coordinates
+                    }}
+                  />
                 </div>
 
                 {/* Stops */}
