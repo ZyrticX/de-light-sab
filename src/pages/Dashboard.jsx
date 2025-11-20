@@ -107,28 +107,28 @@ export default function Dashboard() {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
         {stats.map((stat, index) => {
           const Icon = stat.icon;
           return (
             <Card key={index} className="relative overflow-hidden">
               <div className={`absolute top-0 left-0 w-1 h-full ${stat.color}`} />
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-gray-600">
+              <CardHeader className="flex flex-row items-center justify-between pb-1 pt-3">
+                <CardTitle className="text-xs font-medium text-gray-600">
                   {stat.title}
                 </CardTitle>
-                <div className={`${stat.color} bg-opacity-10 p-2 rounded-lg`}>
-                  <Icon className={`w-4 h-4 ${stat.color.replace('bg-', 'text-')}`} />
+                <div className={`${stat.color} bg-opacity-10 p-1.5 rounded-lg`}>
+                  <Icon className={`w-3.5 h-3.5 ${stat.color.replace('bg-', 'text-')}`} />
                 </div>
               </CardHeader>
-              <CardContent>
+              <CardContent className="pb-3">
                 {loadingOrders || loadingCustomers || loadingProducts || loadingWastage ? (
-                  <Skeleton className="h-8 w-24" />
+                  <Skeleton className="h-6 w-20" />
                 ) : (
-                  <div className="flex items-baseline gap-2">
-                    <div className="text-2xl font-bold">{stat.value}</div>
+                  <div className="flex items-baseline gap-1">
+                    <div className="text-lg font-bold">{stat.value}</div>
                     {stat.change && (
-                      <span className="text-sm text-green-600 font-medium">
+                      <span className="text-xs text-green-600 font-medium">
                         {stat.change}
                       </span>
                     )}
@@ -153,28 +153,28 @@ export default function Dashboard() {
               ))}
             </div>
           ) : recentOrders.length > 0 ? (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {recentOrders.map((order) => (
                 <div
                   key={order.id}
-                  className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+                  className="flex items-center justify-between p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
                 >
-                  <div className="flex items-center gap-4">
-                    <div className="bg-green-100 p-2 rounded-lg">
-                      <ShoppingCart className="w-5 h-5 text-green-600" />
+                  <div className="flex items-center gap-3">
+                    <div className="bg-green-100 p-1.5 rounded-lg">
+                      <ShoppingCart className="w-4 h-4 text-green-600" />
                     </div>
                     <div>
-                      <p className="font-medium text-gray-900">{order.customer_name}</p>
-                      <p className="text-sm text-gray-500">
+                      <p className="font-medium text-sm text-gray-900">{order.customer_name}</p>
+                      <p className="text-xs text-gray-500">
                         {order.order_date} • {order.order_number || `#${order.id.slice(0, 8)}`}
                       </p>
                     </div>
                   </div>
                   <div className="text-left">
-                    <p className="font-bold text-gray-900">
+                    <p className="font-bold text-sm text-gray-900">
                       ₪{(order.total_amount || 0).toLocaleString('he-IL')}
                     </p>
-                    <span className={`text-xs px-2 py-1 rounded-full ${
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${
                       order.status === 'נמסרה' ? 'bg-green-100 text-green-700' :
                       order.status === 'בדרך' ? 'bg-blue-100 text-blue-700' :
                       order.status === 'בוטלה' ? 'bg-red-100 text-red-700' :

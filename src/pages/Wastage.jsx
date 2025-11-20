@@ -43,25 +43,25 @@ export default function Wastage() {
 
       {showForm && <WastageForm onClose={() => setShowForm(false)} />}
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         {wastage.map((w) => (
           <Card key={w.id}>
-            <CardContent className="p-5">
+            <CardContent className="p-4">
               <div className="flex justify-between items-start">
-                <div className="flex gap-4 flex-1">
-                  <div className="bg-red-100 p-3 rounded-xl">
-                    <AlertTriangle className="w-6 h-6 text-red-600" />
+                <div className="flex gap-3 flex-1">
+                  <div className="bg-red-100 p-2 rounded-lg">
+                    <AlertTriangle className="w-5 h-5 text-red-600" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-lg">{w.product_name}</h3>
-                    <p className="text-sm text-gray-500">
+                    <h3 className="font-bold text-base">{w.product_name}</h3>
+                    <p className="text-xs text-gray-500">
                       {w.quantity} {w.unit} • {w.reason?.replace(/_/g, ' ')} • {w.location}
                     </p>
-                    <p className="text-xs text-gray-400 mt-1">{w.report_date}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{w.report_date}</p>
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-2">
-                  <p className="text-xl font-bold text-red-600">
+                  <p className="text-lg font-bold text-red-600">
                     ₪{(w.estimated_loss || 0).toLocaleString('he-IL')}
                   </p>
                   <Button

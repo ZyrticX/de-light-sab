@@ -45,26 +45,26 @@ export default function Purchases() {
 
       {showForm && <PurchaseForm onClose={() => setShowForm(false)} />}
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         {purchases.map((purchase) => (
           <Card key={purchase.id}>
-            <CardContent className="p-5">
+            <CardContent className="p-4">
               <div className="flex justify-between items-start">
-                <div className="flex gap-4 flex-1">
-                  <div className="bg-purple-100 p-3 rounded-xl">
-                    <ShoppingBag className="w-6 h-6 text-purple-600" />
+                <div className="flex gap-3 flex-1">
+                  <div className="bg-purple-100 p-2 rounded-lg">
+                    <ShoppingBag className="w-5 h-5 text-purple-600" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-lg">{purchase.supplier_name}</h3>
-                    <p className="text-sm text-gray-500">{purchase.purchase_date}</p>
+                    <h3 className="font-bold text-base">{purchase.supplier_name}</h3>
+                    <p className="text-xs text-gray-500">{purchase.purchase_date}</p>
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-2">
                   <div className="text-left">
-                    <p className="text-2xl font-bold text-purple-600">
+                    <p className="text-lg font-bold text-purple-600">
                       ₪{(purchase.total_amount || 0).toLocaleString('he-IL')}
                     </p>
-                    <span className={`text-xs px-2 py-1 rounded-full ${statusColors[purchase.payment_status]}`}>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${statusColors[purchase.payment_status]}`}>
                       {purchase.payment_status?.replace(/_/g, ' ')}
                     </span>
                   </div>
