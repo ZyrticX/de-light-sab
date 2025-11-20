@@ -5,23 +5,17 @@ import { Button } from '@/components/ui/button';
 import { X, Smartphone, QrCode } from 'lucide-react';
 
 export default function WhatsAppConnect({ onClose }) {
-  const [whatsappUrl, setWhatsappUrl] = useState('');
-
-  useEffect(() => {
+  const handleConnect = () => {
     const url = base44.agents.getWhatsAppConnectURL('order_intake');
-    setWhatsappUrl(url);
-  }, []);
-
-  const qrCodeUrl = whatsappUrl 
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(whatsappUrl)}`
-    : '';
+    window.open(url, '_blank');
+  };
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <Card className="w-full max-w-lg">
         <CardHeader className="flex flex-row items-center justify-between border-b">
           <CardTitle className="flex items-center gap-2">
-            <QrCode className="w-5 h-5 text-green-600" />
+            <Smartphone className="w-5 h-5 text-green-600" />
             חיבור ווטסאפ לקליטת הזמנות
           </CardTitle>
           <Button variant="ghost" size="icon" onClick={onClose}>
@@ -30,29 +24,36 @@ export default function WhatsAppConnect({ onClose }) {
         </CardHeader>
         <CardContent className="pt-6 space-y-6">
           <div className="bg-green-50 p-4 rounded-lg">
-            <p className="text-sm text-green-900 font-medium mb-2">
-              📱 כיצד לחבר את הווטסאפ למספר +972505466116:
+            <p className="text-sm text-green-900 font-medium mb-3">
+              📱 מספר הווטסאפ לקליטת הזמנות:
             </p>
-            <ol className="text-sm text-green-800 space-y-2 mr-4">
-              <li>1. פתח WhatsApp במספר +972505466116 במכשיר הנייד</li>
-              <li>2. לחץ על תפריט (⋮) → מכשירים מקושרים</li>
-              <li>3. לחץ על "קשר מכשיר"</li>
-              <li>4. סרוק את ה-QR קוד למטה</li>
+            <div className="bg-white p-4 rounded-lg border-2 border-green-200 text-center">
+              <p className="text-3xl font-bold text-green-700 direction-ltr">
+                +972-50-546-6116
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-medium text-gray-700">
+              שלבי החיבור:
+            </p>
+            <ol className="text-sm text-gray-600 space-y-2 mr-4">
+              <li>1. לחץ על הכפתור "התחבר עכשיו" למטה</li>
+              <li>2. המערכת תציג לך QR code לסריקה</li>
+              <li>3. פתח WhatsApp במספר +972505466116 במכשיר הנייד</li>
+              <li>4. לחץ על תפריט (⋮) → מכשירים מקושרים → קשר מכשיר</li>
+              <li>5. סרוק את ה-QR code שמוצג</li>
             </ol>
           </div>
 
-          {qrCodeUrl && (
-            <div className="flex flex-col items-center gap-4 p-6 bg-white border-2 border-dashed border-gray-300 rounded-lg">
-              <img 
-                src={qrCodeUrl} 
-                alt="WhatsApp QR Code" 
-                className="w-64 h-64"
-              />
-              <p className="text-sm text-gray-600 text-center">
-                סרוק את הקוד עם המצלמה של WhatsApp
-              </p>
-            </div>
-          )}
+          <Button
+            onClick={handleConnect}
+            className="w-full bg-green-600 hover:bg-green-700 h-14 text-lg"
+          >
+            <Smartphone className="w-5 h-5 ml-2" />
+            התחבר עכשיו
+          </Button>
 
           <div className="bg-blue-50 p-4 rounded-lg">
             <p className="text-sm text-blue-900">
