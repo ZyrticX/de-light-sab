@@ -109,23 +109,41 @@ export default function Products() {
                   </Badge>
                 </div>
 
-                <div className="space-y-1 text-xs">
+                <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
-                    <p className="text-gray-500">מחיר</p>
+                    <p className="text-gray-500">מחיר מכירה</p>
                     <p className="font-bold text-green-600">
                       ₪{product.price_per_unit}
                     </p>
                   </div>
+                  <div>
+                    <p className="text-gray-500">מחיר רכש</p>
+                    <p className="font-medium">
+                      ₪{product.purchase_price || 0}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1 text-xs">
-                  <Package className="w-3 h-3 text-gray-400" />
-                  <span className={`font-medium ${
-                    (product.stock_quantity || 0) < 100 ? 'text-red-600' : 'text-gray-700'
-                  }`}>
-                    {product.stock_quantity || 0}
-                  </span>
+                <div className="flex items-center justify-between text-xs pt-1 border-t">
+                  <div className="flex items-center gap-1">
+                    <Package className="w-3 h-3 text-gray-400" />
+                    <span className={`font-medium ${
+                      (product.stock_quantity || 0) < 100 ? 'text-red-600' : 'text-gray-700'
+                    }`}>
+                      {product.stock_quantity || 0} במלאי
+                    </span>
+                  </div>
+                  {(product.stock_quantity || 0) < 100 && (
+                    <AlertCircle className="w-3 h-3 text-red-500" />
+                  )}
                 </div>
+
+                {product.season_start && (
+                  <div className="text-xs text-gray-500 flex items-center gap-1">
+                    <TrendingDown className="w-3 h-3" />
+                    {product.season_start} - {product.season_end}
+                  </div>
+                )}
 
                 <Button
                   variant="outline"
