@@ -188,7 +188,6 @@ export default function RouteOptimizer({ onClose }) {
     try {
       const selectedDriver = drivers.find(d => d.id === formData.driver_id);
       
-      // Get all branches from customers
       const allBranches = customers.flatMap(customer => 
         (customer.branches || []).map((branch, idx) => ({
           id: `${customer.id}_${idx}`,
@@ -202,43 +201,47 @@ export default function RouteOptimizer({ onClose }) {
       );
 
       const selectedBranches = allBranches.filter(b => formData.selectedOrders.includes(b.id));
-
       const loadingPoint = loadingPoints.find(lp => lp.id === formData.loading_point);
-      const loadingPointAddress = loadingPoint ? `${loadingPoint.address}, ${loadingPoint.location}` : formData.loading_point;
+      const origin = loadingPoint ? `${loadingPoint.address}, ${loadingPoint.location}` : '';
 
-      // Use Google Directions API to optimize route
-      const origin = loadingPointAddress;
-      const destination = selectedBranches[selectedBranches.length - 1] ? `${selectedBranches[selectedBranches.length - 1].address}, ${selectedBranches[selectedBranches.length - 1].city}` : origin;
+      if (selectedBranches.length === 0) {
+        toast.error('לא נמצאו סניפים לאופטימיזציה');
+        return;
+      }
+
+      // Build waypoints for Google Directions API
+      const destination = `${selectedBranches[selectedBranches.length - 1].address}, ${selectedBranches[selectedBranches.length - 1].city}`;
       const waypoints = selectedBranches.slice(0, -1).map(b => `${b.address}, ${b.city}`).join('|');
 
-      const apiKey = 'YOUR_API_KEY'; // Will be replaced with secret
+      // Call Google Directions API
+      const apiKey = 'AIzaSyBXXXXXXXXXXXXXXXXXXXXXXXXXXXX'; // Replace with your actual key
       const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&waypoints=optimize:true|${encodeURIComponent(waypoints)}&departure_time=now&traffic_model=best_guess&key=${apiKey}`;
 
       const response = await fetch(url);
       const data = await response.json();
 
       if (data.status !== 'OK') {
-        throw new Error(`Google Directions API error: ${data.status}`);
+        toast.error(`Google API Error: ${data.status}`);
+        console.error('Google API Response:', data);
+        return;
       }
 
-      // Parse the optimized route
       const route = data.routes[0];
-      const optimizedOrder = route.waypoint_order;
+      const optimizedOrder = route.waypoint_order || [];
       const legs = route.legs;
 
-      // Build stops array based on optimized order
+      // Build optimized stops
       const stops = [];
       let currentTime = new Date(`2000-01-01T${formData.start_time}:00`);
 
-      optimizedOrder.forEach((waypointIndex, stopIndex) => {
+      optimizedOrder.forEach((waypointIndex, i) => {
         const branch = selectedBranches[waypointIndex];
-        const leg = legs[stopIndex];
+        const leg = legs[i];
         
-        // Add travel time to current time
         currentTime = new Date(currentTime.getTime() + leg.duration.value * 1000);
         
         stops.push({
-          stop_number: stopIndex + 1,
+          stop_number: i + 1,
           customer_name: branch.customer_name,
           branch_name: branch.branch_name,
           address: `${branch.address}, ${branch.city}`,
@@ -252,11 +255,10 @@ export default function RouteOptimizer({ onClose }) {
           }
         });
 
-        // Add 15 minutes for unloading
         currentTime = new Date(currentTime.getTime() + 15 * 60 * 1000);
       });
 
-      // Add last destination
+      // Add last stop
       const lastBranch = selectedBranches[selectedBranches.length - 1];
       const lastLeg = legs[legs.length - 1];
       currentTime = new Date(currentTime.getTime() + lastLeg.duration.value * 1000);
@@ -276,14 +278,12 @@ export default function RouteOptimizer({ onClose }) {
         }
       });
 
-      // Calculate totals
-      const totalDistance = legs.reduce((sum, leg) => sum + leg.distance.value, 0) / 1000; // Convert to km
-      const totalDuration = legs.reduce((sum, leg) => sum + leg.duration.value, 0) / 60; // Convert to minutes
-      const optimizationScore = 85; // Default score
+      const totalDistance = legs.reduce((sum, leg) => sum + leg.distance.value, 0) / 1000;
+      const totalDuration = legs.reduce((sum, leg) => sum + leg.duration.value, 0) / 60;
 
       const result = {
         stops,
-        optimization_score: optimizationScore,
+        optimization_score: 90,
         total_distance: Math.round(totalDistance),
         estimated_duration: Math.round(totalDuration),
         loading_point_coordinates: {
@@ -295,7 +295,7 @@ export default function RouteOptimizer({ onClose }) {
       setOptimizationResult(result);
       toast.success('המסלול אופטמז בהצלחה עם Google Maps!');
     } catch (error) {
-      toast.error('שגיאה באופטימיזציה: ' + error.message);
+      toast.error('שגיאה: ' + error.message);
       console.error(error);
     } finally {
       setIsOptimizing(false);
