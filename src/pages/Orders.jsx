@@ -8,12 +8,14 @@ import { Badge } from '@/components/ui/badge';
 import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2, Link2, MessageCircle } from 'lucide-react';
 import OrderForm from '../components/orders/OrderForm';
 import BranchOrderLinks from '../components/orders/BranchOrderLinks';
+import WhatsAppConnect from '../components/orders/WhatsAppConnect';
 import { toast } from 'sonner';
 
 export default function Orders() {
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [showLinks, setShowLinks] = useState(false);
+  const [showWhatsApp, setShowWhatsApp] = useState(false);
   const [editingOrder, setEditingOrder] = useState(null);
   const queryClient = useQueryClient();
 
@@ -54,7 +56,7 @@ export default function Orders() {
         </div>
         <div className="flex gap-2">
           <Button
-            onClick={() => window.open(base44.agents.getWhatsAppConnectURL('order_intake'), '_blank')}
+            onClick={() => setShowWhatsApp(true)}
             variant="outline"
             className="border-green-600 text-green-600 hover:bg-green-50"
           >
@@ -96,6 +98,10 @@ export default function Orders() {
 
       {showLinks && (
         <BranchOrderLinks onClose={() => setShowLinks(false)} />
+      )}
+
+      {showWhatsApp && (
+        <WhatsAppConnect onClose={() => setShowWhatsApp(false)} />
       )}
 
       <div className="space-y-4">
