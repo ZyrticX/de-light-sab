@@ -24,7 +24,7 @@ export default function RouteOptimizer({ onClose }) {
   });
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [optimizationResult, setOptimizationResult] = useState(null);
-  const [viewMode, setViewMode] = useState('branches'); // 'branches' or 'cities'
+  const [viewMode, setViewMode] = useState('branches'); // 'branches', 'cities', or 'zones'
   const [searchQuery, setSearchQuery] = useState('');
 
   const queryClient = useQueryClient();
@@ -90,7 +90,7 @@ export default function RouteOptimizer({ onClose }) {
   };
 
   // Get all unique cities with branches
-  const allBranchesRaw = customers.flatMap(customer => 
+  const allBranches = customers.flatMap(customer => 
     (customer.branches || []).map((branch, idx) => ({
       id: `${customer.id}_${idx}`,
       customer_id: customer.id,
@@ -102,11 +102,6 @@ export default function RouteOptimizer({ onClose }) {
     }))
   );
 
-  // Filter by delivery zone
-  const allBranches = formData.delivery_zone === 'כל_האזורים' 
-    ? allBranchesRaw 
-    : allBranchesRaw.filter(b => b.delivery_zone === formData.delivery_zone);
-
   const citiesWithBranches = allBranches.reduce((acc, branch) => {
     if (!branch.city) return acc;
     if (!acc[branch.city]) {
@@ -117,6 +112,18 @@ export default function RouteOptimizer({ onClose }) {
   }, {});
 
   const cities = Object.keys(citiesWithBranches).sort();
+
+  // Group branches by delivery zone
+  const zonesWithBranches = allBranches.reduce((acc, branch) => {
+    if (!branch.delivery_zone) return acc;
+    if (!acc[branch.delivery_zone]) {
+      acc[branch.delivery_zone] = [];
+    }
+    acc[branch.delivery_zone].push(branch);
+    return acc;
+  }, {});
+
+  const zones = Object.keys(zonesWithBranches).sort();
 
   const selectAllInCity = (cityName) => {
     const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
@@ -137,6 +144,27 @@ export default function RouteOptimizer({ onClose }) {
   const isCitySelected = (cityName) => {
     const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
     return cityBranchIds.every(id => formData.selectedOrders.includes(id));
+  };
+
+  const selectAllInZone = (zoneName) => {
+    const zoneBranchIds = zonesWithBranches[zoneName].map(b => b.id);
+    setFormData(prev => ({
+      ...prev,
+      selectedOrders: [...new Set([...prev.selectedOrders, ...zoneBranchIds])]
+    }));
+  };
+
+  const deselectAllInZone = (zoneName) => {
+    const zoneBranchIds = zonesWithBranches[zoneName].map(b => b.id);
+    setFormData(prev => ({
+      ...prev,
+      selectedOrders: prev.selectedOrders.filter(id => !zoneBranchIds.includes(id))
+    }));
+  };
+
+  const isZoneSelected = (zoneName) => {
+    const zoneBranchIds = zonesWithBranches[zoneName].map(b => b.id);
+    return zoneBranchIds.every(id => formData.selectedOrders.includes(id));
   };
 
   const optimizeRoute = async () => {
@@ -416,39 +444,12 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
                     onChange={(e) => setFormData({...formData, start_time: e.target.value})}
                   />
                 </div>
-
-                <div className="space-y-2">
-                  <Label>אזור חלוקה</Label>
-                  <Select
-                    value={formData.delivery_zone}
-                    onValueChange={(value) => setFormData({...formData, delivery_zone: value, selectedOrders: []})}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="כל_האזורים">כל האזורים</SelectItem>
-                      <SelectItem value="צפון">צפון</SelectItem>
-                      <SelectItem value="מרכז">מרכז</SelectItem>
-                      <SelectItem value="דרום">דרום</SelectItem>
-                      <SelectItem value="ירושלים">ירושלים</SelectItem>
-                      <SelectItem value="שפלה">שפלה</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
               </div>
 
               {/* Branch Selection */}
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
-                  <Label>
-                    בחר סניפים למסלול ({formData.selectedOrders.length} נבחרו)
-                    {formData.delivery_zone !== 'כל_האזורים' && (
-                      <span className="text-sm text-blue-600 font-normal mr-2">
-                        • מוצגים רק סניפים מאזור {formData.delivery_zone}
-                      </span>
-                    )}
-                  </Label>
+                  <Label>בחר סניפים למסלול ({formData.selectedOrders.length} נבחרו)</Label>
                   <div className="flex gap-2">
                     <Button
                       type="button"
@@ -467,6 +468,15 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
                     >
                       <MapPin className="w-4 h-4 ml-1" />
                       ערים
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={viewMode === 'zones' ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setViewMode('zones')}
+                    >
+                      <MapPin className="w-4 h-4 ml-1" />
+                      אזורי חלוקה
                     </Button>
                     <Button
                       type="button"
@@ -581,6 +591,63 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
                     {cities.length === 0 && (
                       <p className="text-center text-gray-500 py-8">
                         אין ערים זמינות. הוסף סניפים עם ערים ללקוחות
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="max-h-96 overflow-y-auto space-y-2 border rounded-lg p-3">
+                    {zones.filter(zone => zone.toLowerCase().includes(searchQuery.toLowerCase())).map(zone => {
+                      const zoneBranches = zonesWithBranches[zone];
+                      const selectedCount = zoneBranches.filter(b => formData.selectedOrders.includes(b.id)).length;
+                      
+                      return (
+                        <div key={zone} className="border rounded-lg p-3 space-y-2">
+                          <div className="flex items-center gap-3">
+                            <Checkbox
+                              checked={isZoneSelected(zone)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  selectAllInZone(zone);
+                                } else {
+                                  deselectAllInZone(zone);
+                                }
+                              }}
+                            />
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <MapPin className="w-4 h-4 text-green-600" />
+                                <p className="font-bold text-lg">{zone}</p>
+                                <span className="text-sm text-gray-500">
+                                  ({selectedCount}/{zoneBranches.length} נבחרו)
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="mr-7 space-y-1">
+                            {zoneBranches.map(branch => (
+                              <div
+                                key={branch.id}
+                                className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer text-sm"
+                                onClick={() => toggleOrder(branch.id)}
+                              >
+                                <Checkbox
+                                  checked={formData.selectedOrders.includes(branch.id)}
+                                  onCheckedChange={() => toggleOrder(branch.id)}
+                                />
+                                <span className="text-gray-700">
+                                  {branch.customer_name} - {branch.branch_name} ({branch.city})
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {zones.length === 0 && (
+                      <p className="text-center text-gray-500 py-8">
+                        אין אזורי חלוקה זמינים. הוסף אזורי חלוקה ללקוחות
                       </p>
                     )}
                   </div>
