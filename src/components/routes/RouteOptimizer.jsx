@@ -414,9 +414,9 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
 
       setOptimizationResult(result);
       toast.success('המסלול אופטמז בהצלחה!');
-    } catch (error) {
-      toast.error('שגיאה באופטימיזציה: ' + error.message);
-      console.error(error);
+    } catch (aiError) {
+      toast.error('שגיאה באופטימיזציה: ' + aiError.message);
+      console.error(aiError);
     } finally {
       setIsOptimizing(false);
     }
