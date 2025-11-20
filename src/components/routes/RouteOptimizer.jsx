@@ -202,100 +202,134 @@ export default function RouteOptimizer({ onClose }) {
 
       const selectedBranches = allBranches.filter(b => formData.selectedOrders.includes(b.id));
       const loadingPoint = loadingPoints.find(lp => lp.id === formData.loading_point);
-      const origin = loadingPoint ? `${loadingPoint.address}, ${loadingPoint.location}` : '';
+      const loadingPointAddress = loadingPoint ? `${loadingPoint.address}, ${loadingPoint.location}` : '';
 
-      if (selectedBranches.length === 0) {
-        toast.error('לא נמצאו סניפים לאופטימיזציה');
-        return;
+      const prompt = `אתה מומחה בסידור מסלולי משלוחים בישראל כמו Circuit עם GPS.
+
+🚩 CRITICAL: נקודת ההתחלה החובה היא: ${loadingPointAddress}
+זו נקודת ההעמסה שממנה הנהג יוצא - המסלול חייב להתחיל מכאן!
+
+📍 נקודת התחלה (נקודת העמסה): ${loadingPointAddress}
+🕐 שעת יציאה: ${formData.start_time}
+🚚 קיבולת: ${selectedDriver.max_capacity || 500} קרטונים
+
+📦 יעדי משלוח:
+${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name}
+   📍 כתובת: ${b.address}, ${b.city}`).join('\n\n')}
+
+⚡ אלגוריתם GPS Nearest Neighbor:
+
+שלב 1️⃣ - המרת כתובות לקואורדינטות GPS מדויקות:
+• המר את הכתובת המדויקת: ${loadingPointAddress} → lat, lng
+• המר כל כתובת סניף לקואורדינטות GPS מדויקות
+• חשוב: השתמש בכתובות המדויקות כולל עיר ומיקום
+• דוגמה: "רח' הרצל 10, תל אביב" → lat: 32.xxx, lng: 34.xxx
+
+שלב 2️⃣ - חישוב מרחקים GPS בכבישים:
+• חשב מרחק בכבישים מהכתובת ${loadingPointAddress} לכל סניף
+• חשב מרחק בכבישים בין כל זוג סניפים
+• חובה: מרחק כבישים אמיתי, לא קו אווירי!
+• השתמש בכבישים ראשיים וזמני נסיעה ריאליים בישראל
+
+שלב 3️⃣ - בניית מסלול מאופטמז (Nearest Neighbor):
+1. ✅ נקודת התחלה קבועה: ${loadingPointAddress}
+2. ✅ מהנקודה הזו - מצא את הסניף הקרוב ביותר במרחק כבישים
+3. ✅ מהסניף הראשון - מצא את הסניף הבא הקרוב ביותר (שטרם ביקרת)
+4. ✅ המשך כך עד שכל הסניפים מסודרים
+5. ✅ תוצאה: מסלול אופטימלי שמתחיל מ-${loadingPointAddress}
+
+שלב 4️⃣ - חישוב זמני הגעה מדויקים:
+• יציאה מ-${loadingPointAddress} בשעה ${formData.start_time}
+• לכל סניף: זמן_נסיעה_בכביש + 15 דקות פריקה/טעינה
+• חשב זמן נסיעה אמיתי: (מרחק_בקמ / 50) * 60 דקות (ממוצע 50 קמ"ש עירוני)
+• כלול עומסי תנועה צפויים
+
+שלב 5️⃣ - תוצאות מסלול:
+• מרחק כולל בכבישים (ק"מ) - מדויק!
+• זמן כולל כולל תחנות (דקות)
+• ציון אופטימיזציה (0-100) - לפי יעילות המסלול
+
+החזר JSON עם קואורדינטות:
+{
+  "stops": [
+    {
+      "stop_number": 1,
+      "customer_name": "שם",
+      "branch_name": "סניף",
+      "address": "כתובת מלאה",
+      "estimated_arrival": "08:30",
+      "status": "ממתין",
+      "boxes_planned": 0,
+      "coordinates": {
+        "lat": 31.xxx,
+        "lng": 34.xxx
       }
+    }
+  ],
+  "optimization_score": 85,
+  "total_distance": 45,
+  "estimated_duration": 180,
+  "loading_point_coordinates": {
+    "lat": 31.xxx,
+    "lng": 34.xxx
+  }
+}`;
 
-      // Build waypoints for Google Directions API
-      const destination = `${selectedBranches[selectedBranches.length - 1].address}, ${selectedBranches[selectedBranches.length - 1].city}`;
-      const waypoints = selectedBranches.slice(0, -1).map(b => `${b.address}, ${b.city}`).join('|');
-
-      // Call Google Directions API
-      const apiKey = 'AIzaSyBXXXXXXXXXXXXXXXXXXXXXXXXXXXX'; // Replace with your actual key
-      const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&waypoints=optimize:true|${encodeURIComponent(waypoints)}&departure_time=now&traffic_model=best_guess&key=${apiKey}`;
-
-      const response = await fetch(url);
-      const data = await response.json();
-
-      if (data.status !== 'OK') {
-        toast.error(`Google API Error: ${data.status}`);
-        console.error('Google API Response:', data);
-        return;
-      }
-
-      const route = data.routes[0];
-      const optimizedOrder = route.waypoint_order || [];
-      const legs = route.legs;
-
-      // Build optimized stops
-      const stops = [];
-      let currentTime = new Date(`2000-01-01T${formData.start_time}:00`);
-
-      optimizedOrder.forEach((waypointIndex, i) => {
-        const branch = selectedBranches[waypointIndex];
-        const leg = legs[i];
-        
-        currentTime = new Date(currentTime.getTime() + leg.duration.value * 1000);
-        
-        stops.push({
-          stop_number: i + 1,
-          customer_name: branch.customer_name,
-          branch_name: branch.branch_name,
-          address: `${branch.address}, ${branch.city}`,
-          estimated_arrival: currentTime.toTimeString().slice(0, 5),
-          status: 'ממתין',
-          boxes_planned: 0,
-          phone: branch.phone,
-          coordinates: {
-            lat: leg.end_location.lat,
-            lng: leg.end_location.lng
+      const result = await base44.integrations.Core.InvokeLLM({
+        prompt: prompt,
+        response_json_schema: {
+          type: "object",
+          properties: {
+            stops: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  stop_number: { type: "number" },
+                  customer_name: { type: "string" },
+                  branch_name: { type: "string" },
+                  address: { type: "string" },
+                  estimated_arrival: { type: "string" },
+                  status: { type: "string" },
+                  boxes_planned: { type: "number" },
+                  coordinates: {
+                    type: "object",
+                    properties: {
+                      lat: { type: "number" },
+                      lng: { type: "number" }
+                    }
+                  }
+                }
+              }
+            },
+            optimization_score: { type: "number" },
+            total_distance: { type: "number" },
+            estimated_duration: { type: "number" },
+            loading_point_coordinates: {
+              type: "object",
+              properties: {
+                lat: { type: "number" },
+                lng: { type: "number" }
+              }
+            }
           }
-        });
-
-        currentTime = new Date(currentTime.getTime() + 15 * 60 * 1000);
-      });
-
-      // Add last stop
-      const lastBranch = selectedBranches[selectedBranches.length - 1];
-      const lastLeg = legs[legs.length - 1];
-      currentTime = new Date(currentTime.getTime() + lastLeg.duration.value * 1000);
-      
-      stops.push({
-        stop_number: stops.length + 1,
-        customer_name: lastBranch.customer_name,
-        branch_name: lastBranch.branch_name,
-        address: `${lastBranch.address}, ${lastBranch.city}`,
-        estimated_arrival: currentTime.toTimeString().slice(0, 5),
-        status: 'ממתין',
-        boxes_planned: 0,
-        phone: lastBranch.phone,
-        coordinates: {
-          lat: lastLeg.end_location.lat,
-          lng: lastLeg.end_location.lng
         }
       });
 
-      const totalDistance = legs.reduce((sum, leg) => sum + leg.distance.value, 0) / 1000;
-      const totalDuration = legs.reduce((sum, leg) => sum + leg.duration.value, 0) / 60;
-
-      const result = {
-        stops,
-        optimization_score: 90,
-        total_distance: Math.round(totalDistance),
-        estimated_duration: Math.round(totalDuration),
-        loading_point_coordinates: {
-          lat: legs[0].start_location.lat,
-          lng: legs[0].start_location.lng
-        }
-      };
+      result.stops = result.stops.map(stop => {
+        const branch = selectedBranches.find(b => 
+          b.customer_name === stop.customer_name && b.branch_name === stop.branch_name
+        );
+        return {
+          ...stop,
+          phone: branch?.phone || ''
+        };
+      });
 
       setOptimizationResult(result);
-      toast.success('המסלול אופטמז בהצלחה עם Google Maps!');
+      toast.success('המסלול אופטמז בהצלחה!');
     } catch (error) {
-      toast.error('שגיאה: ' + error.message);
+      toast.error('שגיאה באופטימיזציה: ' + error.message);
       console.error(error);
     } finally {
       setIsOptimizing(false);
