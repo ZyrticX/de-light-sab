@@ -173,7 +173,10 @@ export default function RouteOptimizer({ onClose }) {
       // Call AI to optimize route
       const prompt = `אתה מומחה בסידור מסלולי משלוחים בישראל כמו Circuit.
 
-📍 נקודת יציאה: ${loadingPointAddress}
+🚩 חשוב מאוד: נקודת ההתחלה היא ${loadingPointAddress}
+זו נקודת ההעמסה שממנה הנהג יוצא לדרך!
+
+📍 נקודת התחלה (נקודת העמסה): ${loadingPointAddress}
 🕐 שעת יציאה: ${formData.start_time}
 🚚 קיבולת: ${selectedDriver.max_capacity || 500} קרטונים
 
@@ -181,22 +184,19 @@ export default function RouteOptimizer({ onClose }) {
 ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name}
    📍 ${b.address}, ${b.city}`).join('\n\n')}
 
-⚡ אלגוריתם Nearest Neighbor המשופר:
+⚡ אלגוריתם Nearest Neighbor (הקרוב ביותר):
 
-שלב 1️⃣ - חישוב מרחקים גיאוגרפיים:
-• חשב מרחק (ק"מ) בין כל זוג כתובות בישראל
-• השתמש במרחקי כבישים משוערים (לא קו אווירי!)
-• לדוגמה: 
-  - מצפון למנשה = 15 ק"מ
-  - מנשה לרווחה = 25 ק"מ  
-  - מנשה לקריית גת = 45 ק"מ
-  - רווחה לקריית גת = 22 ק"מ
+שלב 1️⃣ - חישוב מרחקים:
+• חשב מרחק בכבישים (ק"מ) מ-${loadingPointAddress} לכל סניף
+• חשב מרחק בכבישים בין כל זוג סניפים
+• השתמש במרחקי כבישים אמיתיים (לא קו אווירי!)
 
-שלב 2️⃣ - בניית המסלול (Nearest Neighbor):
-1. התחל מ-${loadingPointAddress}
-2. בחר תמיד את הסניף הקרוב ביותר שטרם ביקרת
-3. המרחק = מרחק בכבישים (לא אווירי)
-4. דוגמה: ${loadingPointAddress}→הקרוב→הקרוב לו→...
+שלב 2️⃣ - בניית המסלול (מהקרוב לרחוק):
+1. ✅ התחל מנקודת ההעמסה: ${loadingPointAddress}
+2. ✅ מצא את הסניף הכי קרוב ל-${loadingPointAddress} → זה הסניף הראשון
+3. ✅ מצא את הסניף הכי קרוב לסניף הראשון (שטרם ביקרת) → זה הסניף השני
+4. ✅ המשך כך: תמיד בחר את הסניף הקרוב ביותר למיקום הנוכחי
+5. ✅ דוגמה: ${loadingPointAddress} → סניף קרוב → סניף קרוב לו → סניף קרוב לו → וכן הלאה
 
 שלב 3️⃣ - זמני הגעה:
 • התחל ${formData.start_time}
