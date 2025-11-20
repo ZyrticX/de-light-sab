@@ -35,8 +35,7 @@ export default function BranchOrderLinks({ onClose }) {
 
   const generateLink = (customerId, branchId) => {
     const baseUrl = window.location.origin;
-    const pageUrl = createPageUrl('OrderSubmission');
-    return `${baseUrl}${pageUrl}?customer_id=${customerId}&branch_id=${branchId}`;
+    return `${baseUrl}/#/OrderSubmission?customer_id=${customerId}&branch_id=${branchId}`;
   };
 
   const copyLink = (customerId, branchId) => {
