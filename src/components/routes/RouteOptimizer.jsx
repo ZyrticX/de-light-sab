@@ -15,6 +15,7 @@ export default function RouteOptimizer({ onClose }) {
     route_name: `מסלול ${new Date().toLocaleDateString('he-IL')}`,
     route_date: new Date().toISOString().split('T')[0],
     driver_id: '',
+    loading_point: '',
     selectedOrders: [],
     start_time: '08:00'
   });
@@ -39,6 +40,11 @@ export default function RouteOptimizer({ onClose }) {
   const { data: customers = [] } = useQuery({
     queryKey: ['customers'],
     queryFn: () => base44.entities.Customer.list(),
+  });
+
+  const { data: loadingPoints = [] } = useQuery({
+    queryKey: ['loading-points'],
+    queryFn: () => base44.entities.LoadingPoint.list(),
   });
 
   const createRouteMutation = useMutation({
@@ -132,6 +138,11 @@ export default function RouteOptimizer({ onClose }) {
       return;
     }
 
+    if (!formData.loading_point) {
+      toast.error('יש לבחור נקודת העמסה');
+      return;
+    }
+
     if (formData.selectedOrders.length === 0) {
       toast.error('יש לבחור לפחות הזמנה אחת');
       return;
@@ -157,57 +168,61 @@ export default function RouteOptimizer({ onClose }) {
 
       const selectedBranches = allBranches.filter(b => formData.selectedOrders.includes(b.id));
 
-      const loadingPointAddress = selectedDriver.loading_point || 'נקודת העמסה';
+      const loadingPoint = loadingPoints.find(lp => lp.id === formData.loading_point);
+      const loadingPointAddress = loadingPoint ? `${loadingPoint.address}` : formData.loading_point;
 
       // Call AI to optimize route
       const prompt = useWazeOptimization 
-        ? `אתה מומחה בסידור מסלולי משלוחים כמו Circuit Routing ו-Google Maps Route Optimization.
-השתמש בנתוני Google Maps/Waze בזמן אמת.
+        ? `אתה מומחה בסידור מסלולי משלוחים בישראל כמו Circuit ו-Google Maps.
+חשוב מאוד: השתמש ב-Google Maps/Waze בזמן אמת עם נתוני כבישים מדויקים בישראל!
 
 📍 נקודת יציאה: ${loadingPointAddress}
-🕐 שעת התחלה: ${formData.start_time}
+🕐 שעת יציאה: ${formData.start_time}
 📅 תאריך: ${formData.route_date}
 🚚 קיבולת: ${selectedDriver.max_capacity || 500} קרטונים
 
-📦 יעדים למשלוח:
+📦 יעדי משלוח בישראל:
 ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name}
-   כתובת: ${b.address}, ${b.city}`).join('\n\n')}
+   📍 ${b.address}, ${b.city}`).join('\n\n')}
 
-🎯 אופטימיזציה (בדיוק כמו Circuit/Google Maps):
+⚡ אלגוריתם אופטימיזציה מתקדם:
 
-שלב 1 - חישוב מרחקים וזמנים:
-• השתמש ב-Google Maps API (בזמן אמת) לחשב:
-  - מרחק בק"מ בין כל זוג נקודות
-  - זמן נסיעה בדקות (כולל תנועה ופקקים בשעה ${formData.start_time})
-• צור מטריצה של מרחקים וזמנים בין כל הנקודות
+שלב 1️⃣ - חישוב מטריצת מרחקים (CRITICAL):
+• השתמש ב-Google Maps Directions API עם כבישי ישראל
+• חשב מרחק אמיתי בכבישים (לא אווירי!) בין:
+  ✓ ${loadingPointAddress} → כל סניף
+  ✓ כל סניף → כל סניף אחר
+• חשב זמן נסיעה אמיתי (כולל פקקים בשעה ${formData.start_time})
+• דוגמה: מ-${loadingPointAddress} לקריית גת = כ-X ק"מ, לרווחה = Y ק"מ
+• קריית גת → רווחה = Z ק"מ (בכבישים, לא במפה!)
 
-שלב 2 - אלגוריתם Nearest Neighbor משופר:
-1. התחל מ-${loadingPointAddress}
-2. לכל שלב, בחר את היעד הבא לפי: זמן_נסיעה + מרחק (משוקלל)
-3. הסניף הראשון = הכי מהיר להגיע מ-${loadingPointAddress}
-4. הסניף השני = הכי מהיר להגיע מהסניף הראשון
-5. המשך כך לכל הסניפים
+שלב 2️⃣ - Nearest Neighbor עם מרחקים אמיתיים:
+1. התחל מ: ${loadingPointAddress}
+2. לכל צעד, מצא את היעד הקרוב ביותר שטרם ביקרת
+3. "קרוב ביותר" = מרחק בכבישים (ק"מ) + זמן נסיעה (דק׳)
+4. דוגמה: אם מצפון → מנשה=20ק"מ, קריית גת=50ק"מ, רווחה=35ק"מ
+   אז הסדר: מצפון→מנשה→רווחה→קריית גת
 
-שלב 3 - חישוב זמני הגעה:
-• התחל מ-${formData.start_time}
+שלב 3️⃣ - חישוב זמני הגעה:
+• התחל ${formData.start_time}
 • לכל סניף הוסף:
-  - זמן נסיעה (מהסניף הקודם)
-  - 15 דקות פריקה
-• חשב שעת הגעה מדויקת
+  ✓ זמן נסיעה אמיתי (Google Maps)
+  ✓ 15 דקות פריקה
+• דוגמה: 08:00 + 45 דק׳ נסיעה + 15 דק׳ פריקה = 09:00
 
-שלב 4 - תוצאות:
-• סה"כ מרחק (ק"מ)
-• סה"כ זמן (דקות, כולל פריקות)
-• ציון אופטימיזציה (0-100)
+שלב 4️⃣ - תוצאות:
+• מרחק כולל (בכבישים, לא אווירי!)
+• זמן כולל (נסיעה + פריקות)
+• ציון אופטימיזציה (על בסיס יעילות המסלול)
 
 החזר JSON:
 {
   "stops": [
     {
       "stop_number": 1,
-      "customer_name": "שם הרשת",
-      "branch_name": "שם הסניף",
-      "address": "כתובת מלאה",
+      "customer_name": "שם",
+      "branch_name": "סניף",
+      "address": "כתובת",
       "estimated_arrival": "08:30",
       "status": "ממתין",
       "boxes_planned": 0
@@ -217,35 +232,39 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
   "total_distance": 45,
   "estimated_duration": 180
 }`
-        : `אתה מומחה בסידור מסלולי משלוחים כמו Circuit Routing ו-Google Maps.
+        : `אתה מומחה בסידור מסלולי משלוחים בישראל כמו Circuit.
 
 📍 נקודת יציאה: ${loadingPointAddress}
-🕐 שעת התחלה: ${formData.start_time}
+🕐 שעת יציאה: ${formData.start_time}
 🚚 קיבולת: ${selectedDriver.max_capacity || 500} קרטונים
 
-📦 יעדים למשלוח:
+📦 יעדי משלוח:
 ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name}
-   כתובת: ${b.address}, ${b.city}`).join('\n\n')}
+   📍 ${b.address}, ${b.city}`).join('\n\n')}
 
-🎯 אופטימיזציה (אלגוריתם Nearest Neighbor):
+⚡ אלגוריתם Nearest Neighbor המשופר:
 
-שלב 1 - חישוב מרחקים:
-• חשב מרחק אווירי (ק"מ) בין כל זוג נקודות
-• העריך זמן נסיעה (דקות) עם תנועה רגילה
+שלב 1️⃣ - חישוב מרחקים גיאוגרפיים:
+• חשב מרחק (ק"מ) בין כל זוג כתובות בישראל
+• השתמש במרחקי כבישים משוערים (לא קו אווירי!)
+• לדוגמה: 
+  - מצפון למנשה = 15 ק"מ
+  - מנשה לרווחה = 25 ק"מ  
+  - מנשה לקריית גת = 45 ק"מ
+  - רווחה לקריית גת = 22 ק"מ
 
-שלב 2 - סידור המסלול:
+שלב 2️⃣ - בניית המסלול (Nearest Neighbor):
 1. התחל מ-${loadingPointAddress}
-2. בחר תמיד את הסניף הכי קרוב (מרחק קצר ביותר)
-3. הסניף הראשון = הכי קרוב ל-${loadingPointAddress}
-4. הסניף השני = הכי קרוב לסניף הראשון
-5. הסניף השלישי = הכי קרוב לסניף השני
-6. וכן הלאה...
+2. בחר תמיד את הסניף הקרוב ביותר שטרם ביקרת
+3. המרחק = מרחק בכבישים (לא אווירי)
+4. דוגמה: ${loadingPointAddress}→הקרוב→הקרוב לו→...
 
-שלב 3 - זמני הגעה:
-• התחל מ-${formData.start_time}
+שלב 3️⃣ - זמני הגעה:
+• התחל ${formData.start_time}
 • הוסף לכל סניף: זמן_נסיעה + 15 דקות פריקה
+• העריך זמן נסיעה לפי מרחק (60 קמ״ש ממוצע)
 
-שלב 4 - חשב:
+שלב 4️⃣ - תוצאות:
 • מרחק כולל (ק"מ)
 • זמן כולל (דקות)
 • ציון (0-100)
@@ -255,9 +274,9 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
   "stops": [
     {
       "stop_number": 1,
-      "customer_name": "שם הרשת",
-      "branch_name": "שם הסניף",
-      "address": "כתובת מלאה",
+      "customer_name": "שם",
+      "branch_name": "סניף",
+      "address": "כתובת",
       "estimated_arrival": "08:30",
       "status": "ממתין",
       "boxes_planned": 0
