@@ -341,12 +341,14 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
 
     const selectedDriver = drivers.find(d => d.id === formData.driver_id);
     
+    const loadingPoint = loadingPoints.find(lp => lp.id === formData.loading_point);
+    
     createRouteMutation.mutate({
       route_name: formData.route_name,
       route_date: formData.route_date,
       driver_id: formData.driver_id,
       driver_name: selectedDriver?.name || '',
-      loading_point: selectedDriver?.loading_point || '',
+      loading_point: loadingPoint?.location || '',
       vehicle_capacity: selectedDriver?.max_capacity || 0,
       boxes_loaded: optimizationResult.stops.reduce((sum, s) => sum + (s.boxes_planned || 0), 0),
       stops: optimizationResult.stops,
@@ -405,6 +407,25 @@ ${selectedBranches.map((b, i) => `${i + 1}. ${b.customer_name} - ${b.branch_name
                       {drivers.filter(d => d.status === 'פעיל').map(d => (
                         <SelectItem key={d.id} value={d.id}>
                           {d.name} - {d.vehicle_type?.replace(/_/g, ' ')} ({d.max_capacity} ק״ג)
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>נקודת העמסה *</Label>
+                  <Select
+                    value={formData.loading_point}
+                    onValueChange={(value) => setFormData({...formData, loading_point: value})}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="בחר נקודת העמסה" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {loadingPoints.map(lp => (
+                        <SelectItem key={lp.id} value={lp.id}>
+                          {lp.name} - {lp.location}
                         </SelectItem>
                       ))}
                     </SelectContent>
