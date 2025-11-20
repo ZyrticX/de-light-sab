@@ -60,16 +60,24 @@ export default function WhatsAppConnect({ onClose }) {
             <p className="text-sm text-green-900 font-medium mb-2">
               ✅ איך הסניפים שולחים הזמנות:
             </p>
-            <p className="text-xs text-green-800 mb-2">
-              פשוט לשלוח הודעה למספר 0505466116 בפורמט:
-            </p>
-            <div className="bg-white p-2 rounded border text-xs font-mono">
-              <p>אני רוצה להזמין</p>
-              <p>20 קרטונים</p>
-              <p>3 קילו</p>
-              <p>למחר</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-xs text-green-800 mb-2">
+                  פשוט לשלוח הודעה למספר:
+                </p>
+                <div className="bg-white p-2 rounded border text-xs font-mono">
+                  <p>אני רוצה להזמין</p>
+                  <p>20 קרטונים</p>
+                  <p>3 קילו</p>
+                  <p>למחר</p>
+                </div>
+              </div>
+              <div className="flex items-center">
+                <p className="text-green-700 font-medium text-xs">
+                  🚀 והאגנט יזהה אוטומטית ויצור הזמנה במערכת!
+                </p>
+              </div>
             </div>
-            <p className="text-green-700 font-medium mt-2 text-xs">🚀 והאגנט יזהה אוטומטית ויצור הזמנה במערכת!</p>
           </div>
 
           <Button
