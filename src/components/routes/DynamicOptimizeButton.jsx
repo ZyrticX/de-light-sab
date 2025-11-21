@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Zap, Loader2, MapPin, Clock, Route, List } from 'lucide-react';
+import { Zap, Loader2, MapPin, Clock, Route, List, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function DynamicOptimizeButton() {
@@ -17,6 +17,8 @@ export default function DynamicOptimizeButton() {
   const [originLocation, setOriginLocation] = useState('');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedBranches, setSelectedBranches] = useState([]);
+  const [viewMode, setViewMode] = useState('branches');
+  const [searchQuery, setSearchQuery] = useState('');
   const [result, setResult] = useState(null);
 
   const { data: drivers = [] } = useQuery({
@@ -35,9 +37,32 @@ export default function DynamicOptimizeButton() {
       customer_name: customer.name,
       branch_name: branch.branch_name,
       address: branch.address,
-      city: branch.city
+      city: branch.city,
+      delivery_zone: customer.delivery_zone
     }))
   ).filter(b => b.address && b.city);
+
+  const citiesWithBranches = allBranches.reduce((acc, branch) => {
+    if (!branch.city) return acc;
+    if (!acc[branch.city]) {
+      acc[branch.city] = [];
+    }
+    acc[branch.city].push(branch);
+    return acc;
+  }, {});
+
+  const cities = Object.keys(citiesWithBranches).sort();
+
+  const zonesWithBranches = allBranches.reduce((acc, branch) => {
+    if (!branch.delivery_zone) return acc;
+    if (!acc[branch.delivery_zone]) {
+      acc[branch.delivery_zone] = [];
+    }
+    acc[branch.delivery_zone].push(branch);
+    return acc;
+  }, {});
+
+  const zones = Object.keys(zonesWithBranches).sort();
 
   const optimizeMutation = useMutation({
     mutationFn: async (data) => {
@@ -74,6 +99,36 @@ export default function DynamicOptimizeButton() {
 
   const clearAllBranches = () => {
     setSelectedBranches([]);
+  };
+
+  const selectAllInCity = (cityName) => {
+    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
+    setSelectedBranches(prev => [...new Set([...prev, ...cityBranchIds])]);
+  };
+
+  const deselectAllInCity = (cityName) => {
+    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
+    setSelectedBranches(prev => prev.filter(id => !cityBranchIds.includes(id)));
+  };
+
+  const isCitySelected = (cityName) => {
+    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
+    return cityBranchIds.every(id => selectedBranches.includes(id));
+  };
+
+  const selectAllInZone = (zoneName) => {
+    const zoneBranchIds = zonesWithBranches[zoneName].map(b => b.id);
+    setSelectedBranches(prev => [...new Set([...prev, ...zoneBranchIds])]);
+  };
+
+  const deselectAllInZone = (zoneName) => {
+    const zoneBranchIds = zonesWithBranches[zoneName].map(b => b.id);
+    setSelectedBranches(prev => prev.filter(id => !zoneBranchIds.includes(id)));
+  };
+
+  const isZoneSelected = (zoneName) => {
+    const zoneBranchIds = zonesWithBranches[zoneName].map(b => b.id);
+    return zoneBranchIds.every(id => selectedBranches.includes(id));
   };
 
   const handleOptimize = () => {
@@ -158,6 +213,33 @@ export default function DynamicOptimizeButton() {
                   <div className="flex gap-2">
                     <Button
                       type="button"
+                      variant={viewMode === 'branches' ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setViewMode('branches')}
+                    >
+                      <List className="w-4 h-4 ml-1" />
+                      סניפים
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={viewMode === 'cities' ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setViewMode('cities')}
+                    >
+                      <MapPin className="w-4 h-4 ml-1" />
+                      ערים
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={viewMode === 'zones' ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setViewMode('zones')}
+                    >
+                      <MapPin className="w-4 h-4 ml-1" />
+                      אזורים
+                    </Button>
+                    <Button
+                      type="button"
                       variant="outline"
                       size="sm"
                       onClick={selectAllBranches}
@@ -174,29 +256,158 @@ export default function DynamicOptimizeButton() {
                     </Button>
                   </div>
                 </div>
-                <div className="max-h-60 overflow-y-auto space-y-2 border rounded-lg p-3">
-                  {allBranches.map(branch => (
-                    <div
-                      key={branch.id}
-                      className="flex items-start gap-3 p-2 border rounded-lg hover:bg-gray-50 cursor-pointer"
-                      onClick={() => toggleBranch(branch.id)}
-                    >
-                      <Checkbox
-                        checked={selectedBranches.includes(branch.id)}
-                        onCheckedChange={() => toggleBranch(branch.id)}
-                      />
-                      <div className="flex-1 space-y-1">
-                        <p className="font-medium text-sm">{branch.customer_name} - {branch.branch_name}</p>
-                        <p className="text-xs text-gray-500">{branch.address}, {branch.city}</p>
-                      </div>
-                    </div>
-                  ))}
-                  {allBranches.length === 0 && (
-                    <p className="text-center text-gray-500 py-8 text-sm">
-                      אין סניפים זמינים
-                    </p>
-                  )}
+
+                <div className="relative">
+                  <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                  <Input
+                    placeholder={viewMode === 'cities' ? 'חיפוש עיר...' : viewMode === 'zones' ? 'חיפוש אזור...' : 'חיפוש סניף או לקוח...'}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pr-10"
+                  />
                 </div>
+
+                {viewMode === 'branches' ? (
+                  <div className="max-h-60 overflow-y-auto space-y-2 border rounded-lg p-3">
+                    {allBranches.filter(branch => 
+                      branch.customer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                      branch.branch_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                      branch.city?.toLowerCase().includes(searchQuery.toLowerCase())
+                    ).map(branch => (
+                      <div
+                        key={branch.id}
+                        className="flex items-start gap-3 p-2 border rounded-lg hover:bg-gray-50 cursor-pointer"
+                        onClick={() => toggleBranch(branch.id)}
+                      >
+                        <Checkbox
+                          checked={selectedBranches.includes(branch.id)}
+                          onCheckedChange={() => toggleBranch(branch.id)}
+                        />
+                        <div className="flex-1 space-y-1">
+                          <p className="font-medium text-sm">{branch.customer_name} - {branch.branch_name}</p>
+                          <p className="text-xs text-gray-500">{branch.address}, {branch.city}</p>
+                        </div>
+                      </div>
+                    ))}
+                    {allBranches.length === 0 && (
+                      <p className="text-center text-gray-500 py-8 text-sm">
+                        אין סניפים זמינים
+                      </p>
+                    )}
+                  </div>
+                ) : viewMode === 'cities' ? (
+                  <div className="max-h-60 overflow-y-auto space-y-2 border rounded-lg p-3">
+                    {cities.filter(city => city.toLowerCase().includes(searchQuery.toLowerCase())).map(city => {
+                      const cityBranches = citiesWithBranches[city];
+                      const selectedCount = cityBranches.filter(b => selectedBranches.includes(b.id)).length;
+                      
+                      return (
+                        <div key={city} className="border rounded-lg p-2 space-y-2">
+                          <div className="flex items-center gap-3">
+                            <Checkbox
+                              checked={isCitySelected(city)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  selectAllInCity(city);
+                                } else {
+                                  deselectAllInCity(city);
+                                }
+                              }}
+                            />
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <MapPin className="w-4 h-4 text-blue-600" />
+                                <p className="font-bold">{city}</p>
+                                <span className="text-sm text-gray-500">
+                                  ({selectedCount}/{cityBranches.length} נבחרו)
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="mr-7 space-y-1">
+                            {cityBranches.map(branch => (
+                              <div
+                                key={branch.id}
+                                className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer text-sm"
+                                onClick={() => toggleBranch(branch.id)}
+                              >
+                                <Checkbox
+                                  checked={selectedBranches.includes(branch.id)}
+                                  onCheckedChange={() => toggleBranch(branch.id)}
+                                />
+                                <span className="text-gray-700">
+                                  {branch.customer_name} - {branch.branch_name}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {cities.length === 0 && (
+                      <p className="text-center text-gray-500 py-8 text-sm">
+                        אין ערים זמינות
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="max-h-60 overflow-y-auto space-y-2 border rounded-lg p-3">
+                    {zones.filter(zone => zone.toLowerCase().includes(searchQuery.toLowerCase())).map(zone => {
+                      const zoneBranches = zonesWithBranches[zone];
+                      const selectedCount = zoneBranches.filter(b => selectedBranches.includes(b.id)).length;
+                      
+                      return (
+                        <div key={zone} className="border rounded-lg p-2 space-y-2">
+                          <div className="flex items-center gap-3">
+                            <Checkbox
+                              checked={isZoneSelected(zone)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  selectAllInZone(zone);
+                                } else {
+                                  deselectAllInZone(zone);
+                                }
+                              }}
+                            />
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <MapPin className="w-4 h-4 text-green-600" />
+                                <p className="font-bold">{zone}</p>
+                                <span className="text-sm text-gray-500">
+                                  ({selectedCount}/{zoneBranches.length} נבחרו)
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="mr-7 space-y-1">
+                            {zoneBranches.map(branch => (
+                              <div
+                                key={branch.id}
+                                className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer text-sm"
+                                onClick={() => toggleBranch(branch.id)}
+                              >
+                                <Checkbox
+                                  checked={selectedBranches.includes(branch.id)}
+                                  onCheckedChange={() => toggleBranch(branch.id)}
+                                />
+                                <span className="text-gray-700">
+                                  {branch.customer_name} - {branch.branch_name} ({branch.city})
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {zones.length === 0 && (
+                      <p className="text-center text-gray-500 py-8 text-sm">
+                        אין אזורי חלוקה זמינים
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
               <Button
