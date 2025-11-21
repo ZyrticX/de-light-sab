@@ -46,8 +46,11 @@ export default function DynamicOptimizeButton() {
     },
     onSuccess: (data) => {
       if (data.success) {
-        setResult(data.summary);
-        toast.success('המסלול אופטמז בהצלחה!');
+        setResult({
+          ...data.summary,
+          stops: data.route?.stops || []
+        });
+        toast.success('המסלול נוצר ונשמר בהצלחה!');
       } else {
         toast.error(data.error || 'שגיאה באופטימיזציה');
       }
@@ -216,6 +219,11 @@ export default function DynamicOptimizeButton() {
             </div>
           ) : (
             <div className="space-y-4">
+              <div className="bg-green-100 border border-green-300 rounded-lg p-3 text-center">
+                <p className="text-green-800 font-semibold">✅ המסלול נוצר בהצלחה!</p>
+                <p className="text-sm text-green-700 mt-1">המסלול נשמר במערכת ומוכן לשימוש</p>
+              </div>
+
               <div className="grid grid-cols-3 gap-4">
                 <Card>
                   <CardContent className="p-4 text-center">
@@ -241,16 +249,56 @@ export default function DynamicOptimizeButton() {
               </div>
 
               <div className="space-y-2">
-                <h4 className="font-semibold">סדר תחנות מאופטמז:</h4>
-                <div className="max-h-60 overflow-y-auto space-y-1">
-                  {result.optimized_order.map((stop, index) => (
-                    <div key={index} className="flex items-center gap-2 p-2 bg-gray-50 rounded">
-                      <div className="w-6 h-6 rounded-full bg-purple-600 text-white text-xs flex items-center justify-center font-bold">
-                        {index + 1}
+                <h4 className="font-semibold flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-purple-600" />
+                  סדר התחנות האופטימלי:
+                </h4>
+                <div className="bg-gradient-to-br from-purple-50 to-blue-50 border border-purple-200 rounded-lg p-3">
+                  <div className="max-h-80 overflow-y-auto space-y-2">
+                    {result.stops && result.stops.map((stop, index) => (
+                      <div key={index} className="flex items-start gap-3 p-3 bg-white rounded-lg border border-gray-200 shadow-sm">
+                        <div className="flex flex-col items-center gap-1">
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white ${
+                            index === 0 ? 'bg-green-600' : 
+                            index === result.stops.length - 1 ? 'bg-red-600' : 
+                            'bg-purple-600'
+                          }`}>
+                            {index + 1}
+                          </div>
+                          {index < result.stops.length - 1 && (
+                            <div className="w-0.5 h-8 bg-purple-300" />
+                          )}
+                        </div>
+                        <div className="flex-1">
+                          <div className="flex items-start justify-between">
+                            <div>
+                              <p className="font-semibold text-gray-900">{stop.customer_name}</p>
+                              <p className="text-sm text-gray-600">{stop.branch_name}</p>
+                              <p className="text-xs text-gray-500 mt-1">{stop.address}</p>
+                            </div>
+                            <div className="text-left">
+                              {index === 0 && (
+                                <span className="inline-block px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full font-medium">
+                                  נקודת התחלה
+                                </span>
+                              )}
+                              {index === result.stops.length - 1 && (
+                                <span className="inline-block px-2 py-1 bg-red-100 text-red-700 text-xs rounded-full font-medium">
+                                  תחנה אחרונה
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          {stop.distance_km && (
+                            <div className="flex gap-4 mt-2 text-xs text-gray-500">
+                              <span>📍 {stop.distance_km} ק״מ</span>
+                              <span>⏱️ {stop.duration_traffic_minutes} דק׳</span>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <span className="text-sm">{stop}</span>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -258,10 +306,11 @@ export default function DynamicOptimizeButton() {
                 onClick={() => {
                   setResult(null);
                   setOpen(false);
+                  window.location.reload();
                 }}
                 className="w-full"
               >
-                סגור
+                סגור וחזור למסלולים
               </Button>
             </div>
           )}
