@@ -34,8 +34,8 @@ Deno.serve(async (req) => {
 
     const branches = selected_branches;
 
-    // Use origin_location or driver's loading point
-    const origin = origin_location || driver[0].loading_point || 'תל אביב, ישראל';
+    // Use origin_location or default
+    const origin = origin_location || 'תל אביב, ישראל';
     
     // Google API limit is 25 waypoints per request
     const MAX_WAYPOINTS = 25;

@@ -15,7 +15,6 @@ export default function DriverForm({ driver, onClose }) {
     license_number: '',
     vehicle_type: 'משאית_קטנה',
     vehicle_number: '',
-    loading_point: '',
     delivery_zone: 'מרכז',
     status: 'פעיל',
     max_capacity: 0
@@ -23,10 +22,7 @@ export default function DriverForm({ driver, onClose }) {
 
   const queryClient = useQueryClient();
 
-  const { data: loadingPoints = [] } = useQuery({
-    queryKey: ['loading-points'],
-    queryFn: () => base44.entities.LoadingPoint.list(),
-  });
+
 
   const mutation = useMutation({
     mutationFn: (data) => {
@@ -109,25 +105,6 @@ export default function DriverForm({ driver, onClose }) {
                   value={formData.vehicle_number}
                   onChange={(e) => setFormData({...formData, vehicle_number: e.target.value})}
                 />
-              </div>
-
-              <div className="space-y-2">
-                <Label>נקודת העמסה *</Label>
-                <Select
-                  value={formData.loading_point}
-                  onValueChange={(value) => setFormData({...formData, loading_point: value})}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="בחר נקודת העמסה" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {loadingPoints.map(point => (
-                      <SelectItem key={point.id} value={point.location}>
-                        {point.name} - {point.location}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
               </div>
 
               <div className="space-y-2">
