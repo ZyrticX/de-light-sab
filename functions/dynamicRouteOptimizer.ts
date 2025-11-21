@@ -9,7 +9,7 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { driver_id, origin_location, selected_date } = await req.json();
+    const { driver_id, origin_location, selected_date, selected_branches } = await req.json();
     
     const apiKey = Deno.env.get('GOOGLE_DIRECTIONS_API_KEY');
     
@@ -25,24 +25,14 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'נהג לא נמצא' }, { status: 404 });
     }
 
-    // Get all active customers and branches
-    const customers = await base44.entities.Customer.list();
-    const branches = customers.flatMap(customer => 
-      (customer.branches || []).map((branch, idx) => ({
-        id: `${customer.id}_${idx}`,
-        customer_name: customer.name,
-        branch_name: branch.branch_name,
-        address: branch.address,
-        city: branch.city,
-        phone: branch.phone || customer.phone
-      }))
-    ).filter(b => b.address && b.city);
-
-    if (branches.length < 2) {
+    // Use selected branches from request
+    if (!selected_branches || selected_branches.length < 2) {
       return Response.json({ 
-        error: 'צריך לפחות 2 סניפים עם כתובות לאופטימיזציה' 
+        error: 'צריך לבחור לפחות 2 סניפים לאופטימיזציה' 
       }, { status: 400 });
     }
+
+    const branches = selected_branches;
 
     // Use origin_location or driver's loading point
     const origin = origin_location || driver[0].loading_point || 'תל אביב, ישראל';

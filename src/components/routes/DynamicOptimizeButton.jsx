@@ -7,7 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Zap, Loader2, MapPin, Clock, Route } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Zap, Loader2, MapPin, Clock, Route, List } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function DynamicOptimizeButton() {
@@ -15,12 +16,28 @@ export default function DynamicOptimizeButton() {
   const [driverId, setDriverId] = useState('');
   const [originLocation, setOriginLocation] = useState('');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedBranches, setSelectedBranches] = useState([]);
   const [result, setResult] = useState(null);
 
   const { data: drivers = [] } = useQuery({
     queryKey: ['drivers'],
     queryFn: () => base44.entities.Driver.list(),
   });
+
+  const { data: customers = [] } = useQuery({
+    queryKey: ['customers'],
+    queryFn: () => base44.entities.Customer.list(),
+  });
+
+  const allBranches = customers.flatMap(customer => 
+    (customer.branches || []).map((branch, idx) => ({
+      id: `${customer.id}_${idx}`,
+      customer_name: customer.name,
+      branch_name: branch.branch_name,
+      address: branch.address,
+      city: branch.city
+    }))
+  ).filter(b => b.address && b.city);
 
   const optimizeMutation = useMutation({
     mutationFn: async (data) => {
@@ -40,16 +57,40 @@ export default function DynamicOptimizeButton() {
     }
   });
 
+  const toggleBranch = (branchId) => {
+    setSelectedBranches(prev =>
+      prev.includes(branchId)
+        ? prev.filter(id => id !== branchId)
+        : [...prev, branchId]
+    );
+  };
+
+  const selectAllBranches = () => {
+    setSelectedBranches(allBranches.map(b => b.id));
+  };
+
+  const clearAllBranches = () => {
+    setSelectedBranches([]);
+  };
+
   const handleOptimize = () => {
     if (!driverId) {
       toast.error('יש לבחור נהג');
       return;
     }
 
+    if (selectedBranches.length < 2) {
+      toast.error('יש לבחור לפחות 2 סניפים');
+      return;
+    }
+
+    const selectedBranchesData = allBranches.filter(b => selectedBranches.includes(b.id));
+
     optimizeMutation.mutate({
       driver_id: driverId,
       origin_location: originLocation || undefined,
-      selected_date: selectedDate
+      selected_date: selectedDate,
+      selected_branches: selectedBranchesData
     });
   };
 
@@ -106,6 +147,53 @@ export default function DynamicOptimizeButton() {
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
                 />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <Label>בחר סניפים ({selectedBranches.length} נבחרו)</Label>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={selectAllBranches}
+                    >
+                      בחר הכל
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={clearAllBranches}
+                    >
+                      נקה הכל
+                    </Button>
+                  </div>
+                </div>
+                <div className="max-h-60 overflow-y-auto space-y-2 border rounded-lg p-3">
+                  {allBranches.map(branch => (
+                    <div
+                      key={branch.id}
+                      className="flex items-start gap-3 p-2 border rounded-lg hover:bg-gray-50 cursor-pointer"
+                      onClick={() => toggleBranch(branch.id)}
+                    >
+                      <Checkbox
+                        checked={selectedBranches.includes(branch.id)}
+                        onCheckedChange={() => toggleBranch(branch.id)}
+                      />
+                      <div className="flex-1 space-y-1">
+                        <p className="font-medium text-sm">{branch.customer_name} - {branch.branch_name}</p>
+                        <p className="text-xs text-gray-500">{branch.address}, {branch.city}</p>
+                      </div>
+                    </div>
+                  ))}
+                  {allBranches.length === 0 && (
+                    <p className="text-center text-gray-500 py-8 text-sm">
+                      אין סניפים זמינים
+                    </p>
+                  )}
+                </div>
               </div>
 
               <Button
