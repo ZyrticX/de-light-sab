@@ -122,6 +122,7 @@ Deno.serve(async (req) => {
         total_distance_km: Math.round(totalDistance * 10) / 10,
         total_duration_minutes: Math.round(totalDurationTraffic),
         stops_count: stops.length,
+        stops: stops,
         optimized_order: stops.map(s => s.branch_name),
         polyline: route.overview_polyline.points
       }
