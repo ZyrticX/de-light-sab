@@ -1,210 +1,159 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.4';
 
+// ---------------------
+//  פונקציית מיון לפי אזור
+// ---------------------
+const REGION_ORDER = [
+  "דרום",
+  "שפלה",
+  "מרכז",
+  "גוש דן",
+  "פתח תקווה",
+  "שרון",
+  "צפון",
+  "לא ידוע"
+];
+
+function getRegionIndex(region) {
+  const i = REGION_ORDER.indexOf(region?.trim());
+  return i >= 0 ? i : REGION_ORDER.length - 1;
+}
+
+function sortBranches(branches) {
+  return [...branches].sort((a, b) => {
+    const aR = getRegionIndex(a.region);
+    const bR = getRegionIndex(b.region);
+    if (aR !== bR) return aR - bR;
+    return (a.city || "").localeCompare(b.city || "");
+  });
+}
+
+// ---------------------
+//   MAIN FUNCTION
+// ---------------------
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
-    
-    if (!user) {
-      return Response.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { driver_id, origin_location, selected_date, selected_branches } = await req.json();
-    
+    const { driver_id, origin_location, selected_date, selected_branches } =
+      await req.json();
+
     const apiKey = Deno.env.get('GOOGLE_DIRECTIONS_API_KEY');
-    
     if (!apiKey) {
-      return Response.json({ 
-        error: 'Google Directions API Key לא מוגדר. הוסף GOOGLE_DIRECTIONS_API_KEY למשתני סביבה.' 
-      }, { status: 500 });
+      return Response.json(
+        { error: "Missing GOOGLE_DIRECTIONS_API_KEY" },
+        { status: 500 }
+      );
     }
 
-    // Get driver info
+    if (!driver_id) {
+      return Response.json(
+        { error: "לא נבחר נהג" },
+        { status: 400 }
+      );
+    }
+
+    if (!selected_branches || selected_branches.length < 2) {
+      return Response.json(
+        { error: "צריך לבחור לפחות 2 סניפים" },
+        { status: 400 }
+      );
+    }
+
+    // נטען את הנהג
     const driver = await base44.entities.Driver.filter({ id: driver_id });
     if (!driver || driver.length === 0) {
-      return Response.json({ error: 'נהג לא נמצא' }, { status: 404 });
+      return Response.json({ error: "נהג לא נמצא" }, { status: 404 });
     }
 
-    // Use selected branches from request
-    if (!selected_branches || selected_branches.length < 2) {
-      return Response.json({ 
-        error: 'צריך לבחור לפחות 2 סניפים לאופטימיזציה' 
-      }, { status: 400 });
+    const origin =
+      origin_location || driver[0].loading_point || "תל אביב, ישראל";
+
+    // מיון סניפים לפי אזור
+    const sortedBranches = sortBranches(selected_branches);
+
+    const waypointsArr = sortedBranches.map(
+      (b) => `${b.address}, ${b.city}`
+    );
+    const waypoints = waypointsArr.map(encodeURIComponent).join("|");
+
+    const url =
+      `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
+        origin
+      )}&destination=${encodeURIComponent(
+        origin
+      )}&waypoints=optimize:true|${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
+
+    const response = await fetch(url);
+    const data = await response.json();
+
+    if (data.status !== "OK") {
+      return Response.json(
+        {
+          error: "Google Directions API error",
+          details: data.error_message || data.status,
+        },
+        { status: 400 }
+      );
     }
 
-    const branches = selected_branches;
+    const route = data.routes[0];
+    const legs = route.legs;
+    const waypointOrder = route.waypoint_order || [];
 
-    // Use origin_location or default
-    const origin = origin_location || 'תל אביב, ישראל';
-    
-    // Google API limit is 25 waypoints per request
-    const MAX_WAYPOINTS = 25;
-    let allStops = [];
     let totalDistance = 0;
-    let totalDurationTraffic = 0;
-    
-    // If branches <= 25, process in one request
-    if (branches.length <= MAX_WAYPOINTS) {
-      const waypointsArray = branches.map(b => `${b.address}, ${b.city}`);
-      const waypoints = waypointsArray.map(w => encodeURIComponent(w)).join('|');
-      const destination = origin;
-      
-      const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&waypoints=optimize:true|${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
-      
-      const response = await fetch(url);
-      const data = await response.json();
-      
-      if (data.status !== 'OK') {
-        await base44.asServiceRole.entities.Route.create({
-          route_name: `שגיאה - ${new Date().toLocaleString('he-IL')}`,
-          route_date: new Date().toISOString().split('T')[0],
-          driver_id: driver_id,
-          driver_name: driver[0].name,
-          status: 'בוטל',
-          notes: `שגיאת Google API: ${data.status} - ${data.error_message || 'Unknown error'}`
-        });
-        
-        return Response.json({ 
-          error: `Google Directions API error: ${data.status}`,
-          details: data.error_message || 'Unknown error'
-        }, { status: 400 });
-      }
+    let totalDuration = 0;
 
-      const route = data.routes[0];
-      const legs = route.legs;
-      const waypointOrder = route.waypoint_order || [];
-      
-      allStops = legs.map((leg, index) => {
-        const distanceKm = leg.distance.value / 1000;
-        const durationTrafficMin = leg.duration_in_traffic ? leg.duration_in_traffic.value / 60 : leg.duration.value / 60;
-        
-        totalDistance += distanceKm;
-        totalDurationTraffic += durationTrafficMin;
-        
-        const branchIndex = index < waypointOrder.length ? waypointOrder[index] : index;
-        const branch = branches[branchIndex] || branches[index] || {};
-        
-        return {
-          stop_number: index + 1,
-          customer_name: branch.customer_name || 'לא ידוע',
-          branch_name: branch.branch_name || leg.end_address,
-          address: leg.end_address,
-          distance_km: Math.round(distanceKm * 10) / 10,
-          duration_minutes: Math.round(leg.duration.value / 60),
-          duration_traffic_minutes: Math.round(durationTrafficMin),
-          status: 'ממתין',
-          boxes_planned: 0,
-          phone: branch.phone || ''
-        };
-      });
-    } else {
-      // Split into chunks of MAX_WAYPOINTS for routes > 25 branches
-      const chunks = [];
-      for (let i = 0; i < branches.length; i += MAX_WAYPOINTS) {
-        chunks.push(branches.slice(i, i + MAX_WAYPOINTS));
-      }
-      
-      let currentOrigin = origin;
-      
-      for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
-        const chunk = chunks[chunkIndex];
-        const isLastChunk = chunkIndex === chunks.length - 1;
-        
-        const waypointsArray = chunk.map(b => `${b.address}, ${b.city}`);
-        const waypoints = waypointsArray.map(w => encodeURIComponent(w)).join('|');
-        const destination = isLastChunk ? origin : `${chunk[chunk.length - 1].address}, ${chunk[chunk.length - 1].city}`;
-        
-        const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(currentOrigin)}&destination=${encodeURIComponent(destination)}&waypoints=optimize:true|${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
-        
-        const response = await fetch(url);
-        const data = await response.json();
-        
-        if (data.status !== 'OK') {
-          await base44.asServiceRole.entities.Route.create({
-            route_name: `שגיאה - ${new Date().toLocaleString('he-IL')}`,
-            route_date: new Date().toISOString().split('T')[0],
-            driver_id: driver_id,
-            driver_name: driver[0].name,
-            status: 'בוטל',
-            notes: `שגיאת Google API בחלק ${chunkIndex + 1}: ${data.status} - ${data.error_message || 'Unknown error'}`
-          });
-          
-          return Response.json({ 
-            error: `Google Directions API error in chunk ${chunkIndex + 1}: ${data.status}`,
-            details: data.error_message || 'Unknown error'
-          }, { status: 400 });
-        }
+    const stops = legs.map((leg, idx) => {
+      const distKm = leg.distance.value / 1000;
+      const durMin =
+        leg.duration_in_traffic?.value / 60 || leg.duration.value / 60;
 
-        const route = data.routes[0];
-        const legs = route.legs;
-        const waypointOrder = route.waypoint_order || [];
-        
-        const chunkStops = legs.map((leg, index) => {
-          const distanceKm = leg.distance.value / 1000;
-          const durationTrafficMin = leg.duration_in_traffic ? leg.duration_in_traffic.value / 60 : leg.duration.value / 60;
-          
-          totalDistance += distanceKm;
-          totalDurationTraffic += durationTrafficMin;
-          
-          const branchIndex = index < waypointOrder.length ? waypointOrder[index] : index;
-          const branch = chunk[branchIndex] || chunk[index] || {};
-          
-          return {
-            stop_number: allStops.length + index + 1,
-            customer_name: branch.customer_name || 'לא ידוע',
-            branch_name: branch.branch_name || leg.end_address,
-            address: leg.end_address,
-            distance_km: Math.round(distanceKm * 10) / 10,
-            duration_minutes: Math.round(leg.duration.value / 60),
-            duration_traffic_minutes: Math.round(durationTrafficMin),
-            status: 'ממתין',
-            boxes_planned: 0,
-            phone: branch.phone || ''
-          };
-        });
-        
-        allStops = allStops.concat(chunkStops);
-        
-        // Update origin for next chunk
-        if (!isLastChunk && chunkStops.length > 0) {
-          currentOrigin = chunkStops[chunkStops.length - 1].address;
-        }
-      }
-    }
-    
-    const stops = allStops;
-    
-    // Create optimized route in database
-    const routeResult = await base44.asServiceRole.entities.Route.create({
-      route_name: `מסלול אופטימלי - ${driver[0].name} - ${new Date().toLocaleDateString('he-IL')}`,
-      route_date: selected_date || new Date().toISOString().split('T')[0],
-      driver_id: driver_id,
+      totalDistance += distKm;
+      totalDuration += durMin;
+
+      const branchIndex =
+        idx < waypointOrder.length ? waypointOrder[idx] : idx;
+      const branch = sortedBranches[branchIndex] || sortedBranches[idx];
+
+      return {
+        stop_number: idx + 1,
+        customer_name: branch.customer_name,
+        branch_name: branch.branch_name,
+        address: leg.end_address,
+        distance_km: Math.round(distKm * 10) / 10,
+        duration_minutes: Math.round(durMin),
+        status: "ממתין",
+        phone: branch.phone || "",
+      };
+    });
+
+    // שמירת המסלול בבסיס נתונים
+    await base44.asServiceRole.entities.Route.create({
+      route_name: `מסלול אופטימלי - ${driver[0].name} - ${selected_date}`,
+      route_date: selected_date,
+      driver_id,
       driver_name: driver[0].name,
       loading_point: origin,
-      vehicle_capacity: driver[0].max_capacity || 0,
-      stops: stops,
-      status: 'מתוכנן',
+      stops,
+      status: "מתוכנן",
       total_distance: Math.round(totalDistance * 10) / 10,
-      estimated_duration: Math.round(totalDurationTraffic),
-      optimization_score: 95
+      estimated_duration: Math.round(totalDuration),
     });
-    
+
     return Response.json({
       success: true,
-      route: routeResult,
       summary: {
         total_distance_km: Math.round(totalDistance * 10) / 10,
-        total_duration_minutes: Math.round(totalDurationTraffic),
+        total_duration_minutes: Math.round(totalDuration),
         stops_count: stops.length,
-        stops: stops,
-        optimized_order: stops.map(s => s.branch_name)
-      }
+        optimized_order: stops.map((s) => s.branch_name),
+        polyline: route.overview_polyline?.points || "",
+      },
     });
-    
-  } catch (error) {
-    console.error('Error:', error);
-    return Response.json({ 
-      error: error.message 
-    }, { status: 500 });
+  } catch (err) {
+    return Response.json({ error: err.message }, { status: 500 });
   }
 });
