@@ -11,6 +11,7 @@ import {
 import { toast } from 'sonner';
 import RouteOptimizer from '../components/routes/RouteOptimizer';
 import RouteMap from '../components/routes/RouteMap';
+import DynamicOptimizeButton from '../components/routes/DynamicOptimizeButton';
 
 export default function RoutePlanning() {
   const [selectedRoute, setSelectedRoute] = useState(null);
@@ -93,13 +94,16 @@ export default function RoutePlanning() {
           <h1 className="text-3xl font-bold text-gray-900">תכנון מסלולים</h1>
           <p className="text-gray-500 mt-1">{routes.length} מסלולים במערכת</p>
         </div>
-        <Button
-          onClick={() => setShowOptimizer(true)}
-          className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
-        >
-          <Zap className="w-4 h-4 ml-2" />
-          אופטימיזציה חכמה
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            onClick={() => setShowOptimizer(true)}
+            className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
+          >
+            <Zap className="w-4 h-4 ml-2" />
+            אופטימיזציה חכמה
+          </Button>
+          <DynamicOptimizeButton />
+        </div>
       </div>
 
       {/* Optimizer Modal */}
