@@ -64,6 +64,18 @@ export default function DynamicOptimizeButton() {
 
   const zones = Object.keys(zonesWithBranches).sort();
 
+  const networksWithBranches = allBranches.reduce((acc, branch) => {
+    const network = branch.customer_name;
+    if (!network) return acc;
+    if (!acc[network]) {
+      acc[network] = [];
+    }
+    acc[network].push(branch);
+    return acc;
+  }, {});
+
+  const networks = Object.keys(networksWithBranches).sort();
+
   const optimizeMutation = useMutation({
     mutationFn: async (data) => {
       const response = await base44.functions.invoke('dynamicRouteOptimizer', data);
@@ -129,6 +141,21 @@ export default function DynamicOptimizeButton() {
   const isZoneSelected = (zoneName) => {
     const zoneBranchIds = zonesWithBranches[zoneName].map(b => b.id);
     return zoneBranchIds.every(id => selectedBranches.includes(id));
+  };
+
+  const selectAllInNetwork = (networkName) => {
+    const networkBranchIds = networksWithBranches[networkName].map(b => b.id);
+    setSelectedBranches(prev => [...new Set([...prev, ...networkBranchIds])]);
+  };
+
+  const deselectAllInNetwork = (networkName) => {
+    const networkBranchIds = networksWithBranches[networkName].map(b => b.id);
+    setSelectedBranches(prev => prev.filter(id => !networkBranchIds.includes(id)));
+  };
+
+  const isNetworkSelected = (networkName) => {
+    const networkBranchIds = networksWithBranches[networkName].map(b => b.id);
+    return networkBranchIds.every(id => selectedBranches.includes(id));
   };
 
   const handleOptimize = () => {
@@ -240,6 +267,15 @@ export default function DynamicOptimizeButton() {
                     </Button>
                     <Button
                       type="button"
+                      variant={viewMode === 'networks' ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setViewMode('networks')}
+                    >
+                      <List className="w-4 h-4 ml-1" />
+                      רשתות
+                    </Button>
+                    <Button
+                      type="button"
                       variant="outline"
                       size="sm"
                       onClick={selectAllBranches}
@@ -260,7 +296,12 @@ export default function DynamicOptimizeButton() {
                 <div className="relative">
                   <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
                   <Input
-                    placeholder={viewMode === 'cities' ? 'חיפוש עיר...' : viewMode === 'zones' ? 'חיפוש אזור...' : 'חיפוש סניף או לקוח...'}
+                    placeholder={
+                      viewMode === 'cities' ? 'חיפוש עיר...' : 
+                      viewMode === 'zones' ? 'חיפוש אזור...' : 
+                      viewMode === 'networks' ? 'חיפוש רשת...' :
+                      'חיפוש סניף או לקוח...'
+                    }
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pr-10"
@@ -404,6 +445,62 @@ export default function DynamicOptimizeButton() {
                     {zones.length === 0 && (
                       <p className="text-center text-gray-500 py-8 text-sm">
                         אין אזורי חלוקה זמינים
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="max-h-60 overflow-y-auto space-y-2 border rounded-lg p-3">
+                    {networks.filter(network => network.toLowerCase().includes(searchQuery.toLowerCase())).map(network => {
+                      const networkBranches = networksWithBranches[network];
+                      const selectedCount = networkBranches.filter(b => selectedBranches.includes(b.id)).length;
+                      
+                      return (
+                        <div key={network} className="border rounded-lg p-2 space-y-2">
+                          <div className="flex items-center gap-3">
+                            <Checkbox
+                              checked={isNetworkSelected(network)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  selectAllInNetwork(network);
+                                } else {
+                                  deselectAllInNetwork(network);
+                                }
+                              }}
+                            />
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <List className="w-4 h-4 text-purple-600" />
+                                <p className="font-bold">{network}</p>
+                                <span className="text-sm text-gray-500">
+                                  ({selectedCount}/{networkBranches.length} סניפים)
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="mr-7 space-y-1">
+                            {networkBranches.map(branch => (
+                              <div
+                                key={branch.id}
+                                className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer text-sm"
+                                onClick={() => toggleBranch(branch.id)}
+                              >
+                                <Checkbox
+                                  checked={selectedBranches.includes(branch.id)}
+                                  onCheckedChange={() => toggleBranch(branch.id)}
+                                />
+                                <span className="text-gray-700">
+                                  {branch.branch_name} - {branch.city}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {networks.length === 0 && (
+                      <p className="text-center text-gray-500 py-8 text-sm">
+                        אין רשתות זמינות
                       </p>
                     )}
                   </div>
