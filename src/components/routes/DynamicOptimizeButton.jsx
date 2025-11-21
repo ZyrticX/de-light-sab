@@ -392,7 +392,7 @@ export default function DynamicOptimizeButton() {
                       </p>
                     )}
                   </div>
-                ) : (
+                ) : viewMode === 'zones' ? (
                   <div className="max-h-60 overflow-y-auto space-y-2 border rounded-lg p-3">
                     {zones.filter(zone => zone.toLowerCase().includes(searchQuery.toLowerCase())).map(zone => {
                       const zoneBranches = zonesWithBranches[zone];
