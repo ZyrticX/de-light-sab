@@ -38,13 +38,14 @@ Deno.serve(async (req) => {
     const origin = origin_location || driver[0].loading_point || 'תל אביב, ישראל';
     
     // Build waypoints (all branches as waypoints)
-    const waypoints = branches.map(b => `${b.address}, ${b.city}`).join('|');
+    const waypointsArray = branches.map(b => `${b.address}, ${b.city}`);
+    const waypoints = waypointsArray.map(w => encodeURIComponent(w)).join('|');
     
     // Set destination as origin for round trip
     const destination = origin;
     
     // Call Google Directions API
-    const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&waypoints=optimize:true|${encodeURIComponent(waypoints)}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
+    const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&waypoints=optimize:true|${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
     
     const response = await fetch(url);
     const data = await response.json();
