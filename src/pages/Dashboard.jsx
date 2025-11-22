@@ -99,36 +99,39 @@ export default function Dashboard() {
   const recentOrders = orders.slice(0, 5);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 animate-fade-in">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">לוח בקרה</h1>
-        <p className="text-gray-500 mt-1">סקירה כללית של העסק</p>
+      <div className="relative">
+        <div className="absolute -inset-1 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl blur opacity-10"></div>
+        <div className="relative bg-white rounded-2xl shadow-lg border border-slate-200/50 p-6">
+          <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">לוח בקרה</h1>
+          <p className="text-slate-600 mt-2 font-medium">סקירה כללית של העסק</p>
+        </div>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {stats.map((stat, index) => {
           const Icon = stat.icon;
           return (
-            <Card key={index} className="relative overflow-hidden">
-              <div className={`absolute top-0 left-0 w-1 h-full ${stat.color}`} />
-              <CardHeader className="flex flex-row items-center justify-between pb-1 pt-3">
-                <CardTitle className="text-xs font-medium text-gray-600">
+            <Card key={index} className="relative overflow-hidden group hover:shadow-2xl transition-all duration-300 border-slate-200/50 hover:-translate-y-1">
+              <div className={`absolute top-0 left-0 w-1.5 h-full ${stat.color} group-hover:w-full transition-all duration-300 opacity-10`} />
+              <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4">
+                <CardTitle className="text-xs font-semibold text-slate-600 group-hover:text-slate-700">
                   {stat.title}
                 </CardTitle>
-                <div className={`${stat.color} bg-opacity-10 p-1.5 rounded-lg`}>
-                  <Icon className={`w-3.5 h-3.5 ${stat.color.replace('bg-', 'text-')}`} />
+                <div className={`${stat.color} bg-opacity-10 p-2 rounded-xl group-hover:scale-110 transition-transform duration-300`}>
+                  <Icon className={`w-4 h-4 ${stat.color.replace('bg-', 'text-')}`} />
                 </div>
               </CardHeader>
-              <CardContent className="pb-3">
+              <CardContent className="pb-4">
                 {loadingOrders || loadingCustomers || loadingProducts || loadingWastage ? (
-                  <Skeleton className="h-6 w-20" />
+                  <Skeleton className="h-7 w-24 rounded-lg" />
                 ) : (
-                  <div className="flex items-baseline gap-1">
-                    <div className="text-lg font-bold">{stat.value}</div>
+                  <div className="flex items-baseline gap-2">
+                    <div className="text-2xl font-bold text-slate-900">{stat.value}</div>
                     {stat.change && (
-                      <span className="text-xs text-green-600 font-medium">
+                      <span className="text-xs text-green-600 font-semibold bg-green-50 px-2 py-0.5 rounded-full">
                         {stat.change}
                       </span>
                     )}
@@ -141,44 +144,51 @@ export default function Dashboard() {
       </div>
 
       {/* Recent Orders */}
-      <Card>
-        <CardHeader>
-          <CardTitle>הזמנות אחרונות</CardTitle>
+      <Card className="border-slate-200/50 shadow-xl">
+        <CardHeader className="bg-gradient-to-r from-slate-50 to-blue-50 border-b border-slate-200/50">
+          <CardTitle className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <ShoppingCart className="w-5 h-5 text-blue-600" />
+            הזמנות אחרונות
+          </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-6">
           {loadingOrders ? (
             <div className="space-y-3">
               {[1, 2, 3, 4, 5].map(i => (
-                <Skeleton key={i} className="h-16 w-full" />
+                <Skeleton key={i} className="h-20 w-full rounded-xl" />
               ))}
             </div>
           ) : recentOrders.length > 0 ? (
-            <div className="space-y-2">
-              {recentOrders.map((order) => (
+            <div className="space-y-3">
+              {recentOrders.map((order, idx) => (
                 <div
                   key={order.id}
-                  className="flex items-center justify-between p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+                  className="group flex items-center justify-between p-4 border border-slate-200/50 rounded-xl hover:shadow-lg hover:border-blue-300/50 transition-all duration-300 bg-white hover:-translate-y-0.5"
+                  style={{ animationDelay: `${idx * 50}ms` }}
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="bg-green-100 p-1.5 rounded-lg">
-                      <ShoppingCart className="w-4 h-4 text-green-600" />
+                  <div className="flex items-center gap-4">
+                    <div className="relative">
+                      <div className="absolute inset-0 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl blur-sm opacity-0 group-hover:opacity-30 transition-opacity"></div>
+                      <div className="relative bg-gradient-to-br from-blue-100 to-indigo-100 p-3 rounded-xl">
+                        <ShoppingCart className="w-5 h-5 text-blue-600" />
+                      </div>
                     </div>
                     <div>
-                      <p className="font-medium text-sm text-gray-900">{order.customer_name}</p>
-                      <p className="text-xs text-gray-500">
+                      <p className="font-semibold text-slate-900">{order.customer_name}</p>
+                      <p className="text-sm text-slate-500 font-medium">
                         {order.order_date} • {order.order_number || `#${order.id.slice(0, 8)}`}
                       </p>
                     </div>
                   </div>
-                  <div className="text-left">
-                    <p className="font-bold text-sm text-gray-900">
+                  <div className="text-left space-y-1">
+                    <p className="font-bold text-lg text-slate-900">
                       ₪{(order.total_amount || 0).toLocaleString('he-IL')}
                     </p>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${
-                      order.status === 'נמסרה' ? 'bg-green-100 text-green-700' :
-                      order.status === 'בדרך' ? 'bg-blue-100 text-blue-700' :
-                      order.status === 'בוטלה' ? 'bg-red-100 text-red-700' :
-                      'bg-yellow-100 text-yellow-700'
+                    <span className={`inline-block text-xs px-3 py-1 rounded-full font-semibold ${
+                      order.status === 'נמסרה' ? 'bg-gradient-to-r from-green-100 to-emerald-100 text-green-700' :
+                      order.status === 'בדרך' ? 'bg-gradient-to-r from-blue-100 to-cyan-100 text-blue-700' :
+                      order.status === 'בוטלה' ? 'bg-gradient-to-r from-red-100 to-rose-100 text-red-700' :
+                      'bg-gradient-to-r from-yellow-100 to-amber-100 text-yellow-700'
                     }`}>
                       {order.status}
                     </span>
@@ -187,9 +197,11 @@ export default function Dashboard() {
               ))}
             </div>
           ) : (
-            <div className="text-center py-8 text-gray-500">
-              <ShoppingCart className="w-12 h-12 mx-auto mb-3 text-gray-300" />
-              <p>אין הזמנות עדיין</p>
+            <div className="text-center py-12 text-slate-500">
+              <div className="bg-gradient-to-br from-slate-100 to-blue-100 w-20 h-20 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <ShoppingCart className="w-10 h-10 text-slate-400" />
+              </div>
+              <p className="font-medium">אין הזמנות עדיין</p>
             </div>
           )}
         </CardContent>
