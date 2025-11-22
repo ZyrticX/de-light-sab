@@ -9,13 +9,11 @@ import {
   ExternalLink, CheckCircle, AlertCircle 
 } from 'lucide-react';
 import { toast } from 'sonner';
-import RouteOptimizer from '../components/routes/RouteOptimizer';
 import RouteMap from '../components/routes/RouteMap';
 import DynamicOptimizeButton from '../components/routes/DynamicOptimizeButton';
 
 export default function RoutePlanning() {
   const [selectedRoute, setSelectedRoute] = useState(null);
-  const [showOptimizer, setShowOptimizer] = useState(false);
   const queryClient = useQueryClient();
 
   const { data: routes = [], isLoading } = useQuery({
@@ -94,22 +92,8 @@ export default function RoutePlanning() {
           <h1 className="text-3xl font-bold text-gray-900">תכנון מסלולים</h1>
           <p className="text-gray-500 mt-1">{routes.length} מסלולים במערכת</p>
         </div>
-        <div className="flex gap-2">
-          <Button
-            onClick={() => setShowOptimizer(true)}
-            className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
-          >
-            <Zap className="w-4 h-4 ml-2" />
-            אופטימיזציה חכמה
-          </Button>
-          <DynamicOptimizeButton />
-        </div>
+        <DynamicOptimizeButton />
       </div>
-
-      {/* Optimizer Modal */}
-      {showOptimizer && (
-        <RouteOptimizer onClose={() => setShowOptimizer(false)} />
-      )}
 
       {/* Statistics */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
