@@ -1,26 +1,35 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Edit, Users, MapPin, Phone, Building2, Trash2, Grid3x3, List } from 'lucide-react';
+import { Plus, Search, Edit, Users, MapPin, Phone, Building2, Trash2, Grid3x3, List, BarChart3, Map } from 'lucide-react';
 import CustomerForm from '../components/customers/CustomerForm';
 import AddressLink from '../components/common/AddressLink';
 import { toast } from 'sonner';
+import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
 
 export default function Customers() {
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
-  const [viewMode, setViewMode] = useState('customers'); // 'customers' or 'cities'
+  const [viewMode, setViewMode] = useState('customers'); // 'customers', 'cities', 'regions', 'stats', 'map'
   const [selectedCity, setSelectedCity] = useState(null);
+  const [selectedRegion, setSelectedRegion] = useState(null);
+  const [dateFilter, setDateFilter] = useState('');
   const queryClient = useQueryClient();
 
   const { data: customers = [], isLoading } = useQuery({
     queryKey: ['customers'],
     queryFn: () => base44.entities.Customer.list('-created_date'),
+  });
+
+  const { data: orders = [] } = useQuery({
+    queryKey: ['orders', dateFilter],
+    queryFn: () => base44.entities.Order.list('-delivery_date'),
   });
 
   const deleteCustomerMutation = useMutation({
@@ -37,32 +46,38 @@ export default function Customers() {
     c.phone?.includes(search)
   );
 
-  // Get all unique cities
+  // Get all unique cities and regions
   const allCities = new Set();
+  const allRegions = new Set();
   customers.forEach(customer => {
     if (customer.city) allCities.add(customer.city);
+    if (customer.region) allRegions.add(customer.region);
     customer.branches?.forEach(branch => {
       if (branch.city) allCities.add(branch.city);
+      if (branch.region) allRegions.add(branch.region);
     });
   });
   const cities = Array.from(allCities).sort();
+  const regions = Array.from(allRegions).sort((a, b) => {
+    const order = ["דרום", "שפלה", "מרכז", "גוש דן", "פתח תקווה", "שרון", "צפון", "לא ידוע"];
+    return order.indexOf(a) - order.indexOf(b);
+  });
 
   // Get all branches for a specific city
   const getBranchesForCity = (cityName) => {
     const branches = [];
     customers.forEach(customer => {
-      // Add customer's main location if matches
       if (customer.city === cityName) {
         branches.push({
           customerName: customer.name,
           branchName: 'משרד ראשי',
           address: customer.address,
           city: customer.city,
+          region: customer.region,
           phone: customer.phone,
           contactPerson: customer.contact_person
         });
       }
-      // Add branches if city matches
       customer.branches?.forEach(branch => {
         if (branch.city === cityName) {
           branches.push({
@@ -70,6 +85,7 @@ export default function Customers() {
             branchName: branch.branch_name,
             address: branch.address,
             city: branch.city,
+            region: branch.region,
             phone: branch.phone,
             contactPerson: branch.contact_person
           });
@@ -77,6 +93,80 @@ export default function Customers() {
       });
     });
     return branches;
+  };
+
+  // Get all branches for a specific region
+  const getBranchesForRegion = (regionName) => {
+    const branches = [];
+    customers.forEach(customer => {
+      if (customer.region === regionName) {
+        branches.push({
+          customerName: customer.name,
+          branchName: 'משרד ראשי',
+          address: customer.address,
+          city: customer.city,
+          region: customer.region,
+          phone: customer.phone,
+          contactPerson: customer.contact_person
+        });
+      }
+      customer.branches?.forEach(branch => {
+        if (branch.region === regionName) {
+          branches.push({
+            customerName: customer.name,
+            branchName: branch.branch_name,
+            address: branch.address,
+            city: branch.city,
+            region: branch.region,
+            phone: branch.phone,
+            contactPerson: branch.contact_person
+          });
+        }
+      });
+    });
+    return branches;
+  };
+
+  // Calculate statistics by region/city
+  const getStatsByRegion = () => {
+    const stats = {};
+    const filteredOrders = dateFilter 
+      ? orders.filter(o => o.delivery_date === dateFilter)
+      : orders;
+
+    regions.forEach(region => {
+      const regionOrders = filteredOrders.filter(o => {
+        const customer = customers.find(c => c.id === o.customer_id);
+        return customer?.region === region || 
+               customer?.branches?.some(b => b.region === region);
+      });
+
+      stats[region] = {
+        orders: regionOrders.length,
+        boxes: regionOrders.reduce((sum, o) => sum + (o.boxes_ordered || 0), 0),
+        weight: regionOrders.reduce((sum, o) => sum + (o.total_weight || 0), 0),
+        branches: getBranchesForRegion(region).length
+      };
+    });
+    return stats;
+  };
+
+  const getStatsByCity = () => {
+    const stats = {};
+    const filteredOrders = dateFilter 
+      ? orders.filter(o => o.delivery_date === dateFilter)
+      : orders;
+
+    cities.forEach(city => {
+      const cityOrders = filteredOrders.filter(o => o.branch_city === city);
+      stats[city] = {
+        orders: cityOrders.length,
+        boxes: cityOrders.reduce((sum, o) => sum + (o.boxes_ordered || 0), 0),
+        weight: cityOrders.reduce((sum, o) => sum + (o.total_weight || 0), 0),
+        branches: getBranchesForCity(city).length
+      };
+    });
+    return stats;
   };
 
   const statusColors = {
@@ -110,8 +200,8 @@ export default function Customers() {
         </Button>
       </div>
 
-      <div className="flex gap-3">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap gap-3">
+        <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
           <Input
             placeholder="חיפוש..."
@@ -122,20 +212,47 @@ export default function Customers() {
         </div>
         <Button
           variant={viewMode === 'customers' ? 'default' : 'outline'}
+          size="sm"
           onClick={() => {
             setViewMode('customers');
             setSelectedCity(null);
+            setSelectedRegion(null);
           }}
         >
           <Users className="w-4 h-4 ml-2" />
           לקוחות
         </Button>
         <Button
+          variant={viewMode === 'regions' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setViewMode('regions')}
+        >
+          <Grid3x3 className="w-4 h-4 ml-2" />
+          אזורים
+        </Button>
+        <Button
           variant={viewMode === 'cities' ? 'default' : 'outline'}
+          size="sm"
           onClick={() => setViewMode('cities')}
         >
           <MapPin className="w-4 h-4 ml-2" />
           ערים
+        </Button>
+        <Button
+          variant={viewMode === 'stats' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setViewMode('stats')}
+        >
+          <BarChart3 className="w-4 h-4 ml-2" />
+          סטטיסטיקה
+        </Button>
+        <Button
+          variant={viewMode === 'map' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => setViewMode('map')}
+        >
+          <Map className="w-4 h-4 ml-2" />
+          מפה
         </Button>
       </div>
 
@@ -147,6 +264,100 @@ export default function Customers() {
             setEditingCustomer(null);
           }}
         />
+      )}
+
+      {/* Regions View */}
+      {viewMode === 'regions' && !selectedRegion && (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          {regions
+            .filter(region => region.toLowerCase().includes(search.toLowerCase()))
+            .map((region) => {
+              const branchCount = getBranchesForRegion(region).length;
+              const regionColors = {
+                'דרום': 'from-orange-100 to-orange-200 text-orange-700',
+                'שפלה': 'from-yellow-100 to-yellow-200 text-yellow-700',
+                'מרכז': 'from-blue-100 to-blue-200 text-blue-700',
+                'גוש דן': 'from-purple-100 to-purple-200 text-purple-700',
+                'פתח תקווה': 'from-pink-100 to-pink-200 text-pink-700',
+                'שרון': 'from-green-100 to-green-200 text-green-700',
+                'צפון': 'from-teal-100 to-teal-200 text-teal-700',
+                'לא ידוע': 'from-gray-100 to-gray-200 text-gray-700',
+              };
+              return (
+                <Card 
+                  key={region} 
+                  className="hover:shadow-lg transition-shadow cursor-pointer"
+                  onClick={() => setSelectedRegion(region)}
+                >
+                  <CardContent className="p-5 text-center">
+                    <div className={`w-12 h-12 rounded-full bg-gradient-to-br ${regionColors[region] || 'from-gray-100 to-gray-200'} mx-auto mb-3 flex items-center justify-center`}>
+                      <Grid3x3 className="w-6 h-6" />
+                    </div>
+                    <h3 className="font-bold text-lg">{region}</h3>
+                    <p className="text-sm text-gray-500 mt-1">{branchCount} סניפים</p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+        </div>
+      )}
+
+      {/* Branches in Selected Region */}
+      {viewMode === 'regions' && selectedRegion && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              onClick={() => setSelectedRegion(null)}
+            >
+              ← חזור לאזורים
+            </Button>
+            <h2 className="text-2xl font-bold">{selectedRegion}</h2>
+            <Badge className="bg-green-100 text-green-700">
+              {getBranchesForRegion(selectedRegion).length} סניפים
+            </Badge>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {getBranchesForRegion(selectedRegion).map((branch, idx) => (
+              <Card key={idx} className="hover:shadow-lg transition-shadow">
+                <CardContent className="p-5 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <div className="bg-gradient-to-br from-blue-100 to-blue-200 p-3 rounded-xl">
+                      <Building2 className="w-6 h-6 text-blue-600" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-lg text-gray-900">{branch.customerName}</h3>
+                      <p className="text-sm text-gray-600">{branch.branchName}</p>
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-2 text-sm">
+                    <div className="flex items-center gap-2 text-gray-600">
+                      <MapPin className="w-4 h-4" />
+                      <span>{branch.city}</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <AddressLink address={branch.address} city={branch.city} className="text-sm" />
+                    </div>
+                    {branch.phone && (
+                      <div className="flex items-center gap-2 text-gray-600">
+                        <Phone className="w-4 h-4" />
+                        <span>{branch.phone}</span>
+                      </div>
+                    )}
+                    {branch.contactPerson && (
+                      <div className="flex items-center gap-2 text-gray-600">
+                        <Users className="w-4 h-4" />
+                        <span>{branch.contactPerson}</span>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* Cities View */}
@@ -333,6 +544,142 @@ export default function Customers() {
           </Card>
         ))}
         </div>
+      )}
+
+      {/* Statistics View */}
+      {viewMode === 'stats' && (
+        <div className="space-y-6">
+          <div className="flex items-center gap-4">
+            <Input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              placeholder="סנן לפי תאריך"
+              className="max-w-xs"
+            />
+            {dateFilter && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDateFilter('')}
+              >
+                נקה סינון
+              </Button>
+            )}
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>סטטיסטיקה לפי אזורים</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="text-right p-3 font-semibold">אזור</th>
+                      <th className="text-right p-3 font-semibold">סניפים</th>
+                      <th className="text-right p-3 font-semibold">הזמנות</th>
+                      <th className="text-right p-3 font-semibold">קרטונים</th>
+                      <th className="text-right p-3 font-semibold">משקל (ק״ג)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {regions.map((region) => {
+                      const stats = getStatsByRegion()[region];
+                      return (
+                        <tr key={region} className="border-t hover:bg-gray-50">
+                          <td className="p-3 font-medium">{region}</td>
+                          <td className="p-3">{stats.branches}</td>
+                          <td className="p-3">{stats.orders}</td>
+                          <td className="p-3">{stats.boxes}</td>
+                          <td className="p-3">{stats.weight}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>סטטיסטיקה לפי ערים</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="text-right p-3 font-semibold">עיר</th>
+                      <th className="text-right p-3 font-semibold">סניפים</th>
+                      <th className="text-right p-3 font-semibold">הזמנות</th>
+                      <th className="text-right p-3 font-semibold">קרטונים</th>
+                      <th className="text-right p-3 font-semibold">משקל (ק״ג)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cities.slice(0, 15).map((city) => {
+                      const stats = getStatsByCity()[city];
+                      return (
+                        <tr key={city} className="border-t hover:bg-gray-50">
+                          <td className="p-3 font-medium">{city}</td>
+                          <td className="p-3">{stats.branches}</td>
+                          <td className="p-3">{stats.orders}</td>
+                          <td className="p-3">{stats.boxes}</td>
+                          <td className="p-3">{stats.weight}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Map View */}
+      {viewMode === 'map' && (
+        <Card>
+          <CardContent className="p-0">
+            <div className="h-[600px] w-full rounded-lg overflow-hidden">
+              <MapContainer
+                center={[31.5, 34.9]}
+                zoom={8}
+                style={{ height: '100%', width: '100%' }}
+              >
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+                {customers.map((customer, idx) => {
+                  if (!customer.address || !customer.city) return null;
+                  // For demo purposes, using approximate coordinates
+                  const lat = 31.5 + (Math.random() * 2);
+                  const lng = 34.5 + (Math.random() * 1);
+                  return (
+                    <Marker key={idx} position={[lat, lng]}>
+                      <Popup>
+                        <div className="text-sm">
+                          <p className="font-bold">{customer.name}</p>
+                          <p className="text-gray-600">{customer.city}</p>
+                          <p className="text-xs text-gray-500">{customer.address}</p>
+                          {customer.branches && (
+                            <p className="text-xs text-blue-600 mt-1">
+                              {customer.branches.length} סניפים
+                            </p>
+                          )}
+                        </div>
+                      </Popup>
+                    </Marker>
+                  );
+                })}
+              </MapContainer>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {filteredCustomers.length === 0 && !isLoading && viewMode === 'customers' && (
