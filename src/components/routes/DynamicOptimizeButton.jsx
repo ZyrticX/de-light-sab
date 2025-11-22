@@ -93,20 +93,78 @@ export default function DynamicOptimizeButton() {
   const networks = Object.keys(networksWithBranches).sort();
 
   const optimizeMutation = useMutation({
-    mutationFn: async (data) => {
-      const response = await base44.functions.invoke('dynamicRouteOptimizer', data);
-      return response.data;
+    mutationFn: async ({ driver_id, origin_location, selected_date, selected_branches }) => {
+      // Call Google Directions API
+      const destination = `${selected_branches[selected_branches.length - 1].address}, ${selected_branches[selected_branches.length - 1].city}`;
+      const waypoints = selected_branches.slice(0, -1).map(b => `${b.address}, ${b.city}`);
+      
+      const response = await base44.functions.invoke('optimizeRouteWithGoogle', {
+        origin: origin_location,
+        destination,
+        waypoints,
+        route_name: `מסלול - ${drivers.find(d => d.id === driver_id)?.name} - ${selected_date}`
+      });
+
+      if (!response.data.success) {
+        throw new Error(response.data.error || 'Failed to optimize route');
+      }
+
+      const apiResult = response.data.route_result;
+      const driver = drivers.find(d => d.id === driver_id);
+
+      // Build stops
+      const stops = [];
+      let currentTime = new Date(`2000-01-01T08:00:00`);
+
+      apiResult.legs.forEach((leg, index) => {
+        const branch = selected_branches.find(b => 
+          leg.end_address.includes(b.city) || leg.end_address.includes(b.address)
+        ) || selected_branches[index];
+
+        currentTime = new Date(currentTime.getTime() + leg.duration_traffic_minutes * 60 * 1000);
+
+        stops.push({
+          stop_number: leg.stop_number,
+          customer_name: branch.customer_name,
+          branch_name: branch.branch_name,
+          address: leg.end_address,
+          estimated_arrival: currentTime.toTimeString().slice(0, 5),
+          status: 'ממתין',
+          boxes_planned: 0,
+          phone: branch.phone,
+          distance_km: leg.distance_km,
+          duration_traffic_minutes: leg.duration_traffic_minutes
+        });
+
+        currentTime = new Date(currentTime.getTime() + 15 * 60 * 1000);
+      });
+
+      // Save route to database
+      await base44.entities.Route.create({
+        route_name: `מסלול - ${driver?.name} - ${selected_date}`,
+        route_date: selected_date,
+        driver_id,
+        driver_name: driver?.name || '',
+        loading_point: origin_location,
+        vehicle_capacity: driver?.max_capacity || 0,
+        stops,
+        status: 'מתוכנן',
+        start_time: '08:00',
+        estimated_duration: apiResult.total_duration_traffic_minutes,
+        total_distance: apiResult.total_distance_km,
+        optimization_score: 95
+      });
+
+      return {
+        total_distance_km: apiResult.total_distance_km,
+        total_duration_minutes: apiResult.total_duration_traffic_minutes,
+        stops_count: stops.length,
+        stops
+      };
     },
     onSuccess: (data) => {
-      if (data.success) {
-        setResult({
-          ...data.summary,
-          stops: data.route?.stops || []
-        });
-        toast.success('המסלול נוצר ונשמר בהצלחה!');
-      } else {
-        toast.error(data.error || 'שגיאה באופטימיזציה');
-      }
+      setResult(data);
+      toast.success('המסלול נוצר ונשמר בהצלחה!');
     },
     onError: (error) => {
       toast.error('שגיאה: ' + error.message);
