@@ -40,10 +40,10 @@ Deno.serve(async (req) => {
     const { driver_id, origin_location, selected_date, selected_branches } =
       await req.json();
 
-    const apiKey = Deno.env.get('GOOGLE_DIRECTIONS_API_KEY') || Deno.env.get('GOOGLE_MAPS_API_KEY');
+    const apiKey = Deno.env.get('GOOGLE_DIRECTIONS_API_KEY');
     if (!apiKey) {
       return Response.json(
-        { error: "Missing GOOGLE_DIRECTIONS_API_KEY or GOOGLE_MAPS_API_KEY" },
+        { error: "Missing GOOGLE_DIRECTIONS_API_KEY" },
         { status: 500 }
       );
     }
