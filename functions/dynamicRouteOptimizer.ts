@@ -40,10 +40,10 @@ Deno.serve(async (req) => {
     const { driver_id, origin_location, selected_date, selected_branches } =
       await req.json();
 
-    const apiKey = Deno.env.get('GOOGLE_DIRECTIONS_API_KEY');
+    const apiKey = Deno.env.get('GOOGLE_DIRECTIONS_API_KEY') || Deno.env.get('GOOGLE_MAPS_API_KEY');
     if (!apiKey) {
       return Response.json(
-        { error: "Missing GOOGLE_DIRECTIONS_API_KEY" },
+        { error: "Missing GOOGLE_DIRECTIONS_API_KEY or GOOGLE_MAPS_API_KEY" },
         { status: 500 }
       );
     }
@@ -68,8 +68,7 @@ Deno.serve(async (req) => {
       return Response.json({ error: "נהג לא נמצא" }, { status: 404 });
     }
 
-    const origin =
-      origin_location || driver[0].loading_point || "תל אביב, ישראל";
+    const origin = origin_location || "תל אביב, ישראל";
 
     // מיון סניפים לפי אזור
     const sortedBranches = sortBranches(selected_branches);
@@ -124,7 +123,7 @@ Deno.serve(async (req) => {
         branch_name: branch.branch_name,
         address: leg.end_address,
         distance_km: Math.round(distKm * 10) / 10,
-        duration_minutes: Math.round(durMin),
+        duration_traffic_minutes: Math.round(durMin),
         status: "ממתין",
         phone: branch.phone || "",
       };
@@ -152,6 +151,9 @@ Deno.serve(async (req) => {
         optimized_order: stops.map((s) => s.branch_name),
         polyline: route.overview_polyline?.points || "",
       },
+      route: {
+        stops
+      }
     });
   } catch (err) {
     return Response.json({ error: err.message }, { status: 500 });
