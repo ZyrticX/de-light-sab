@@ -120,58 +120,7 @@ Deno.serve(async (req) => {
 
     const stops = allStops;
 
-    if (data.status !== 'OK') {
-      // לוג שגיאה למסלולים
-      await base44.asServiceRole.entities.Route.create({
-        route_name: `שגיאה - ${new Date().toLocaleString('he-IL')}`,
-        route_date: new Date().toISOString().split('T')[0],
-        driver_id,
-        driver_name: driver.name,
-        status: 'בוטל',
-        notes: `שגיאת Google API: ${data.status} - ${data.error_message || 'Unknown error'}`
-      });
 
-      return Response.json(
-        {
-          error: `Google Directions API error: ${data.status}`,
-          details: data.error_message || 'Unknown error'
-        },
-        { status: 400 }
-      );
-    }
-
-    const route = data.routes[0];
-    const legs = route.legs;
-    const waypointOrder = route.waypoint_order || [];
-
-    let totalDistance = 0;
-    let totalDurationTraffic = 0;
-
-    const stops = legs.map((leg, index) => {
-      const distanceKm = leg.distance.value / 1000;
-      const durationTrafficMin = leg.duration_in_traffic
-        ? leg.duration_in_traffic.value / 60
-        : leg.duration.value / 60;
-
-      totalDistance += distanceKm;
-      totalDurationTraffic += durationTrafficMin;
-
-      const branchIndex =
-        index < waypointOrder.length ? waypointOrder[index] : index;
-      const branch = branches[branchIndex] || branches[index] || {};
-
-      return {
-        stop_number: index + 1,
-        customer_name: branch.customer_name || 'לא ידוע',
-        branch_name: branch.branch_name || leg.end_address,
-        address: leg.end_address,
-        distance_km: Math.round(distanceKm * 10) / 10,
-        duration_traffic_minutes: Math.round(durationTrafficMin),
-        status: 'ממתין',
-        boxes_planned: 0,
-        phone: branch.phone || ''
-      };
-    });
 
     // יצירת מסלול במסד
     const routeResult = await base44.asServiceRole.entities.Route.create({
