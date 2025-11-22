@@ -11,6 +11,7 @@ import {
 import { toast } from 'sonner';
 import RouteMap from '../components/routes/RouteMap';
 import DynamicOptimizeButton from '../components/routes/DynamicOptimizeButton';
+import { Navigation } from 'lucide-react';
 
 export default function RoutePlanning() {
   const [selectedRoute, setSelectedRoute] = useState(null);
