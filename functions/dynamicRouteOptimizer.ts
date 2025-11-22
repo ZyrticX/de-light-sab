@@ -41,34 +41,26 @@ Deno.serve(async (req) => {
 
     const branches = selected_branches;
 
-    // Google API מוגבלת ל-25 waypoints, אז נפצל למספר קריאות אם צריך
-    const MAX_WAYPOINTS = 23; // מרווח בטיחות
-    const allLegs = [];
-    let cumulativeWaypointOrder = [];
-
-    // פיצול לקבוצות
-    const chunks = [];
-    for (let i = 0; i < branches.length; i += MAX_WAYPOINTS) {
-      chunks.push(branches.slice(i, i + MAX_WAYPOINTS));
-    }
-
+    // Google API מוגבלת ל-25 waypoints, נחלק למספר מסלולים אם צריך
+    const MAX_WAYPOINTS_PER_REQUEST = 23;
+    let allStops = [];
+    let totalDistance = 0;
+    let totalDurationTraffic = 0;
     let currentOrigin = origin;
 
-    for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
-      const chunk = chunks[chunkIndex];
+    // פיצול הסניפים לחלקים של 23 סניפים
+    for (let i = 0; i < branches.length; i += MAX_WAYPOINTS_PER_REQUEST) {
+      const chunk = branches.slice(i, Math.min(i + MAX_WAYPOINTS_PER_REQUEST, branches.length));
+      const isLastChunk = i + MAX_WAYPOINTS_PER_REQUEST >= branches.length;
+
+      // בניית waypoints לחלק הנוכחי
       const waypointsArray = chunk.map(b => `${b.address}, ${b.city}`);
       const waypoints = waypointsArray.map(w => encodeURIComponent(w)).join('|');
 
-      // יעד הוא הנקודה האחרונה של הקבוצה, או חזרה למקור אם זו הקבוצה האחרונה
-      const isLastChunk = chunkIndex === chunks.length - 1;
+      // אם זה הקטע האחרון, חוזרים למקור. אחרת ממשיכים להמשך.
       const destination = isLastChunk ? origin : `${chunk[chunk.length - 1].address}, ${chunk[chunk.length - 1].city}`;
 
-      const url =
-        `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
-          currentOrigin
-        )}&destination=${encodeURIComponent(
-          destination
-        )}&waypoints=optimize:true|${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
+      const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(currentOrigin)}&destination=${encodeURIComponent(destination)}&waypoints=optimize:true|${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
 
       const response = await fetch(url);
       const data = await response.json();
@@ -80,36 +72,53 @@ Deno.serve(async (req) => {
           driver_id,
           driver_name: driver.name,
           status: 'בוטל',
-          notes: `שגיאת Google API בקבוצה ${chunkIndex + 1}: ${data.status} - ${data.error_message || 'Unknown error'}`
+          notes: `שגיאת Google API: ${data.status} - ${data.error_message || ''}`
         });
 
-        return Response.json(
-          {
-            error: `Google Directions API error: ${data.status}`,
-            details: data.error_message || 'Unknown error'
-          },
-          { status: 400 }
-        );
+        return Response.json({
+          error: `Google Directions API error: ${data.status}`,
+          details: data.error_message || 'Unknown error'
+        }, { status: 400 });
       }
 
       const route = data.routes[0];
+      const legs = route.legs;
+      const waypointOrder = route.waypoint_order || [];
 
-      // שמירת סדר ה-waypoints המקורי עבור הקבוצה הזו
-      const chunkWaypointOrder = route.waypoint_order || [];
-      cumulativeWaypointOrder = cumulativeWaypointOrder.concat(
-        chunkWaypointOrder.map(i => i + (chunkIndex * MAX_WAYPOINTS))
-      );
+      // בניית עצירות לפי הסדר המיטבי של Google
+      legs.forEach((leg, legIndex) => {
+        const distanceKm = leg.distance.value / 1000;
+        const durationTrafficMin = leg.duration_in_traffic ? leg.duration_in_traffic.value / 60 : leg.duration.value / 60;
 
-      allLegs.push(...route.legs);
+        totalDistance += distanceKm;
+        totalDurationTraffic += durationTrafficMin;
 
-      // העדכון של נקודת ההתחלה הבאה
+        // אם זה לא הרגל האחרון (שחוזר למקור), נוסיף עצירה
+        if (!(isLastChunk && legIndex === legs.length - 1)) {
+          const branchIndex = legIndex < waypointOrder.length ? waypointOrder[legIndex] : legIndex;
+          const branch = chunk[branchIndex] || chunk[legIndex] || {};
+
+          allStops.push({
+            stop_number: allStops.length + 1,
+            customer_name: branch.customer_name || 'לא ידוע',
+            branch_name: branch.branch_name || leg.end_address,
+            address: leg.end_address,
+            distance_km: Math.round(distanceKm * 10) / 10,
+            duration_traffic_minutes: Math.round(durationTrafficMin),
+            status: 'ממתין',
+            boxes_planned: 0,
+            phone: branch.phone || ''
+          });
+        }
+      });
+
+      // עדכון נקודת המוצא הבאה
       if (!isLastChunk) {
         currentOrigin = destination;
       }
     }
 
-    const legs = allLegs;
-    const waypointOrder = cumulativeWaypointOrder;
+    const stops = allStops;
 
     if (data.status !== 'OK') {
       // לוג שגיאה למסלולים
