@@ -268,28 +268,37 @@ export default function Customers() {
                 </div>
               </div>
 
-              {customer.delivery_zone && (
-                <div className="pt-3 border-t">
-                  <span className="text-xs text-gray-500">אזור חלוקה: </span>
-                  <span className="text-sm font-medium">{customer.delivery_zone}</span>
-                </div>
-              )}
-
               {customer.branches && customer.branches.length > 0 && (
                 <div className="pt-3 border-t">
-                  <div className="flex items-center gap-2 text-sm font-medium mb-2">
-                    <Building2 className="w-4 h-4 text-gray-500" />
-                    <span>סניפים ({customer.branches.length})</span>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <Building2 className="w-4 h-4 text-green-600" />
+                      <span className="text-sm font-semibold text-gray-700">סניפים</span>
+                    </div>
+                    <Badge variant="outline" className="text-xs">
+                      {customer.branches.length}
+                    </Badge>
                   </div>
-                  <div className="space-y-2">
-                    {customer.branches.slice(0, 2).map((branch, idx) => (
-                      <div key={idx} className="text-xs bg-white p-2 rounded border space-y-1">
-                        <p className="font-medium text-gray-700">{branch.branch_name}</p>
-                        <AddressLink address={branch.address} city={branch.city} className="text-xs" />
+                  <div className="space-y-1.5">
+                    {customer.branches.slice(0, 3).map((branch, idx) => (
+                      <div key={idx} className="flex items-start gap-2 text-xs bg-gray-50 p-2 rounded-lg">
+                        <div className="flex-1 space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-gray-900">{branch.branch_name}</span>
+                            {branch.delivery_zone && (
+                              <Badge className="text-[10px] px-1.5 py-0 h-4 bg-blue-100 text-blue-700">
+                                {branch.delivery_zone}
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-gray-600">{branch.city}</div>
+                        </div>
                       </div>
                     ))}
-                    {customer.branches.length > 2 && (
-                      <p className="text-xs text-gray-500">ועוד {customer.branches.length - 2} סניפים...</p>
+                    {customer.branches.length > 3 && (
+                      <div className="text-xs text-gray-500 text-center pt-1">
+                        + {customer.branches.length - 3} סניפים נוספים
+                      </div>
                     )}
                   </div>
                 </div>
