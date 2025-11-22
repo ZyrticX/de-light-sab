@@ -41,22 +41,75 @@ Deno.serve(async (req) => {
 
     const branches = selected_branches;
 
-    // בניית waypoints לכל הסניפים
-    const waypointsArray = branches.map(b => `${b.address}, ${b.city}`);
-    const waypoints = waypointsArray.map(w => encodeURIComponent(w)).join('|');
+    // Google API מוגבלת ל-25 waypoints, אז נפצל למספר קריאות אם צריך
+    const MAX_WAYPOINTS = 23; // מרווח בטיחות
+    const allLegs = [];
+    let cumulativeWaypointOrder = [];
 
-    // מסלול הלוך–חזור (יעד = נקודת התחלה)
-    const destination = origin;
+    // פיצול לקבוצות
+    const chunks = [];
+    for (let i = 0; i < branches.length; i += MAX_WAYPOINTS) {
+      chunks.push(branches.slice(i, i + MAX_WAYPOINTS));
+    }
 
-    const url =
-      `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
-        origin
-      )}&destination=${encodeURIComponent(
-        destination
-      )}&waypoints=optimize:true|${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
+    let currentOrigin = origin;
 
-    const response = await fetch(url);
-    const data = await response.json();
+    for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
+      const chunk = chunks[chunkIndex];
+      const waypointsArray = chunk.map(b => `${b.address}, ${b.city}`);
+      const waypoints = waypointsArray.map(w => encodeURIComponent(w)).join('|');
+
+      // יעד הוא הנקודה האחרונה של הקבוצה, או חזרה למקור אם זו הקבוצה האחרונה
+      const isLastChunk = chunkIndex === chunks.length - 1;
+      const destination = isLastChunk ? origin : `${chunk[chunk.length - 1].address}, ${chunk[chunk.length - 1].city}`;
+
+      const url =
+        `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
+          currentOrigin
+        )}&destination=${encodeURIComponent(
+          destination
+        )}&waypoints=optimize:true|${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
+
+      const response = await fetch(url);
+      const data = await response.json();
+
+      if (data.status !== 'OK') {
+        await base44.asServiceRole.entities.Route.create({
+          route_name: `שגיאה - ${new Date().toLocaleString('he-IL')}`,
+          route_date: new Date().toISOString().split('T')[0],
+          driver_id,
+          driver_name: driver.name,
+          status: 'בוטל',
+          notes: `שגיאת Google API בקבוצה ${chunkIndex + 1}: ${data.status} - ${data.error_message || 'Unknown error'}`
+        });
+
+        return Response.json(
+          {
+            error: `Google Directions API error: ${data.status}`,
+            details: data.error_message || 'Unknown error'
+          },
+          { status: 400 }
+        );
+      }
+
+      const route = data.routes[0];
+
+      // שמירת סדר ה-waypoints המקורי עבור הקבוצה הזו
+      const chunkWaypointOrder = route.waypoint_order || [];
+      cumulativeWaypointOrder = cumulativeWaypointOrder.concat(
+        chunkWaypointOrder.map(i => i + (chunkIndex * MAX_WAYPOINTS))
+      );
+
+      allLegs.push(...route.legs);
+
+      // העדכון של נקודת ההתחלה הבאה
+      if (!isLastChunk) {
+        currentOrigin = destination;
+      }
+    }
+
+    const legs = allLegs;
+    const waypointOrder = cumulativeWaypointOrder;
 
     if (data.status !== 'OK') {
       // לוג שגיאה למסלולים
