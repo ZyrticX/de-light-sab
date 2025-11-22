@@ -180,26 +180,25 @@ export default function DynamicOptimizeButton() {
     return networkBranchIds.every(id => selectedBranches.includes(id));
   };
 
-  const handleOptimize = () => {
-    if (!driverId) {
-      toast.error('יש לבחור נהג');
-      return;
-    }
+ const handleOptimize = () => {
+  if (!driverId) {
+    toast.error('יש לבחור נהג');
+    return;
+  }
 
-    if (selectedBranches.length < 2) {
-      toast.error('יש לבחור לפחות 2 סניפים');
-      return;
-    }
+  if (selectedBranches.length < 2) {
+    toast.error('יש לבחור לפחות 2 סניפים');
+    return;
+  }
 
-    const selectedBranchesData = allBranches.filter(b => selectedBranches.includes(b.id));
+  optimizeMutation.mutate({
+    driver_id: driverId,
+    origin_location: originLocation || undefined,
+    selected_date: selectedDate,
+    selected_branches: selectedBranches   // << רק IDs !!!
+  });
+};
 
-    optimizeMutation.mutate({
-      driver_id: driverId,
-      origin_location: originLocation || undefined,
-      selected_date: selectedDate,
-      selected_branches: selectedBranchesData
-    });
-  };
 
   return (
     <>
