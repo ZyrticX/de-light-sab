@@ -1,18 +1,43 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.4";
 
+// סדר האזורים (מהראשון לנהג עד לאחרון)
+const REGION_ORDER = [
+  "דרום",
+  "שפלה",
+  "מרכז",
+  "גוש דן",
+  "פתח תקווה",
+  "שרון",
+  "צפון",
+  "לא ידוע",
+];
+
+function getRegionIndex(region) {
+  const r = (region || "").trim();
+  const i = REGION_ORDER.indexOf(r);
+  return i === -1 ? REGION_ORDER.length - 1 : i;
+}
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
-    if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+    if (!user) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-    const { driver_id, origin_location, selected_date, selected_branches } = await req.json();
+    const {
+      driver_id,
+      origin_location,
+      selected_date,
+      selected_branches,
+    } = await req.json();
 
     const apiKey = Deno.env.get("GOOGLE_DIRECTIONS_API_KEY");
     if (!apiKey) {
       return Response.json(
         { error: "Missing GOOGLE_DIRECTIONS_API_KEY" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -23,25 +48,48 @@ Deno.serve(async (req) => {
     if (!selected_branches || selected_branches.length < 2) {
       return Response.json(
         { error: "צריך לבחור לפחות 2 סניפים" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    // --- שלב חשוב: טוענים את כל הסניפים לפי IDs ---
+    // מגבלת גוגל – עד 23 סניפים במסלול
+    if (selected_branches.length > 23) {
+      return Response.json(
+        {
+          error:
+            "Google Directions API מאפשר עד 23 סניפים במסלול אחד. פצל את המסלול לשניים (למשל בוקר / ערב או דרום / מרכז).",
+        },
+        { status: 400 },
+      );
+    }
+
+    // שליפת הנהג (רק בשביל שם יפה במסלול)
+    let driverName = "";
+    try {
+      const drivers = await base44.entities.Driver.filter({ id: driver_id });
+      driverName = drivers[0]?.name || "";
+    } catch (_) {
+      driverName = "";
+    }
+
+    // -------------------------
+    //  טעינת נתוני הסניפים
+    // -------------------------
     const branchRecords = [];
 
     for (const branchId of selected_branches) {
-      const [customerId, index] = branchId.split("_");
+      const [customerId, indexStr] = String(branchId).split("_");
+      const index = Number(indexStr);
+
+      if (!customerId || Number.isNaN(index)) continue;
 
       const customers = await base44.entities.Customer.filter({
         id: customerId,
       });
-
       if (!customers.length) continue;
 
       const customer = customers[0];
-      const branch = customer.branches?.[Number(index)];
-
+      const branch = customer.branches?.[index];
       if (!branch) continue;
 
       branchRecords.push({
@@ -50,33 +98,54 @@ Deno.serve(async (req) => {
         address: branch.address,
         city: branch.city,
         phone: branch.phone || "",
-        region: branch.region || "לא ידוע",
+        // אם הוספת שדה region / delivery_zone – נשתמש בו
+        region:
+          branch.region ||
+          customer.region ||
+          customer.delivery_zone ||
+          "לא ידוע",
       });
     }
 
     if (branchRecords.length < 2) {
       return Response.json(
         { error: "לא נמצאו נתוני סניפים תקינים" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    // שימוש בנקודת התחלה
+    // -------------------------
+    //  מיון לפי אזור → עיר
+    // -------------------------
+    branchRecords.sort((a, b) => {
+      const ra = getRegionIndex(a.region);
+      const rb = getRegionIndex(b.region);
+      if (ra !== rb) return ra - rb;
+
+      const ca = a.city || "";
+      const cb = b.city || "";
+      return ca.localeCompare(cb, "he");
+    });
+
+    // נקודת יציאה
     const origin = origin_location || "תל אביב, ישראל";
 
-    // יצירת רשימת waypoints
+    // waypoints לפי סדר הממויין שלנו (גוגל לא משנה סדר)
     const waypointsArr = branchRecords.map(
-      (b) => `${b.address}, ${b.city}`
+      (b) => `${b.address}, ${b.city}`,
     );
     const waypoints = waypointsArr.map(encodeURIComponent).join("|");
 
-    // קריאה ל־Google Directions API
+    // ------------------------------------------------
+    //  קריאה ל-Google Directions (בלי optimize:true!)
+    //  גוגל מחשב מרחק/זמן אבל שומר את סדר האזורים
+    // ------------------------------------------------
     const url =
       `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
-        origin
+        origin,
       )}&destination=${encodeURIComponent(
-        origin
-      )}&waypoints=optimize:true|${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
+        origin,
+      )}&waypoints=${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
 
     const response = await fetch(url);
     const data = await response.json();
@@ -87,29 +156,31 @@ Deno.serve(async (req) => {
           error: "Google Directions API error",
           details: data.error_message || data.status,
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     const route = data.routes[0];
-    const legs = route.legs;
-    const order = route.waypoint_order;
+    const legs = route.legs || [];
 
     let totalDistance = 0;
     let totalDuration = 0;
+    const stops = [];
 
-    const stops = legs.map((leg, index) => {
+    legs.forEach((leg, index) => {
       const distKm = leg.distance.value / 1000;
       const durMin =
-        leg.duration_in_traffic?.value / 60 || leg.duration.value / 60;
+        (leg.duration_in_traffic?.value || leg.duration.value) / 60;
 
       totalDistance += distKm;
       totalDuration += durMin;
 
-      const branchIndex = order[index];
-      const branch = branchRecords[branchIndex];
+      // יש תמיד leg אחרון של חזרה למוצא – לא נרשום אותו כ"סניף"
+      if (index >= branchRecords.length) return;
 
-      return {
+      const branch = branchRecords[index];
+
+      stops.push({
         stop_number: index + 1,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
@@ -117,15 +188,20 @@ Deno.serve(async (req) => {
         distance_km: Math.round(distKm * 10) / 10,
         duration_traffic_minutes: Math.round(durMin),
         status: "ממתין",
-        phone: branch.phone || "",
-      };
+        phone: branch.phone,
+        region: branch.region,
+        city: branch.city,
+      });
     });
 
     // שמירת המסלול בבסיס נתונים
     await base44.asServiceRole.entities.Route.create({
-      route_name: `מסלול אופטימלי - ${driver_id} - ${selected_date}`,
-      route_date: selected_date,
+      route_name: `מסלול אופטימלי - ${driverName || driver_id} - ${
+        selected_date || new Date().toISOString().split("T")[0]
+      }`,
+      route_date: selected_date || new Date().toISOString().split("T")[0],
       driver_id,
+      driver_name: driverName || "",
       loading_point: origin,
       stops,
       total_distance: Math.round(totalDistance * 10) / 10,
@@ -139,7 +215,9 @@ Deno.serve(async (req) => {
         total_distance_km: Math.round(totalDistance * 10) / 10,
         total_duration_minutes: Math.round(totalDuration),
         stops_count: stops.length,
-        optimized_order: stops.map((s) => s.branch_name),
+        optimized_order: stops.map(
+          (s) => `${s.region || ""} - ${s.city || ""} - ${s.branch_name}`,
+        ),
         polyline: route.overview_polyline?.points || "",
       },
       route: { stops },
