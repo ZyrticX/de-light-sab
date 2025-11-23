@@ -46,6 +46,7 @@ export default function CustomerForm({ customer, onClose }) {
         branch_name: '',
         address: '',
         city: '',
+        delivery_zone: 'מרכז',
         contact_person: '',
         phone: '',
         email: ''
@@ -276,6 +277,26 @@ export default function CustomerForm({ customer, onClose }) {
                             value={branch.city}
                             onChange={(e) => updateBranch(index, 'city', e.target.value)}
                           />
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label className="text-sm">אזור חלוקה</Label>
+                          <Select
+                            value={branch.delivery_zone || 'מרכז'}
+                            onValueChange={(value) => updateBranch(index, 'delivery_zone', value)}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="בחר אזור חלוקה" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="צפון">צפון</SelectItem>
+                              <SelectItem value="מרכז">מרכז</SelectItem>
+                              <SelectItem value="דרום">דרום</SelectItem>
+                              <SelectItem value="ירושלים">ירושלים</SelectItem>
+                              <SelectItem value="שפלה">שפלה</SelectItem>
+                              <SelectItem value="כל_הארץ">כל הארץ</SelectItem>
+                            </SelectContent>
+                          </Select>
                         </div>
 
                         <div className="space-y-2">
