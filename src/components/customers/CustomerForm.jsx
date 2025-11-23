@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { X, Plus, Trash2 } from 'lucide-react';
+import { X, Plus, Trash2, Search } from 'lucide-react';
 
 export default function CustomerForm({ customer, onClose }) {
   const [formData, setFormData] = useState(customer || {
@@ -23,6 +23,8 @@ export default function CustomerForm({ customer, onClose }) {
     status: 'פעיל',
     branches: []
   });
+
+  const [branchSearch, setBranchSearch] = useState('');
 
   const queryClient = useQueryClient();
 
@@ -229,8 +231,28 @@ export default function CustomerForm({ customer, onClose }) {
                 </Button>
               </div>
 
+              {formData.branches && formData.branches.length > 0 && (
+                <div className="relative">
+                  <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                  <Input
+                    placeholder="חיפוש סניף לפי שם, עיר או כתובת..."
+                    value={branchSearch}
+                    onChange={(e) => setBranchSearch(e.target.value)}
+                    className="pr-10"
+                  />
+                </div>
+              )}
+
               <div className="space-y-3 max-h-96 overflow-y-auto">
-                {formData.branches?.map((branch, index) => (
+                {formData.branches?.filter((branch) => {
+                  if (!branchSearch) return true;
+                  const searchLower = branchSearch.toLowerCase();
+                  return (
+                    branch.branch_name?.toLowerCase().includes(searchLower) ||
+                    branch.city?.toLowerCase().includes(searchLower) ||
+                    branch.address?.toLowerCase().includes(searchLower)
+                  );
+                }).map((branch, index) => (
                   <Card key={index} className="bg-gray-50">
                     <CardContent className="p-4 space-y-3">
                       <div className="flex justify-between items-center">
