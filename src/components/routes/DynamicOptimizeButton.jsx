@@ -54,7 +54,7 @@ export default function DynamicOptimizeButton() {
       address: branch.address,
       city: branch.city,
       region: branch.region || customer.region || "לא ידוע",
-      delivery_zone: customer.delivery_zone
+      delivery_zone: branch.delivery_zone
     }))
   ).filter(b => b.address && b.city);
 
@@ -68,6 +68,19 @@ export default function DynamicOptimizeButton() {
   }, {});
 
   const cities = Object.keys(citiesWithBranches).sort();
+
+  const regionsWithBranches = allBranches.reduce((acc, branch) => {
+    if (!branch.region) return acc;
+    if (!acc[branch.region]) {
+      acc[branch.region] = [];
+    }
+    acc[branch.region].push(branch);
+    return acc;
+  }, {});
+
+  const regions = Object.keys(regionsWithBranches).sort(
+    (a, b) => regionIndex(a) - regionIndex(b)
+  );
 
   const zonesWithBranches = allBranches.reduce((acc, branch) => {
     if (!branch.delivery_zone) return acc;
@@ -150,6 +163,21 @@ export default function DynamicOptimizeButton() {
     return cityBranchIds.every(id => selectedBranches.includes(id));
   };
 
+  const selectAllInRegion = (regionName) => {
+    const regionBranchIds = regionsWithBranches[regionName].map(b => b.id);
+    setSelectedBranches(prev => [...new Set([...prev, ...regionBranchIds])]);
+  };
+
+  const deselectAllInRegion = (regionName) => {
+    const regionBranchIds = regionsWithBranches[regionName].map(b => b.id);
+    setSelectedBranches(prev => prev.filter(id => !regionBranchIds.includes(id)));
+  };
+
+  const isRegionSelected = (regionName) => {
+    const regionBranchIds = regionsWithBranches[regionName].map(b => b.id);
+    return regionBranchIds.every(id => selectedBranches.includes(id));
+  };
+
   const selectAllInZone = (zoneName) => {
     const zoneBranchIds = zonesWithBranches[zoneName].map(b => b.id);
     setSelectedBranches(prev => [...new Set([...prev, ...zoneBranchIds])]);
@@ -195,7 +223,7 @@ export default function DynamicOptimizeButton() {
     driver_id: driverId,
     origin_location: originLocation || undefined,
     selected_date: selectedDate,
-    selected_branches: selectedBranches   // << רק IDs !!!
+    selected_branches: selectedBranches
   });
 };
 
@@ -258,7 +286,7 @@ export default function DynamicOptimizeButton() {
               <div className="space-y-2">
                 <div className="flex justify-between items-center">
                   <Label>בחר סניפים ({selectedBranches.length} נבחרו)</Label>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 flex-wrap">
                     <Button
                       type="button"
                       variant={viewMode === 'branches' ? 'default' : 'outline'}
@@ -279,12 +307,21 @@ export default function DynamicOptimizeButton() {
                     </Button>
                     <Button
                       type="button"
+                      variant={viewMode === 'regions' ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setViewMode('regions')}
+                    >
+                      <MapPin className="w-4 h-4 ml-1" />
+                      אזורים גיאוגרפיים
+                    </Button>
+                    <Button
+                      type="button"
                       variant={viewMode === 'zones' ? 'default' : 'outline'}
                       size="sm"
                       onClick={() => setViewMode('zones')}
                     >
                       <MapPin className="w-4 h-4 ml-1" />
-                      אזורים
+                      אזורי חלוקה
                     </Button>
                     <Button
                       type="button"
@@ -319,7 +356,8 @@ export default function DynamicOptimizeButton() {
                   <Input
                     placeholder={
                       viewMode === 'cities' ? 'חיפוש עיר...' : 
-                      viewMode === 'zones' ? 'חיפוש אזור...' : 
+                      viewMode === 'regions' ? 'חיפוש אזור גיאוגרפי...' :
+                      viewMode === 'zones' ? 'חיפוש אזור חלוקה...' : 
                       viewMode === 'networks' ? 'חיפוש רשת...' :
                       'חיפוש סניף או לקוח...'
                     }
@@ -410,6 +448,62 @@ export default function DynamicOptimizeButton() {
                     {cities.length === 0 && (
                       <p className="text-center text-gray-500 py-8 text-sm">
                         אין ערים זמינות
+                      </p>
+                    )}
+                  </div>
+                ) : viewMode === 'regions' ? (
+                  <div className="max-h-60 overflow-y-auto space-y-2 border rounded-lg p-3">
+                    {regions.filter(region => region.toLowerCase().includes(searchQuery.toLowerCase())).map(region => {
+                      const regionBranches = regionsWithBranches[region];
+                      const selectedCount = regionBranches.filter(b => selectedBranches.includes(b.id)).length;
+                      
+                      return (
+                        <div key={region} className="border rounded-lg p-2 space-y-2">
+                          <div className="flex items-center gap-3">
+                            <Checkbox
+                              checked={isRegionSelected(region)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  selectAllInRegion(region);
+                                } else {
+                                  deselectAllInRegion(region);
+                                }
+                              }}
+                            />
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <MapPin className="w-4 h-4 text-orange-600" />
+                                <p className="font-bold">{region}</p>
+                                <span className="text-sm text-gray-500">
+                                  ({selectedCount}/{regionBranches.length} נבחרו)
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="mr-7 space-y-1">
+                            {regionBranches.map(branch => (
+                              <div
+                                key={branch.id}
+                                className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer text-sm"
+                                onClick={() => toggleBranch(branch.id)}
+                              >
+                                <Checkbox
+                                  checked={selectedBranches.includes(branch.id)}
+                                  onCheckedChange={() => toggleBranch(branch.id)}
+                                />
+                                <span className="text-gray-700">
+                                  {branch.customer_name} - {branch.branch_name} ({branch.city})
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {regions.length === 0 && (
+                      <p className="text-center text-gray-500 py-8 text-sm">
+                        אין אזורים גיאוגרפיים זמינים
                       </p>
                     )}
                   </div>
