@@ -6,15 +6,17 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
   MapPin, Truck, Clock, Route as RouteIcon, Zap, 
-  ExternalLink, CheckCircle, AlertCircle 
+  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2 
 } from 'lucide-react';
 import { toast } from 'sonner';
 import RouteMap from '../components/routes/RouteMap';
 import DynamicOptimizeButton from '../components/routes/DynamicOptimizeButton';
-import { Navigation } from 'lucide-react';
+import RouteForm from '../components/routes/RouteForm';
 
 export default function RoutePlanning() {
   const [selectedRoute, setSelectedRoute] = useState(null);
+  const [showForm, setShowForm] = useState(false);
+  const [editingRoute, setEditingRoute] = useState(null);
   const queryClient = useQueryClient();
 
   const { data: routes = [], isLoading } = useQuery({
@@ -226,6 +228,18 @@ export default function RoutePlanning() {
                 <div className="flex gap-2 pt-2 border-t">
                   <Button
                     size="sm"
+                    variant="outline"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingRoute(route);
+                      setShowForm(true);
+                    }}
+                  >
+                    <Edit className="w-3 h-3 ml-1" />
+                    ערוך
+                  </Button>
+                  <Button
+                    size="sm"
                     className="flex-1 bg-green-600 hover:bg-green-700 text-white"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -245,7 +259,7 @@ export default function RoutePlanning() {
                       }
                     }}
                   >
-                    מחק
+                    <Trash2 className="w-3 h-3" />
                   </Button>
                 </div>
               </CardContent>
@@ -259,6 +273,17 @@ export default function RoutePlanning() {
             </div>
           )}
         </div>
+
+        {showForm && (
+          <RouteForm
+            route={editingRoute}
+            onClose={() => {
+              setShowForm(false);
+              setEditingRoute(null);
+            }}
+            drivers={drivers}
+          />
+        )}
 
         {/* Route Details */}
         <div className="space-y-4">
