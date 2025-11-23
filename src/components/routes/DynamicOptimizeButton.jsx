@@ -419,7 +419,8 @@ export default function DynamicOptimizeButton() {
                     {allBranches.filter(branch => 
                       branch.customer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                       branch.branch_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                      branch.city?.toLowerCase().includes(searchQuery.toLowerCase())
+                      branch.city?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                      branch.address?.toLowerCase().includes(searchQuery.toLowerCase())
                     ).map(branch => renderBranchWithBoxInput(branch))}
                     {allBranches.length === 0 && (
                       <p className="text-center text-gray-500 py-8 text-sm">
