@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Zap, Loader2, MapPin, Clock, Route, List, Search } from 'lucide-react';
+import { Zap, Loader2, MapPin, Clock, Route, List, Search, Package } from 'lucide-react';
 import { toast } from 'sonner';
 
 // פונקציית מיון זהה לשרת
@@ -32,6 +32,7 @@ export default function DynamicOptimizeButton() {
   const [originLocation, setOriginLocation] = useState('');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedBranches, setSelectedBranches] = useState([]);
+  const [branchBoxQuantities, setBranchBoxQuantities] = useState({});
   const [viewMode, setViewMode] = useState('branches');
   const [searchQuery, setSearchQuery] = useState('');
   const [result, setResult] = useState(null);
@@ -106,12 +107,12 @@ export default function DynamicOptimizeButton() {
   const networks = Object.keys(networksWithBranches).sort();
 
   const optimizeMutation = useMutation({
-    mutationFn: async ({ driver_id, origin_location, selected_date, selected_branches }) => {
+    mutationFn: async ({ driver_id, origin_location, selected_date, selected_branches_with_boxes }) => {
       const response = await base44.functions.invoke('dynamicRouteOptimizer', {
         driver_id,
         origin_location,
         selected_date,
-        selected_branches
+        selected_branches_with_boxes
       });
 
       return response.data;
@@ -146,6 +147,7 @@ export default function DynamicOptimizeButton() {
 
   const clearAllBranches = () => {
     setSelectedBranches([]);
+    setBranchBoxQuantities({});
   };
 
   const selectAllInCity = (cityName) => {
@@ -208,30 +210,75 @@ export default function DynamicOptimizeButton() {
     return networkBranchIds.every(id => selectedBranches.includes(id));
   };
 
- const handleOptimize = () => {
-  if (!driverId) {
-    toast.error('יש לבחור נהג');
-    return;
-  }
+  const handleOptimize = () => {
+    if (!driverId) {
+      toast.error('יש לבחור נהג');
+      return;
+    }
 
-  if (selectedBranches.length < 2) {
-    toast.error('יש לבחור לפחות 2 סניפים');
-    return;
-  }
+    if (selectedBranches.length < 2) {
+      toast.error('יש לבחור לפחות 2 סניפים');
+      return;
+    }
 
-  optimizeMutation.mutate({
-    driver_id: driverId,
-    origin_location: originLocation || undefined,
-    selected_date: selectedDate,
-    selected_branches: selectedBranches
-  });
-};
+    // Build the data structure with branch IDs and box quantities
+    const selected_branches_with_boxes = selectedBranches.map(branchId => ({
+      branch_id: branchId,
+      boxes_planned: branchBoxQuantities[branchId] || 0
+    }));
 
+    optimizeMutation.mutate({
+      driver_id: driverId,
+      origin_location: originLocation || undefined,
+      selected_date: selectedDate,
+      selected_branches_with_boxes
+    });
+  };
+
+  const renderBranchWithBoxInput = (branch) => (
+    <div
+      key={branch.id}
+      className="flex items-start gap-2 p-2 border rounded-lg hover:bg-gray-50"
+    >
+      <Checkbox
+        checked={selectedBranches.includes(branch.id)}
+        onCheckedChange={() => toggleBranch(branch.id)}
+        className="mt-1"
+      />
+      <div 
+        className="flex-1 space-y-1 cursor-pointer"
+        onClick={() => toggleBranch(branch.id)}
+      >
+        <p className="font-medium text-sm">{branch.customer_name} - {branch.branch_name}</p>
+        <p className="text-xs text-gray-500">{branch.address}, {branch.city}</p>
+      </div>
+      {selectedBranches.includes(branch.id) && (
+        <div className="flex items-center gap-1">
+          <Package className="w-4 h-4 text-gray-400" />
+          <Input
+            type="number"
+            min="0"
+            placeholder="0"
+            value={branchBoxQuantities[branch.id] || ''}
+            onChange={(e) => setBranchBoxQuantities({
+              ...branchBoxQuantities,
+              [branch.id]: parseInt(e.target.value) || 0
+            })}
+            className="w-20 h-8 text-sm"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <>
       <Button
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+          setBranchBoxQuantities({});
+        }}
         className="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700"
       >
         <Zap className="w-4 h-4 ml-2" />
@@ -239,7 +286,7 @@ export default function DynamicOptimizeButton() {
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Zap className="w-5 h-5 text-purple-600" />
@@ -373,22 +420,7 @@ export default function DynamicOptimizeButton() {
                       branch.customer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                       branch.branch_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                       branch.city?.toLowerCase().includes(searchQuery.toLowerCase())
-                    ).map(branch => (
-                      <div
-                        key={branch.id}
-                        className="flex items-start gap-3 p-2 border rounded-lg hover:bg-gray-50 cursor-pointer"
-                        onClick={() => toggleBranch(branch.id)}
-                      >
-                        <Checkbox
-                          checked={selectedBranches.includes(branch.id)}
-                          onCheckedChange={() => toggleBranch(branch.id)}
-                        />
-                        <div className="flex-1 space-y-1">
-                          <p className="font-medium text-sm">{branch.customer_name} - {branch.branch_name}</p>
-                          <p className="text-xs text-gray-500">{branch.address}, {branch.city}</p>
-                        </div>
-                      </div>
-                    ))}
+                    ).map(branch => renderBranchWithBoxInput(branch))}
                     {allBranches.length === 0 && (
                       <p className="text-center text-gray-500 py-8 text-sm">
                         אין סניפים זמינים
@@ -426,21 +458,7 @@ export default function DynamicOptimizeButton() {
                           </div>
                           
                           <div className="mr-7 space-y-1">
-                            {cityBranches.map(branch => (
-                              <div
-                                key={branch.id}
-                                className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer text-sm"
-                                onClick={() => toggleBranch(branch.id)}
-                              >
-                                <Checkbox
-                                  checked={selectedBranches.includes(branch.id)}
-                                  onCheckedChange={() => toggleBranch(branch.id)}
-                                />
-                                <span className="text-gray-700">
-                                  {branch.customer_name} - {branch.branch_name}
-                                </span>
-                              </div>
-                            ))}
+                            {cityBranches.map(branch => renderBranchWithBoxInput(branch))}
                           </div>
                         </div>
                       );
@@ -482,21 +500,7 @@ export default function DynamicOptimizeButton() {
                           </div>
                           
                           <div className="mr-7 space-y-1">
-                            {regionBranches.map(branch => (
-                              <div
-                                key={branch.id}
-                                className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer text-sm"
-                                onClick={() => toggleBranch(branch.id)}
-                              >
-                                <Checkbox
-                                  checked={selectedBranches.includes(branch.id)}
-                                  onCheckedChange={() => toggleBranch(branch.id)}
-                                />
-                                <span className="text-gray-700">
-                                  {branch.customer_name} - {branch.branch_name} ({branch.city})
-                                </span>
-                              </div>
-                            ))}
+                            {regionBranches.map(branch => renderBranchWithBoxInput(branch))}
                           </div>
                         </div>
                       );
@@ -538,21 +542,7 @@ export default function DynamicOptimizeButton() {
                           </div>
                           
                           <div className="mr-7 space-y-1">
-                            {zoneBranches.map(branch => (
-                              <div
-                                key={branch.id}
-                                className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer text-sm"
-                                onClick={() => toggleBranch(branch.id)}
-                              >
-                                <Checkbox
-                                  checked={selectedBranches.includes(branch.id)}
-                                  onCheckedChange={() => toggleBranch(branch.id)}
-                                />
-                                <span className="text-gray-700">
-                                  {branch.customer_name} - {branch.branch_name} ({branch.city})
-                                </span>
-                              </div>
-                            ))}
+                            {zoneBranches.map(branch => renderBranchWithBoxInput(branch))}
                           </div>
                         </div>
                       );
@@ -594,21 +584,7 @@ export default function DynamicOptimizeButton() {
                           </div>
                           
                           <div className="mr-7 space-y-1">
-                            {networkBranches.map(branch => (
-                              <div
-                                key={branch.id}
-                                className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer text-sm"
-                                onClick={() => toggleBranch(branch.id)}
-                              >
-                                <Checkbox
-                                  checked={selectedBranches.includes(branch.id)}
-                                  onCheckedChange={() => toggleBranch(branch.id)}
-                                />
-                                <span className="text-gray-700">
-                                  {branch.branch_name} - {branch.city}
-                                </span>
-                              </div>
-                            ))}
+                            {networkBranches.map(branch => renderBranchWithBoxInput(branch))}
                           </div>
                         </div>
                       );
@@ -698,6 +674,14 @@ export default function DynamicOptimizeButton() {
                               <p className="font-semibold text-gray-900">{stop.customer_name}</p>
                               <p className="text-sm text-gray-600">{stop.branch_name}</p>
                               <p className="text-xs text-gray-500 mt-1">{stop.address}</p>
+                              {stop.boxes_planned > 0 && (
+                                <div className="flex items-center gap-1 mt-1">
+                                  <Package className="w-3 h-3 text-orange-600" />
+                                  <span className="text-xs text-orange-600 font-medium">
+                                    {stop.boxes_planned} קרטונים
+                                  </span>
+                                </div>
+                              )}
                             </div>
                             <div className="text-left">
                               {index === 0 && (
@@ -729,6 +713,7 @@ export default function DynamicOptimizeButton() {
                 onClick={() => {
                   setResult(null);
                   setOpen(false);
+                  setBranchBoxQuantities({});
                   window.location.reload();
                 }}
                 className="w-full"

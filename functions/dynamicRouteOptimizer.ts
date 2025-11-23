@@ -30,7 +30,7 @@ Deno.serve(async (req) => {
       driver_id,
       origin_location,
       selected_date,
-      selected_branches,
+      selected_branches_with_boxes,
     } = await req.json();
 
     const apiKey = Deno.env.get("GOOGLE_DIRECTIONS_API_KEY");
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
       return Response.json({ error: "לא נבחר נהג" }, { status: 400 });
     }
 
-    if (!selected_branches || selected_branches.length < 2) {
+    if (!selected_branches_with_boxes || selected_branches_with_boxes.length < 2) {
       return Response.json(
         { error: "צריך לבחור לפחות 2 סניפים" },
         { status: 400 },
@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
     }
 
     // מגבלת גוגל – עד 23 סניפים במסלול
-    if (selected_branches.length > 23) {
+    if (selected_branches_with_boxes.length > 23) {
       return Response.json(
         {
           error:
@@ -77,7 +77,10 @@ Deno.serve(async (req) => {
     // -------------------------
     const branchRecords = [];
 
-    for (const branchId of selected_branches) {
+    for (const branchData of selected_branches_with_boxes) {
+      const branchId = branchData.branch_id;
+      const boxesPlanned = branchData.boxes_planned || 0;
+      
       const [customerId, indexStr] = String(branchId).split("_");
       const index = Number(indexStr);
 
@@ -98,7 +101,7 @@ Deno.serve(async (req) => {
         address: branch.address,
         city: branch.city,
         phone: branch.phone || "",
-        // אם הוספת שדה region / delivery_zone – נשתמש בו
+        boxes_planned: boxesPlanned,
         region:
           branch.region ||
           customer.region ||
@@ -165,6 +168,7 @@ Deno.serve(async (req) => {
 
     let totalDistance = 0;
     let totalDuration = 0;
+    let totalBoxes = 0;
     const stops = [];
 
     legs.forEach((leg, index) => {
@@ -179,6 +183,7 @@ Deno.serve(async (req) => {
       if (index >= branchRecords.length) return;
 
       const branch = branchRecords[index];
+      totalBoxes += branch.boxes_planned;
 
       stops.push({
         stop_number: index + 1,
@@ -191,6 +196,7 @@ Deno.serve(async (req) => {
         phone: branch.phone,
         region: branch.region,
         city: branch.city,
+        boxes_planned: branch.boxes_planned,
       });
     });
 
@@ -204,6 +210,7 @@ Deno.serve(async (req) => {
       driver_name: driverName || "",
       loading_point: origin,
       stops,
+      boxes_loaded: totalBoxes,
       total_distance: Math.round(totalDistance * 10) / 10,
       estimated_duration: Math.round(totalDuration),
       status: "מתוכנן",
@@ -215,6 +222,7 @@ Deno.serve(async (req) => {
         total_distance_km: Math.round(totalDistance * 10) / 10,
         total_duration_minutes: Math.round(totalDuration),
         stops_count: stops.length,
+        total_boxes: totalBoxes,
         optimized_order: stops.map(
           (s) => `${s.region || ""} - ${s.city || ""} - ${s.branch_name}`,
         ),
