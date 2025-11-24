@@ -96,7 +96,10 @@ export default function RoutePlanning() {
           <h1 className="text-3xl font-bold text-gray-900">תכנון מסלולים</h1>
           <p className="text-gray-500 mt-1">{routes.length} מסלולים במערכת</p>
         </div>
-        <DynamicOptimizeButton />
+        <div className="flex gap-2">
+              <DynamicOptimizeButton />
+              <SmartVRPButton />
+            </div>
       </div>
 
       {/* Statistics */}
