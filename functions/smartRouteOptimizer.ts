@@ -1,5 +1,24 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.4";
 
+// פונקציית Geocoding - ממירה כתובת לקואורדינטות
+async function geocodeAddress(address, apiKey) {
+  const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&key=${apiKey}`;
+  
+  const response = await fetch(url);
+  const data = await response.json();
+  
+  if (data.status === "OK" && data.results && data.results.length > 0) {
+    const location = data.results[0].geometry.location;
+    return {
+      latitude: location.lat,
+      longitude: location.lng,
+      formatted_address: data.results[0].formatted_address,
+    };
+  }
+  
+  return null;
+}
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
@@ -8,10 +27,19 @@ Deno.serve(async (req) => {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const apiKey = Deno.env.get("GOOGLE_ROUTE_OPTIMIZATION_API_KEY");
-    if (!apiKey) {
+    const routeApiKey = Deno.env.get("GOOGLE_ROUTE_OPTIMIZATION_API_KEY");
+    const geocodingApiKey = Deno.env.get("GOOGLE_DIRECTIONS_API_KEY"); // משתמשים באותו מפתח
+    
+    if (!routeApiKey) {
       return Response.json(
         { error: "Missing GOOGLE_ROUTE_OPTIMIZATION_API_KEY" },
+        { status: 500 }
+      );
+    }
+    
+    if (!geocodingApiKey) {
+      return Response.json(
+        { error: "Missing GOOGLE_DIRECTIONS_API_KEY for geocoding" },
         { status: 500 }
       );
     }
@@ -57,8 +85,25 @@ Deno.serve(async (req) => {
     const breakDuration = driverConfig?.break_duration_minutes || 30;
     const vehicleCapacity = driver.max_capacity || 100;
 
-    // טעינת נתוני סניפים
+    // ========================================
+    // Geocoding לנקודת ההתחלה
+    // ========================================
+    const originAddress = origin_location || "תל אביב, ישראל";
+    const originCoords = await geocodeAddress(originAddress, geocodingApiKey);
+    
+    if (!originCoords) {
+      return Response.json(
+        { error: `לא ניתן למצוא קואורדינטות לכתובת ההתחלה: ${originAddress}` },
+        { status: 400 }
+      );
+    }
+
+    // ========================================
+    // טעינת נתוני סניפים עם Geocoding
+    // ========================================
     const shipments = [];
+    const branchDetails = []; // לשמירה מאוחרת של פרטי הסניפים
+    
     for (const branchData of selected_branches_with_boxes) {
       const branchId = branchData.branch_id;
       const boxesPlanned = branchData.boxes_planned || 0;
@@ -77,6 +122,15 @@ Deno.serve(async (req) => {
       const branch = customer.branches?.[index];
       if (!branch) continue;
 
+      // Geocoding לכתובת הסניף
+      const fullAddress = `${branch.address}, ${branch.city}, ישראל`;
+      const branchCoords = await geocodeAddress(fullAddress, geocodingApiKey);
+      
+      if (!branchCoords) {
+        console.log(`Warning: Could not geocode address: ${fullAddress}`);
+        continue; // מדלגים על סניפים שלא ניתן למצוא את הקואורדינטות שלהם
+      }
+
       // שליפת הגדרות אופטימיזציה לסניף (אם קיימות)
       let branchConfig = null;
       try {
@@ -92,14 +146,27 @@ Deno.serve(async (req) => {
       const serviceDuration = branchConfig?.service_duration_minutes || 10;
       const priority = branchConfig?.priority || 0;
 
+      // שמירת פרטי הסניף לשימוש מאוחר
+      branchDetails.push({
+        customer_name: customer.name,
+        branch_name: branch.branch_name,
+        address: branchCoords.formatted_address || fullAddress,
+        city: branch.city,
+        phone: branch.phone || "",
+        boxes_planned: boxesPlanned,
+        region: branch.region || customer.region || "לא ידוע",
+        latitude: branchCoords.latitude,
+        longitude: branchCoords.longitude,
+      });
+
       // בניית אובייקט shipment עבור Google Route Optimization API
       shipments.push({
         label: `${customer.name} - ${branch.branch_name}`,
         deliveries: [
           {
             arrivalLocation: {
-              latitude: 0, // יש למלא בקואורדינטות אמיתיות אם יש
-              longitude: 0,
+              latitude: branchCoords.latitude,
+              longitude: branchCoords.longitude,
             },
             duration: `${serviceDuration * 60}s`,
             timeWindows: branchConfig?.time_window_start && branchConfig?.time_window_end
@@ -117,25 +184,36 @@ Deno.serve(async (req) => {
             amount: boxesPlanned.toString(),
           },
         },
-        penaltyCost: priority > 0 ? 10000 / priority : 100, // עדיפות גבוהה = עלות נמוכה לדילוג
+        penaltyCost: priority > 0 ? 10000 / priority : 100,
       });
     }
 
-    // בניית מבנה הבקשה ל-Google Route Optimization API
+    if (shipments.length < 2) {
+      return Response.json(
+        { error: "לא נמצאו מספיק סניפים עם קואורדינטות תקינות (מינימום 2)" },
+        { status: 400 }
+      );
+    }
+
+    // ========================================
+    // בניית בקשה ל-Google Route Optimization API
+    // ========================================
+    const projectId = Deno.env.get("GOOGLE_CLOUD_PROJECT_ID") || "your-project-id";
+    
     const requestBody = {
-      parent: `projects/${Deno.env.get("GOOGLE_CLOUD_PROJECT_ID") || "your-project-id"}`,
+      parent: `projects/${projectId}`,
       model: {
         shipments: shipments,
         vehicles: [
           {
             label: driver.name,
             startLocation: {
-              latitude: 0, // יש למלא בקואורדינטות אמיתיות
-              longitude: 0,
+              latitude: originCoords.latitude,
+              longitude: originCoords.longitude,
             },
             endLocation: {
-              latitude: 0,
-              longitude: 0,
+              latitude: originCoords.latitude,
+              longitude: originCoords.longitude,
             },
             loadLimits: {
               boxes: {
@@ -162,15 +240,13 @@ Deno.serve(async (req) => {
     };
 
     // קריאה ל-Google Cloud Route Optimization API
-    const apiUrl = `https://cloudoptimization.googleapis.com/v1/projects/${
-      Deno.env.get("GOOGLE_CLOUD_PROJECT_ID") || "your-project-id"
-    }:optimizeTours`;
+    const apiUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours`;
 
     const response = await fetch(apiUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${routeApiKey}`,
       },
       body: JSON.stringify(requestBody),
     });
@@ -182,6 +258,7 @@ Deno.serve(async (req) => {
           error: "Google Route Optimization API error",
           details: errorText,
           status: response.status,
+          requestBody: requestBody, // לדיבוג
         },
         { status: 400 }
       );
@@ -203,16 +280,21 @@ Deno.serve(async (req) => {
     
     const stops = visits.map((visit, index) => {
       const shipmentIndex = visit.shipmentIndex || 0;
-      const shipment = shipments[shipmentIndex];
+      const branchInfo = branchDetails[shipmentIndex];
       
       return {
         stop_number: index + 1,
-        customer_name: shipment?.label?.split(" - ")[0] || "",
-        branch_name: shipment?.label?.split(" - ")[1] || "",
-        address: "", // יש למלא מנתוני הסניף המקורי
-        boxes_planned: parseInt(shipment?.loadDemands?.boxes?.amount || "0"),
+        customer_name: branchInfo?.customer_name || "",
+        branch_name: branchInfo?.branch_name || "",
+        address: branchInfo?.address || "",
+        city: branchInfo?.city || "",
+        phone: branchInfo?.phone || "",
+        region: branchInfo?.region || "",
+        boxes_planned: branchInfo?.boxes_planned || 0,
         status: "ממתין",
         estimated_arrival: visit.startTime || "",
+        latitude: branchInfo?.latitude,
+        longitude: branchInfo?.longitude,
       };
     });
 
@@ -221,19 +303,46 @@ Deno.serve(async (req) => {
     const totalDuration = parseInt(route.metrics?.travelDuration?.replace("s", "") || "0") / 60;
     const totalBoxes = stops.reduce((sum, s) => sum + s.boxes_planned, 0);
 
+    // יצירת מידע למפה
+    const mapStops = stops.map((stop, index) => ({
+      stop_number: index + 1,
+      latitude: stop.latitude,
+      longitude: stop.longitude,
+      address: stop.address,
+      customer_name: stop.customer_name,
+      branch_name: stop.branch_name,
+    }));
+
     // שמירת המסלול בבסיס נתונים
-    await base44.asServiceRole.entities.Route.create({
+    const createdRoute = await base44.asServiceRole.entities.Route.create({
       route_name: `מסלול מתקדם - ${driver.name} - ${selected_date}`,
       route_date: selected_date || new Date().toISOString().split("T")[0],
       driver_id,
       driver_name: driver.name,
-      loading_point: origin_location || "",
+      loading_point: originCoords.formatted_address || originAddress,
       stops,
       boxes_loaded: totalBoxes,
       total_distance: Math.round(totalDistance * 10) / 10,
       estimated_duration: Math.round(totalDuration),
       status: "מתוכנן",
-      optimization_score: 98, // ציון גבוה מכיוון שזה מסלול מאופטמז מקצועי
+      optimization_score: 98,
+    });
+
+    // שמירת נתוני המפה
+    const centerLat = mapStops.length > 0 
+      ? mapStops.reduce((sum, s) => sum + (s.latitude || 0), 0) / mapStops.length 
+      : originCoords.latitude;
+    const centerLng = mapStops.length > 0 
+      ? mapStops.reduce((sum, s) => sum + (s.longitude || 0), 0) / mapStops.length 
+      : originCoords.longitude;
+
+    await base44.asServiceRole.entities.RouteMapData.create({
+      route_id: createdRoute.id,
+      overview_polyline: "", // Route Optimization API לא מחזיר polyline
+      stops: mapStops,
+      center_lat: centerLat,
+      center_lng: centerLng,
+      zoom_level: 11,
     });
 
     return Response.json({
@@ -244,9 +353,9 @@ Deno.serve(async (req) => {
         stops_count: stops.length,
         total_boxes: totalBoxes,
         optimization_score: 98,
+        origin_coords: originCoords,
       },
       route: { stops },
-      raw_result: optimizationResult, // לדיבוג
     });
   } catch (err) {
     return Response.json(
