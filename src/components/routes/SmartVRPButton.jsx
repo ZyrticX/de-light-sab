@@ -16,6 +16,7 @@ export default function SmartVRPButton() {
   const [open, setOpen] = useState(false);
   const [driverId, setDriverId] = useState('');
   const [originLocation, setOriginLocation] = useState('');
+  const [destinationLocation, setDestinationLocation] = useState('');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedBranches, setSelectedBranches] = useState([]);
   const [branchBoxQuantities, setBranchBoxQuantities] = useState({});
@@ -130,6 +131,7 @@ export default function SmartVRPButton() {
     optimizeMutation.mutate({
       driver_id: driverId,
       origin_location: originLocation,
+      destination_location: destinationLocation || originLocation,
       selected_date: selectedDate,
       selected_branches_with_boxes
     });
@@ -182,6 +184,15 @@ export default function SmartVRPButton() {
                   value={originLocation}
                   onChange={(e) => setOriginLocation(e.target.value)}
                   placeholder="הזן עיר התחלה (לדוגמה: תל אביב)"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>נקודת סיום</Label>
+                <Input
+                  value={destinationLocation}
+                  onChange={(e) => setDestinationLocation(e.target.value)}
+                  placeholder="הזן עיר סיום (ברירת מחדל: נקודת התחלה)"
                 />
               </div>
 
