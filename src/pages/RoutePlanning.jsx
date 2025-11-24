@@ -290,9 +290,10 @@ export default function RoutePlanning() {
         )}
 
         {/* Route Details */}
+        {!showForm && (
         <div className="space-y-4">
           <h2 className="text-xl font-bold">פרטי מסלול</h2>
-          {selectedRoute && !showForm ? (
+          {selectedRoute ? (
             <>
               <RouteMap route={selectedRoute} />
               
@@ -357,8 +358,9 @@ export default function RoutePlanning() {
               </CardContent>
             </Card>
           )}
-        </div>
-      </div>
-    </div>
-  );
-}
+          </div>
+          )}
+          </div>
+          </div>
+          );
+          }
