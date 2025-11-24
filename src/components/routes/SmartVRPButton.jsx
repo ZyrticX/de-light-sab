@@ -60,11 +60,15 @@ export default function SmartVRPButton() {
         });
         toast.success('המסלול החכם נוצר בהצלחה!');
       } else {
-        toast.error(data.error || 'שגיאה באופטימיזציה');
+        const errorMsg = data.details || data.error || 'שגיאה באופטימיזציה';
+        console.error('Smart VRP Error:', data);
+        toast.error(errorMsg, { duration: 10000 });
       }
     },
     onError: (error) => {
-      toast.error('שגיאה: ' + error.message);
+      const errorDetails = error.response?.data?.details || error.response?.data?.error || error.message;
+      console.error('Smart VRP Error:', error.response?.data || error);
+      toast.error('שגיאה: ' + errorDetails, { duration: 10000 });
     }
   });
 
