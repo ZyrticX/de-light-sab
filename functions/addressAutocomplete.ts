@@ -8,7 +8,7 @@ Deno.serve(async (req) => {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { query } = await req.json();
+    const { query, types } = await req.json();
 
     if (!query || query.length < 2) {
       return Response.json({ suggestions: [] });
@@ -23,9 +23,11 @@ Deno.serve(async (req) => {
     }
 
     // Google Places Autocomplete API
+    // types can be 'address' or '(cities)' for city-only search
+    const searchTypes = types || 'address';
     const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(
       query
-    )}&types=address&components=country:il&language=he&key=${apiKey}`;
+    )}&types=${searchTypes}&components=country:il&language=he&key=${apiKey}`;
 
     const response = await fetch(url);
     const data = await response.json();
