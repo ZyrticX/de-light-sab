@@ -1,5 +1,63 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.4";
-import { GoogleAuth } from "npm:google-auth-library";
+import { create, getNumericDate } from "https://deno.land/x/djwt@v3.0.2/mod.ts";
+
+// פונקציה ליצירת אסימון גישה מ-Service Account
+async function getAccessToken(serviceAccountKey) {
+  const now = Math.floor(Date.now() / 1000);
+  const expiry = now + 3600; // תוקף של שעה
+
+  // יצירת JWT claim
+  const claim = {
+    iss: serviceAccountKey.client_email,
+    scope: "https://www.googleapis.com/auth/cloud-platform",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: expiry,
+  };
+
+  // המרת המפתח הפרטי לפורמט שמתאים ל-crypto API
+  const pemHeader = "-----BEGIN PRIVATE KEY-----";
+  const pemFooter = "-----END PRIVATE KEY-----";
+  let pemContents = serviceAccountKey.private_key
+    .replace(pemHeader, "")
+    .replace(pemFooter, "")
+    .replace(/\s/g, "");
+  
+  const binaryKey = Uint8Array.from(atob(pemContents), c => c.charCodeAt(0));
+  
+  const cryptoKey = await crypto.subtle.importKey(
+    "pkcs8",
+    binaryKey,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  // יצירת JWT
+  const jwt = await create(
+    { alg: "RS256", typ: "JWT" },
+    claim,
+    cryptoKey
+  );
+
+  // החלפת JWT באסימון גישה
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: jwt,
+    }),
+  });
+
+  if (!tokenResponse.ok) {
+    const errorText = await tokenResponse.text();
+    throw new Error(`Failed to get access token: ${errorText}`);
+  }
+
+  const tokenData = await tokenResponse.json();
+  return tokenData.access_token;
+}
 
 // פונקציית Geocoding - ממירה כתובת לקואורדינטות
 async function geocodeAddress(address, apiKey) {
@@ -64,14 +122,16 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Setup Google Auth with service account
-    const auth = new GoogleAuth({
-      credentials: serviceAccountKey,
-      scopes: ["https://www.googleapis.com/auth/cloud-platform"],
-    });
-
-    const client = await auth.getClient();
-    const accessToken = await client.getAccessToken();
+    // קבלת אסימון גישה מחשבון השירות
+    let accessToken;
+    try {
+      accessToken = await getAccessToken(serviceAccountKey);
+    } catch (e) {
+      return Response.json(
+        { error: "Failed to get access token", details: e.message },
+        { status: 500 }
+      );
+    }
 
     const {
       driver_id,
@@ -273,7 +333,7 @@ Deno.serve(async (req) => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${accessToken.token}`,
+        "Authorization": `Bearer ${accessToken}`,
       },
       body: JSON.stringify(requestBody),
     });
