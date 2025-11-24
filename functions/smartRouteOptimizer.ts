@@ -240,13 +240,12 @@ Deno.serve(async (req) => {
     };
 
     // קריאה ל-Google Cloud Route Optimization API
-    const apiUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours`;
+    const apiUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours?key=${routeApiKey}`;
 
     const response = await fetch(apiUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${routeApiKey}`,
       },
       body: JSON.stringify(requestBody),
     });
