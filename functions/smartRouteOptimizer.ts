@@ -29,6 +29,7 @@ Deno.serve(async (req) => {
     const {
       driver_id,
       origin_location,
+      destination_location,
       selected_date,
       selected_branches_with_boxes,
     } = await req.json();
@@ -130,8 +131,9 @@ Deno.serve(async (req) => {
       return ca.localeCompare(cb, "he");
     });
 
-    // נקודת יציאה
+    // נקודת יציאה ונקודת סיום
     const origin = origin_location || "תל אביב, ישראל";
+    const destination = destination_location || origin;
 
     // waypoints לפי סדר הממויין שלנו - עם אופטימיזציה של גוגל
     const waypointsArr = branchRecords.map(
@@ -146,7 +148,7 @@ Deno.serve(async (req) => {
       `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
         origin,
       )}&destination=${encodeURIComponent(
-        origin,
+        destination,
       )}&waypoints=${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
 
     const response = await fetch(url);
