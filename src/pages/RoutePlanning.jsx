@@ -11,6 +11,7 @@ import {
 import { toast } from 'sonner';
 import RouteMap from '../components/routes/RouteMap';
 import DynamicOptimizeButton from '../components/routes/DynamicOptimizeButton';
+import SmartVRPButton from '../components/routes/SmartVRPButton';
 import RouteForm from '../components/routes/RouteForm';
 
 export default function RoutePlanning() {
