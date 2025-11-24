@@ -314,7 +314,7 @@ Deno.serve(async (req) => {
     };
 
     // קריאה ל-Google Route Optimization API עם OAuth2
-    const apiUrl = `https://routeoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours`;
+    const apiUrl = `https://routeoptimization.googleapis.com/v1/projects/${projectId}/locations/global:optimizeTours`;
 
     const response = await fetch(apiUrl, {
       method: "POST",
