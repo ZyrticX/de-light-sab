@@ -309,7 +309,9 @@ Deno.serve(async (req) => {
             },
             costPerHour: 100,
             costPerKilometer: 2,
-            travelDurationLimit: `${maxWorkingHours * 3600}s`,
+            travelDurationLimit: {
+                  maxDuration: `${maxWorkingHours * 3600}s`,
+                },
             breakRule: {
               breakRequests: [
                 {
