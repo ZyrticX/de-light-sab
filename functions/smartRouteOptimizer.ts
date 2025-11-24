@@ -288,7 +288,6 @@ Deno.serve(async (req) => {
     // בניית בקשה ל-Google Route Optimization API
     // ========================================
     const requestBody = {
-      parent: `projects/${projectId}`,
       model: {
         shipments: shipments,
         vehicles: [
@@ -307,20 +306,6 @@ Deno.serve(async (req) => {
                 maxLoad: vehicleCapacity.toString(),
               },
             },
-            costPerHour: 100,
-            costPerKilometer: 2,
-            travelDurationLimit: {
-                  maxDuration: `${maxWorkingHours * 3600}s`,
-                },
-            breakRule: {
-              breakRequests: [
-                {
-                  earliestStartTime: `${selected_date}T12:00:00Z`,
-                  latestStartTime: `${selected_date}T14:00:00Z`,
-                  minDuration: `${breakDuration * 60}s`,
-                },
-              ],
-            },
           },
         ],
         globalStartTime: `${selected_date}T06:00:00Z`,
@@ -328,8 +313,8 @@ Deno.serve(async (req) => {
       },
     };
 
-    // קריאה ל-Google Cloud Route Optimization API עם OAuth2
-    const apiUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours`;
+    // קריאה ל-Google Route Optimization API עם OAuth2
+    const apiUrl = `https://routeoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours`;
 
     const response = await fetch(apiUrl, {
       method: "POST",
