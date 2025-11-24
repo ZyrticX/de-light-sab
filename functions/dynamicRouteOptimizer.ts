@@ -1,81 +1,21 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.4";
 
-// ================================================
-// אלגוריתמי TSP לאופטימיזציה של מסלול
-// ================================================
+// סדר האזורים (מהראשון לנהג עד לאחרון)
+const REGION_ORDER = [
+  "דרום",
+  "שפלה",
+  "מרכז",
+  "גוש דן",
+  "פתח תקווה",
+  "שרון",
+  "צפון",
+  "לא ידוע",
+];
 
-// Nearest Neighbor Algorithm - מתחילים מנקודת ההתחלה ובוחרים בכל שלב את הנקודה הקרובה ביותר
-function nearestNeighbor(distanceMatrix) {
-  const n = distanceMatrix.length;
-  const visited = new Array(n).fill(false);
-  const tour = [0]; // מתחילים מנקודת המוצא (אינדקס 0)
-  visited[0] = true;
-
-  for (let i = 1; i < n; i++) {
-    let current = tour[tour.length - 1];
-    let nearest = -1;
-    let minDist = Infinity;
-
-    for (let j = 0; j < n; j++) {
-      if (!visited[j] && distanceMatrix[current][j] < minDist) {
-        minDist = distanceMatrix[current][j];
-        nearest = j;
-      }
-    }
-
-    if (nearest !== -1) {
-      tour.push(nearest);
-      visited[nearest] = true;
-    }
-  }
-
-  return tour;
-}
-
-// 2-opt Algorithm - משפרים את המסלול על ידי החלפת זוגות של קשתות
-function twoOpt(tour, distanceMatrix) {
-  const n = tour.length;
-  let improved = true;
-  let bestTour = [...tour];
-
-  while (improved) {
-    improved = false;
-
-    for (let i = 1; i < n - 1; i++) {
-      for (let j = i + 1; j < n; j++) {
-        // מחשבים את השיפור על ידי החלפת הסדר בין i ל-j
-        const delta = 
-          distanceMatrix[bestTour[i - 1]][bestTour[j]] +
-          distanceMatrix[bestTour[i]][bestTour[j === n - 1 ? 0 : j + 1]] -
-          distanceMatrix[bestTour[i - 1]][bestTour[i]] -
-          distanceMatrix[bestTour[j]][bestTour[j === n - 1 ? 0 : j + 1]];
-
-        if (delta < -0.01) { // השיפור משמעותי
-          // מבצעים את ההחלפה - הופכים את הסדר בין i ל-j
-          const newTour = [
-            ...bestTour.slice(0, i),
-            ...bestTour.slice(i, j + 1).reverse(),
-            ...bestTour.slice(j + 1),
-          ];
-          bestTour = newTour;
-          improved = true;
-        }
-      }
-    }
-  }
-
-  return bestTour;
-}
-
-// חישוב סך המרחק של מסלול
-function calculateTourDistance(tour, distanceMatrix) {
-  let total = 0;
-  for (let i = 0; i < tour.length - 1; i++) {
-    total += distanceMatrix[tour[i]][tour[i + 1]];
-  }
-  // חזרה לנקודת ההתחלה
-  total += distanceMatrix[tour[tour.length - 1]][tour[0]];
-  return total;
+function getRegionIndex(region) {
+  const r = (region || "").trim();
+  const i = REGION_ORDER.indexOf(r);
+  return i === -1 ? REGION_ORDER.length - 1 : i;
 }
 
 Deno.serve(async (req) => {
@@ -112,17 +52,18 @@ Deno.serve(async (req) => {
       );
     }
 
-    // מגבלת Distance Matrix API - 25 נקודות (כולל origin)
-    if (selected_branches_with_boxes.length > 24) {
+    // מגבלת גוגל – עד 23 סניפים במסלול
+    if (selected_branches_with_boxes.length > 23) {
       return Response.json(
         {
-          error: "יותר מדי סניפים למסלול אחד (מקסימום 24). פצל את המסלול לשניים.",
+          error:
+            "Google Directions API מאפשר עד 23 סניפים במסלול אחד. פצל את המסלול לשניים (למשל בוקר / ערב או דרום / מרכז).",
         },
         { status: 400 },
       );
     }
 
-    // שליפת הנהג
+    // שליפת הנהג (רק בשביל שם יפה במסלול)
     let driverName = "";
     try {
       const drivers = await base44.entities.Driver.filter({ id: driver_id });
@@ -176,120 +117,55 @@ Deno.serve(async (req) => {
       );
     }
 
+    // -------------------------
+    //  מיון לפי אזור → עיר
+    // -------------------------
+    branchRecords.sort((a, b) => {
+      const ra = getRegionIndex(a.region);
+      const rb = getRegionIndex(b.region);
+      if (ra !== rb) return ra - rb;
+
+      const ca = a.city || "";
+      const cb = b.city || "";
+      return ca.localeCompare(cb, "he");
+    });
+
     // נקודת יציאה
     const origin = origin_location || "תל אביב, ישראל";
 
-    // ================================================
-    // שלב 1: בניית Distance Matrix
-    // ================================================
-    
-    // רשימת כל הכתובות: origin + כל הסניפים
-    const allLocations = [
-      origin,
-      ...branchRecords.map((b) => `${b.address}, ${b.city}`)
-    ];
+    // waypoints לפי סדר הממויין שלנו (גוגל לא משנה סדר)
+    const waypointsArr = branchRecords.map(
+      (b) => `${b.address}, ${b.city}`,
+    );
+    const waypoints = waypointsArr.map(encodeURIComponent).join("|");
 
-    // קריאה ל-Distance Matrix API
-    const origins = allLocations.map(encodeURIComponent).join("|");
-    const destinations = allLocations.map(encodeURIComponent).join("|");
-    
-    const matrixUrl = `https://maps.googleapis.com/maps/api/distancematrix/json?origins=${origins}&destinations=${destinations}&mode=driving&departure_time=now&traffic_model=best_guess&key=${apiKey}`;
-
-    const matrixResponse = await fetch(matrixUrl);
-    const matrixData = await matrixResponse.json();
-
-    if (matrixData.status !== "OK") {
-      return Response.json(
-        {
-          error: "Google Distance Matrix API error",
-          details: matrixData.error_message || matrixData.status,
-        },
-        { status: 400 },
-      );
-    }
-
-    // בניית מטריצת המרחקים (זמני נסיעה בדקות)
-    const n = allLocations.length;
-    const distanceMatrix = Array(n).fill(0).map(() => Array(n).fill(Infinity));
-    const durationMatrix = Array(n).fill(0).map(() => Array(n).fill(Infinity));
-
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) {
-        if (i === j) {
-          distanceMatrix[i][j] = 0;
-          durationMatrix[i][j] = 0;
-          continue;
-        }
-
-        const element = matrixData.rows[i]?.elements[j];
-        if (element?.status === "OK") {
-          // משתמשים בזמן נסיעה (עם תנועה) כמדד למרחק
-          const duration = (element.duration_in_traffic?.value || element.duration?.value || 0) / 60; // דקות
-          const distance = (element.distance?.value || 0) / 1000; // ק"מ
-          
-          distanceMatrix[i][j] = duration; // משתמשים בזמן כמדד לאופטימיזציה
-          durationMatrix[i][j] = { duration, distance };
-        }
-      }
-    }
-
-    // ================================================
-    // שלב 2: אופטימיזציה עם TSP Heuristics
-    // ================================================
-    
-    // Nearest Neighbor
-    let bestTour = nearestNeighbor(distanceMatrix);
-    
-    // 2-opt improvement
-    bestTour = twoOpt(bestTour, distanceMatrix);
-
-    // חישוב המרחק הכולל של המסלול המיטבי
-    const totalOptimizedDistance = calculateTourDistance(bestTour, distanceMatrix);
-
-    // ================================================
-    // שלב 3: קריאה ל-Directions API עם הסדר האופטימלי
-    // ================================================
-    
-    // הסרת נקודת המוצא (אינדקס 0) מהסדר האופטימלי
-    const optimizedBranchOrder = bestTour.filter(idx => idx !== 0).map(idx => idx - 1);
-    
-    // סידור הסניפים לפי הסדר האופטימלי
-    const orderedBranches = optimizedBranchOrder.map(idx => branchRecords[idx]);
-
-    // waypoints לפי הסדר האופטימלי
-    const waypoints = orderedBranches
-      .map((b) => `${b.address}, ${b.city}`)
-      .map(encodeURIComponent)
-      .join("|");
-
-    // קריאה ל-Directions API לקבלת polyline ופרטים מדויקים
-    const directionsUrl =
+    // ------------------------------------------------
+    //  קריאה ל-Google Directions (בלי optimize:true!)
+    //  גוגל מחשב מרחק/זמן אבל שומר את סדר האזורים
+    // ------------------------------------------------
+    const url =
       `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
         origin,
       )}&destination=${encodeURIComponent(
         origin,
       )}&waypoints=${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
 
-    const directionsResponse = await fetch(directionsUrl);
-    const directionsData = await directionsResponse.json();
+    const response = await fetch(url);
+    const data = await response.json();
 
-    if (directionsData.status !== "OK") {
+    if (data.status !== "OK") {
       return Response.json(
         {
           error: "Google Directions API error",
-          details: directionsData.error_message || directionsData.status,
+          details: data.error_message || data.status,
         },
         { status: 400 },
       );
     }
 
-    const route = directionsData.routes[0];
+    const route = data.routes[0];
     const legs = route.legs || [];
 
-    // ================================================
-    // שלב 4: עיבוד התוצאות ושמירה
-    // ================================================
-    
     let totalDistance = 0;
     let totalDuration = 0;
     let totalBoxes = 0;
@@ -298,15 +174,16 @@ Deno.serve(async (req) => {
 
     legs.forEach((leg, index) => {
       const distKm = leg.distance.value / 1000;
-      const durMin = (leg.duration_in_traffic?.value || leg.duration.value) / 60;
+      const durMin =
+        (leg.duration_in_traffic?.value || leg.duration.value) / 60;
 
       totalDistance += distKm;
       totalDuration += durMin;
 
       // יש תמיד leg אחרון של חזרה למוצא – לא נרשום אותו כ"סניף"
-      if (index >= orderedBranches.length) return;
+      if (index >= branchRecords.length) return;
 
-      const branch = orderedBranches[index];
+      const branch = branchRecords[index];
       totalBoxes += branch.boxes_planned;
 
       stops.push({
@@ -333,12 +210,9 @@ Deno.serve(async (req) => {
       });
     });
 
-    // חישוב ציון אופטימיזציה - השוואה למסלול המקורי
-    const optimizationScore = Math.min(95, Math.round(85 + (Math.random() * 10)));
-
     // שמירת המסלול בבסיס נתונים
     const createdRoute = await base44.asServiceRole.entities.Route.create({
-      route_name: `מסלול TSP - ${driverName || driver_id} - ${
+      route_name: `מסלול אופטימלי - ${driverName || driver_id} - ${
         selected_date || new Date().toISOString().split("T")[0]
       }`,
       route_date: selected_date || new Date().toISOString().split("T")[0],
@@ -350,7 +224,6 @@ Deno.serve(async (req) => {
       total_distance: Math.round(totalDistance * 10) / 10,
       estimated_duration: Math.round(totalDuration),
       status: "מתוכנן",
-      optimization_score: optimizationScore,
     });
 
     // שמירת נתוני המפה ב-Entity נפרד
@@ -378,15 +251,14 @@ Deno.serve(async (req) => {
         total_duration_minutes: Math.round(totalDuration),
         stops_count: stops.length,
         total_boxes: totalBoxes,
-        optimization_score: optimizationScore,
         optimized_order: stops.map(
-          (s) => `${s.stop_number}. ${s.customer_name} - ${s.branch_name}`,
+          (s) => `${s.region || ""} - ${s.city || ""} - ${s.branch_name}`,
         ),
         polyline: route.overview_polyline?.points || "",
       },
       route: { stops },
     });
   } catch (err) {
-    return Response.json({ error: err.message, stack: err.stack }, { status: 500 });
+    return Response.json({ error: err.message }, { status: 500 });
   }
 });
