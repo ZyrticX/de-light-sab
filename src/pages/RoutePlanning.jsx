@@ -288,7 +288,7 @@ export default function RoutePlanning() {
         {/* Route Details */}
         <div className="space-y-4">
           <h2 className="text-xl font-bold">פרטי מסלול</h2>
-          {selectedRoute ? (
+          {selectedRoute && !showForm ? (
             <>
               <RouteMap route={selectedRoute} />
               
