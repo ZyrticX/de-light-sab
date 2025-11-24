@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Brain, Loader2, MapPin, Clock, Route, List, Search, Package } from 'lucide-react';
 import { toast } from 'sonner';
+import AddressAutocomplete from '../common/AddressAutocomplete';
 
 
 export default function SmartVRPButton() {
@@ -180,19 +181,19 @@ export default function SmartVRPButton() {
 
               <div className="space-y-2">
                 <Label>נקודת התחלה *</Label>
-                <Input
+                <AddressAutocomplete
                   value={originLocation}
-                  onChange={(e) => setOriginLocation(e.target.value)}
-                  placeholder="הזן עיר התחלה (לדוגמה: תל אביב)"
+                  onChange={setOriginLocation}
+                  placeholder="הקלד כתובת התחלה..."
                 />
               </div>
 
               <div className="space-y-2">
                 <Label>נקודת סיום</Label>
-                <Input
+                <AddressAutocomplete
                   value={destinationLocation}
-                  onChange={(e) => setDestinationLocation(e.target.value)}
-                  placeholder="הזן עיר סיום (ברירת מחדל: נקודת התחלה)"
+                  onChange={setDestinationLocation}
+                  placeholder="הקלד כתובת סיום (ברירת מחדל: נקודת התחלה)"
                 />
               </div>
 
