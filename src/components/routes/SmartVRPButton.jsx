@@ -1,0 +1,350 @@
+import React, { useState } from 'react';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Brain, Loader2, MapPin, Clock, Route, List, Search, Package } from 'lucide-react';
+import { toast } from 'sonner';
+
+export default function SmartVRPButton() {
+  const [open, setOpen] = useState(false);
+  const [driverId, setDriverId] = useState('');
+  const [originLocation, setOriginLocation] = useState('');
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedBranches, setSelectedBranches] = useState([]);
+  const [branchBoxQuantities, setBranchBoxQuantities] = useState({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [result, setResult] = useState(null);
+
+  const { data: drivers = [] } = useQuery({
+    queryKey: ['drivers'],
+    queryFn: () => base44.entities.Driver.list(),
+  });
+
+  const { data: customers = [] } = useQuery({
+    queryKey: ['customers'],
+    queryFn: () => base44.entities.Customer.list(),
+  });
+
+  const allBranches = customers.flatMap(customer => 
+    (customer.branches || []).map((branch, idx) => ({
+      id: `${customer.id}_${idx}`,
+      customer_name: customer.name,
+      branch_name: branch.branch_name,
+      address: branch.address,
+      city: branch.city,
+      region: branch.region || customer.region || "לא ידוע",
+    }))
+  ).filter(b => b.address && b.city);
+
+  const optimizeMutation = useMutation({
+    mutationFn: async ({ driver_id, origin_location, selected_date, selected_branches_with_boxes }) => {
+      const response = await base44.functions.invoke('smartRouteOptimizer', {
+        driver_id,
+        origin_location,
+        selected_date,
+        selected_branches_with_boxes
+      });
+      return response.data;
+    },
+    onSuccess: (data) => {
+      if (data.success) {
+        setResult({
+          ...data.summary,
+          stops: data.route?.stops || []
+        });
+        toast.success('המסלול החכם נוצר בהצלחה!');
+      } else {
+        toast.error(data.error || 'שגיאה באופטימיזציה');
+      }
+    },
+    onError: (error) => {
+      toast.error('שגיאה: ' + error.message);
+    }
+  });
+
+  const toggleBranch = (branchId) => {
+    setSelectedBranches(prev =>
+      prev.includes(branchId)
+        ? prev.filter(id => id !== branchId)
+        : [...prev, branchId]
+    );
+  };
+
+  const handleOptimize = () => {
+    if (!driverId) {
+      toast.error('יש לבחור נהג');
+      return;
+    }
+    if (!originLocation) {
+      toast.error('יש להזין כתובת התחלה');
+      return;
+    }
+    if (selectedBranches.length < 2) {
+      toast.error('יש לבחור לפחות 2 סניפים');
+      return;
+    }
+
+    const selected_branches_with_boxes = selectedBranches.map(branchId => ({
+      branch_id: branchId,
+      boxes_planned: branchBoxQuantities[branchId] || 0
+    }));
+
+    optimizeMutation.mutate({
+      driver_id: driverId,
+      origin_location: originLocation,
+      selected_date: selectedDate,
+      selected_branches_with_boxes
+    });
+  };
+
+  return (
+    <>
+      <Button
+        onClick={() => {
+          setOpen(true);
+          setBranchBoxQuantities({});
+          setResult(null);
+        }}
+        className="bg-gradient-to-r from-green-600 to-teal-600 hover:from-green-700 hover:to-teal-700"
+      >
+        <Brain className="w-4 h-4 ml-2" />
+        אופטימיזציה חכמה (Smart VRP)
+      </Button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Brain className="w-5 h-5 text-green-600" />
+              אופטימיזציה חכמה - Google Cloud VRP
+            </DialogTitle>
+          </DialogHeader>
+
+          {!result ? (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label>נהג *</Label>
+                <Select value={driverId} onValueChange={setDriverId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="בחר נהג" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {drivers.filter(d => d.status === 'פעיל').map(d => (
+                      <SelectItem key={d.id} value={d.id}>
+                        {d.name} - {d.vehicle_type?.replace(/_/g, ' ')}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>נקודת התחלה *</Label>
+                <Input
+                  placeholder="הזן כתובת התחלה (למשל: תל אביב, ישראל)"
+                  value={originLocation}
+                  onChange={(e) => setOriginLocation(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>תאריך</Label>
+                <Input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <Label>בחר סניפים ({selectedBranches.length} נבחרו)</Label>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedBranches(allBranches.map(b => b.id))}
+                    >
+                      בחר הכל
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSelectedBranches([]);
+                        setBranchBoxQuantities({});
+                      }}
+                    >
+                      נקה הכל
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="relative">
+                  <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                  <Input
+                    placeholder="חיפוש סניף או לקוח..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pr-10"
+                  />
+                </div>
+
+                <div className="max-h-60 overflow-y-auto space-y-2 border rounded-lg p-3">
+                  {allBranches.filter(branch => 
+                    branch.customer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    branch.branch_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    branch.city?.toLowerCase().includes(searchQuery.toLowerCase())
+                  ).map(branch => (
+                    <div
+                      key={branch.id}
+                      className="flex items-start gap-2 p-2 border rounded-lg hover:bg-gray-50"
+                    >
+                      <Checkbox
+                        checked={selectedBranches.includes(branch.id)}
+                        onCheckedChange={() => toggleBranch(branch.id)}
+                        className="mt-1"
+                      />
+                      <div 
+                        className="flex-1 space-y-1 cursor-pointer"
+                        onClick={() => toggleBranch(branch.id)}
+                      >
+                        <p className="font-medium text-sm">{branch.customer_name} - {branch.branch_name}</p>
+                        <p className="text-xs text-gray-500">{branch.address}, {branch.city}</p>
+                      </div>
+                      {selectedBranches.includes(branch.id) && (
+                        <div className="flex items-center gap-1">
+                          <Package className="w-4 h-4 text-gray-400" />
+                          <Input
+                            type="number"
+                            min="0"
+                            placeholder="0"
+                            value={branchBoxQuantities[branch.id] || ''}
+                            onChange={(e) => setBranchBoxQuantities({
+                              ...branchBoxQuantities,
+                              [branch.id]: parseInt(e.target.value) || 0
+                            })}
+                            className="w-20 h-8 text-sm"
+                            onClick={(e) => e.stopPropagation()}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <Button
+                onClick={handleOptimize}
+                disabled={optimizeMutation.isPending}
+                className="w-full bg-gradient-to-r from-green-600 to-teal-600 hover:from-green-700 hover:to-teal-700"
+              >
+                {optimizeMutation.isPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 ml-2 animate-spin" />
+                    מבצע אופטימיזציה חכמה...
+                  </>
+                ) : (
+                  <>
+                    <Brain className="w-4 h-4 ml-2" />
+                    הפעל Smart VRP
+                  </>
+                )}
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="bg-green-100 border border-green-300 rounded-lg p-3 text-center">
+                <p className="text-green-800 font-semibold">✅ המסלול החכם נוצר בהצלחה!</p>
+                <p className="text-sm text-green-700 mt-1">המסלול נשמר במערכת ומוכן לשימוש</p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4">
+                <Card>
+                  <CardContent className="p-4 text-center">
+                    <Route className="w-6 h-6 text-green-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500">מרחק כולל</p>
+                    <p className="text-2xl font-bold">{result.total_distance_km} ק״מ</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4 text-center">
+                    <Clock className="w-6 h-6 text-blue-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500">זמן נסיעה</p>
+                    <p className="text-2xl font-bold">{result.total_duration_minutes} דק׳</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4 text-center">
+                    <MapPin className="w-6 h-6 text-teal-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500">תחנות</p>
+                    <p className="text-2xl font-bold">{result.stops_count}</p>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="space-y-2">
+                <h4 className="font-semibold flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-green-600" />
+                  סדר התחנות האופטימלי:
+                </h4>
+                <div className="bg-gradient-to-br from-green-50 to-teal-50 border border-green-200 rounded-lg p-3">
+                  <div className="max-h-80 overflow-y-auto space-y-2">
+                    {result.stops?.map((stop, index) => (
+                      <div key={index} className="flex items-start gap-3 p-3 bg-white rounded-lg border border-gray-200 shadow-sm">
+                        <div className="flex flex-col items-center gap-1">
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white ${
+                            index === 0 ? 'bg-green-600' : 
+                            index === result.stops.length - 1 ? 'bg-red-600' : 
+                            'bg-teal-600'
+                          }`}>
+                            {index + 1}
+                          </div>
+                          {index < result.stops.length - 1 && (
+                            <div className="w-0.5 h-8 bg-teal-300" />
+                          )}
+                        </div>
+                        <div className="flex-1">
+                          <p className="font-semibold text-gray-900">{stop.customer_name}</p>
+                          <p className="text-sm text-gray-600">{stop.branch_name}</p>
+                          <p className="text-xs text-gray-500 mt-1">{stop.address}</p>
+                          {stop.boxes_planned > 0 && (
+                            <div className="flex items-center gap-1 mt-1">
+                              <Package className="w-3 h-3 text-orange-600" />
+                              <span className="text-xs text-orange-600 font-medium">
+                                {stop.boxes_planned} קרטונים
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <Button
+                onClick={() => {
+                  setResult(null);
+                  setOpen(false);
+                  window.location.reload();
+                }}
+                className="w-full"
+              >
+                סגור וחזור למסלולים
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
