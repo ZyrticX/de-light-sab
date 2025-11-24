@@ -205,10 +205,11 @@ export default function SmartVRPButton() {
 
                 <div className="max-h-60 overflow-y-auto space-y-2 border rounded-lg p-3">
                   {allBranches.filter(branch => 
-                    branch.customer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    branch.branch_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    branch.city?.toLowerCase().includes(searchQuery.toLowerCase())
-                  ).map(branch => (
+                                            branch.customer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                                            branch.branch_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                                            branch.city?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                                            branch.address?.toLowerCase().includes(searchQuery.toLowerCase())
+                                          ).map(branch => (
                     <div
                       key={branch.id}
                       className="flex items-start gap-2 p-2 border rounded-lg hover:bg-gray-50"
