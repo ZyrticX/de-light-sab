@@ -1,31 +1,164 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { MapPin } from 'lucide-react';
+import { MapPin, Loader2 } from 'lucide-react';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+
+// פונקציה לפענוח polyline של גוגל
+function decodePolyline(encoded) {
+  const poly = [];
+  let index = 0, len = encoded.length;
+  let lat = 0, lng = 0;
+
+  while (index < len) {
+    let b, shift = 0, result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
+    lat += dlat;
+
+    shift = 0;
+    result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
+    lng += dlng;
+
+    poly.push([lat / 1e5, lng / 1e5]);
+  }
+  return poly;
+}
+
+// רכיב עזר להזזת המפה למרכז
+function MapCenter({ center, zoom }) {
+  const map = useMap();
+  useEffect(() => {
+    if (center) {
+      map.setView(center, zoom);
+    }
+  }, [center, zoom, map]);
+  return null;
+}
+
+// יצירת אייקונים מותאמים אישית
+const createNumberIcon = (number) => {
+  return L.divIcon({
+    html: `<div style="background: #2563eb; color: white; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 3px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3);">${number}</div>`,
+    className: '',
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+  });
+};
 
 export default function RouteMap({ route }) {
-  // Create a simple visual map representation
+  const { data: mapData, isLoading } = useQuery({
+    queryKey: ['routeMapData', route?.id],
+    queryFn: async () => {
+      if (!route?.id) return null;
+      const results = await base44.entities.RouteMapData.filter({ route_id: route.id });
+      return results[0] || null;
+    },
+    enabled: !!route?.id,
+  });
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MapPin className="w-5 h-5 text-blue-600" />
+            מפת המסלול
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-center min-h-[400px]">
+            <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!mapData || !mapData.stops || mapData.stops.length === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MapPin className="w-5 h-5 text-blue-600" />
+            מפת המסלול
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="bg-gradient-to-br from-blue-50 to-green-50 rounded-lg p-6 min-h-[400px] flex items-center justify-center">
+            <div className="text-center space-y-4">
+              <MapPin className="w-16 h-16 text-blue-500 mx-auto" />
+              <div>
+                <p className="font-medium text-lg">{route.route_name}</p>
+                <p className="text-sm text-gray-500 mt-1">
+                  {route.stops?.length || 0} תחנות • {route.total_distance || 0} ק״מ
+                </p>
+              </div>
+              <p className="text-sm text-gray-600">
+                אין נתוני מפה זמינים למסלול זה
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const center = [mapData.center_lat || 32.0853, mapData.center_lng || 34.7818];
+  const zoom = mapData.zoom_level || 11;
+  const polylineCoords = mapData.overview_polyline ? decodePolyline(mapData.overview_polyline) : [];
+
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MapPin className="w-5 h-5 text-blue-600" />
-          מפת המסלול
+          מפת המסלול - {route.route_name}
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="bg-gradient-to-br from-blue-50 to-green-50 rounded-lg p-6 min-h-[300px] flex items-center justify-center">
-          <div className="text-center space-y-4">
-            <MapPin className="w-16 h-16 text-blue-500 mx-auto" />
-            <div>
-              <p className="font-medium text-lg">{route.route_name}</p>
-              <p className="text-sm text-gray-500 mt-1">
-                {route.stops?.length || 0} תחנות • {route.total_distance || 0} ק״מ
-              </p>
-            </div>
-            <p className="text-sm text-gray-600">
-              המסלול מאופטם לפי מיקום גיאוגרפי מנקודת ההעמסה
-            </p>
-          </div>
+        <div style={{ height: '500px', width: '100%', borderRadius: '8px', overflow: 'hidden' }}>
+          <MapContainer center={center} zoom={zoom} style={{ height: '100%', width: '100%' }}>
+            <TileLayer
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            />
+            <MapCenter center={center} zoom={zoom} />
+            
+            {polylineCoords.length > 0 && (
+              <Polyline positions={polylineCoords} color="#2563eb" weight={4} opacity={0.7} />
+            )}
+            
+            {mapData.stops.map((stop) => (
+              <Marker
+                key={stop.stop_number}
+                position={[stop.latitude, stop.longitude]}
+                icon={createNumberIcon(stop.stop_number)}
+              >
+                <Popup>
+                  <div className="text-sm">
+                    <p className="font-bold text-base">תחנה {stop.stop_number}</p>
+                    <p className="font-medium mt-1">{stop.customer_name}</p>
+                    <p className="text-gray-600">{stop.branch_name}</p>
+                    <p className="text-xs text-gray-500 mt-1">{stop.address}</p>
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
+          </MapContainer>
         </div>
       </CardContent>
     </Card>

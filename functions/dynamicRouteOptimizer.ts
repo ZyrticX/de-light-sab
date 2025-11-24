@@ -170,6 +170,7 @@ Deno.serve(async (req) => {
     let totalDuration = 0;
     let totalBoxes = 0;
     const stops = [];
+    const mapStops = [];
 
     legs.forEach((leg, index) => {
       const distKm = leg.distance.value / 1000;
@@ -198,10 +199,19 @@ Deno.serve(async (req) => {
         city: branch.city,
         boxes_planned: branch.boxes_planned,
       });
+
+      mapStops.push({
+        stop_number: index + 1,
+        latitude: leg.end_location.lat,
+        longitude: leg.end_location.lng,
+        address: leg.end_address,
+        customer_name: branch.customer_name,
+        branch_name: branch.branch_name,
+      });
     });
 
     // שמירת המסלול בבסיס נתונים
-    await base44.asServiceRole.entities.Route.create({
+    const createdRoute = await base44.asServiceRole.entities.Route.create({
       route_name: `מסלול אופטימלי - ${driverName || driver_id} - ${
         selected_date || new Date().toISOString().split("T")[0]
       }`,
@@ -214,6 +224,24 @@ Deno.serve(async (req) => {
       total_distance: Math.round(totalDistance * 10) / 10,
       estimated_duration: Math.round(totalDuration),
       status: "מתוכנן",
+    });
+
+    // שמירת נתוני המפה ב-Entity נפרד
+    const polyline = route.overview_polyline?.points || "";
+    const centerLat = mapStops.length > 0 
+      ? mapStops.reduce((sum, s) => sum + s.latitude, 0) / mapStops.length 
+      : 32.0853;
+    const centerLng = mapStops.length > 0 
+      ? mapStops.reduce((sum, s) => sum + s.longitude, 0) / mapStops.length 
+      : 34.7818;
+
+    await base44.asServiceRole.entities.RouteMapData.create({
+      route_id: createdRoute.id,
+      overview_polyline: polyline,
+      stops: mapStops,
+      center_lat: centerLat,
+      center_lng: centerLng,
+      zoom_level: 11,
     });
 
     return Response.json({
