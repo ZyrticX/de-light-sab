@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.4";
+import { GoogleAuth } from "npm:google-auth-library";
 
 // פונקציית Geocoding - ממירה כתובת לקואורדינטות
 async function geocodeAddress(address, apiKey) {
@@ -27,22 +28,50 @@ Deno.serve(async (req) => {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const routeApiKey = Deno.env.get("GOOGLE_ROUTE_OPTIMIZATION_API_KEY");
-    const geocodingApiKey = Deno.env.get("GOOGLE_DIRECTIONS_API_KEY"); // משתמשים באותו מפתח
-    
-    if (!routeApiKey) {
+    const geocodingApiKey = Deno.env.get("GOOGLE_DIRECTIONS_API_KEY");
+    const serviceAccountKeyJson = Deno.env.get("GOOGLE_CLOUD_SERVICE_ACCOUNT_KEY");
+
+    if (!serviceAccountKeyJson) {
       return Response.json(
-        { error: "Missing GOOGLE_ROUTE_OPTIMIZATION_API_KEY" },
+        { error: "Missing GOOGLE_CLOUD_SERVICE_ACCOUNT_KEY" },
         { status: 500 }
       );
     }
-    
+
     if (!geocodingApiKey) {
       return Response.json(
         { error: "Missing GOOGLE_DIRECTIONS_API_KEY for geocoding" },
         { status: 500 }
       );
     }
+
+    // Parse service account key and setup auth
+    let serviceAccountKey;
+    try {
+      serviceAccountKey = JSON.parse(serviceAccountKeyJson);
+    } catch (e) {
+      return Response.json(
+        { error: "Invalid GOOGLE_CLOUD_SERVICE_ACCOUNT_KEY format" },
+        { status: 500 }
+      );
+    }
+
+    const projectId = serviceAccountKey.project_id;
+    if (!projectId) {
+      return Response.json(
+        { error: "project_id not found in service account key" },
+        { status: 500 }
+      );
+    }
+
+    // Setup Google Auth with service account
+    const auth = new GoogleAuth({
+      credentials: serviceAccountKey,
+      scopes: ["https://www.googleapis.com/auth/cloud-platform"],
+    });
+
+    const client = await auth.getClient();
+    const accessToken = await client.getAccessToken();
 
     const {
       driver_id,
@@ -198,15 +227,6 @@ Deno.serve(async (req) => {
     // ========================================
     // בניית בקשה ל-Google Route Optimization API
     // ========================================
-    const projectId = Deno.env.get("GOOGLE_CLOUD_PROJECT_ID");
-    
-    if (!projectId) {
-      return Response.json(
-        { error: "Missing GOOGLE_CLOUD_PROJECT_ID environment variable" },
-        { status: 500 }
-      );
-    }
-    
     const requestBody = {
       parent: `projects/${projectId}`,
       model: {
@@ -246,13 +266,14 @@ Deno.serve(async (req) => {
       },
     };
 
-    // קריאה ל-Google Cloud Route Optimization API
-    const apiUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours?key=${routeApiKey}`;
+    // קריאה ל-Google Cloud Route Optimization API עם OAuth2
+    const apiUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours`;
 
     const response = await fetch(apiUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "Authorization": `Bearer ${accessToken.token}`,
       },
       body: JSON.stringify(requestBody),
     });
