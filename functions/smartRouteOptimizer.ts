@@ -198,7 +198,14 @@ Deno.serve(async (req) => {
     // ========================================
     // בניית בקשה ל-Google Route Optimization API
     // ========================================
-    const projectId = Deno.env.get("GOOGLE_CLOUD_PROJECT_ID") || "your-project-id";
+    const projectId = Deno.env.get("GOOGLE_CLOUD_PROJECT_ID");
+    
+    if (!projectId) {
+      return Response.json(
+        { error: "Missing GOOGLE_CLOUD_PROJECT_ID environment variable" },
+        { status: 500 }
+      );
+    }
     
     const requestBody = {
       parent: `projects/${projectId}`,
