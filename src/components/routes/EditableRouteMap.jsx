@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from 'react-leaflet';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Save, RotateCcw, ChevronUp, ChevronDown } from 'lucide-react';
+import { Save, RotateCcw, ChevronUp, ChevronDown, ArrowRight } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 
 // Fix for default marker icons
@@ -15,30 +14,41 @@ L.Icon.Default.mergeOptions({
 });
 
 // Create numbered marker icon
-const createNumberedIcon = (number, isFirst, isLast) => {
-  const color = isFirst ? '#16a34a' : isLast ? '#dc2626' : '#2563eb';
+const createNumberedIcon = (number, isFirst, isLast, isSelected = false) => {
+  const color = isSelected ? '#f59e0b' : isFirst ? '#16a34a' : isLast ? '#dc2626' : '#2563eb';
+  const size = isSelected ? 40 : 32;
+  const border = isSelected ? '4px solid #fbbf24' : '3px solid white';
+  const animation = isSelected ? 'animation: pulse 1s infinite;' : '';
+  
   return L.divIcon({
     className: 'custom-numbered-marker',
     html: `
+      <style>
+        @keyframes pulse {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.1); }
+        }
+      </style>
       <div style="
         background: ${color};
         color: white;
-        width: 32px;
-        height: 32px;
+        width: ${size}px;
+        height: ${size}px;
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
         font-weight: bold;
-        font-size: 14px;
-        border: 3px solid white;
+        font-size: ${isSelected ? 16 : 14}px;
+        border: ${border};
         box-shadow: 0 2px 8px rgba(0,0,0,0.3);
         cursor: pointer;
+        ${animation}
       ">${number}</div>
     `,
-    iconSize: [32, 32],
-    iconAnchor: [16, 16],
-    popupAnchor: [0, -16]
+    iconSize: [size, size],
+    iconAnchor: [size/2, size/2],
+    popupAnchor: [0, -size/2]
   });
 };
 
@@ -53,14 +63,27 @@ function MapCenter({ center, zoom }) {
 }
 
 export default function EditableRouteMap({ stops, onReorder, onSave }) {
-  const [editingStopIndex, setEditingStopIndex] = useState(null);
   const [localStops, setLocalStops] = useState(stops);
   const [hasChanges, setHasChanges] = useState(false);
+  const [selectedStopIndex, setSelectedStopIndex] = useState(null);
 
   useEffect(() => {
     setLocalStops(stops);
     setHasChanges(false);
   }, [stops]);
+
+  // Swap two stops
+  const swapStops = useCallback((fromIndex, toIndex) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || 
+        fromIndex >= localStops.length || toIndex >= localStops.length) return;
+    
+    const newStops = [...localStops];
+    [newStops[fromIndex], newStops[toIndex]] = [newStops[toIndex], newStops[fromIndex]];
+    const updatedStops = newStops.map((s, i) => ({ ...s, stop_number: i + 1 }));
+    setLocalStops(updatedStops);
+    setHasChanges(true);
+    setSelectedStopIndex(null);
+  }, [localStops]);
 
   // Calculate center from stops
   const center = useMemo(() => {
@@ -166,15 +189,30 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
           {/* Stop markers */}
           {localStops.map((stop, index) => {
             if (!stop.latitude || !stop.longitude) return null;
+            const isSelected = selectedStopIndex === index;
             
             return (
               <Marker
                 key={`marker-${index}`}
                 position={[stop.latitude, stop.longitude]}
-                icon={createNumberedIcon(index + 1, index === 0, index === localStops.length - 1)}
+                icon={createNumberedIcon(index + 1, index === 0, index === localStops.length - 1, isSelected)}
+                eventHandlers={{
+                  click: () => {
+                    if (selectedStopIndex !== null && selectedStopIndex !== index) {
+                      // Swap with selected stop
+                      swapStops(selectedStopIndex, index);
+                    } else if (selectedStopIndex === index) {
+                      // Deselect
+                      setSelectedStopIndex(null);
+                    } else {
+                      // Select this stop
+                      setSelectedStopIndex(index);
+                    }
+                  }
+                }}
               >
                 <Popup>
-                  <div className="p-2 min-w-[200px]">
+                  <div className="p-2 min-w-[220px]">
                     <h4 className="font-bold text-gray-900">{stop.customer_name}</h4>
                     <p className="text-sm text-gray-600">{stop.branch_name}</p>
                     <p className="text-xs text-gray-500 mt-1">{stop.address}</p>
@@ -183,24 +221,34 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => moveStopUp(index)}
+                        onClick={(e) => { e.stopPropagation(); moveStopUp(index); }}
                         disabled={index === 0}
                         className="flex-1"
                       >
                         <ChevronUp className="w-4 h-4" />
-                        הזז למעלה
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => moveStopDown(index)}
+                        onClick={(e) => { e.stopPropagation(); moveStopDown(index); }}
                         disabled={index === localStops.length - 1}
                         className="flex-1"
                       >
                         <ChevronDown className="w-4 h-4" />
-                        הזז למטה
                       </Button>
                     </div>
+
+                    <Button
+                      size="sm"
+                      variant={isSelected ? "default" : "outline"}
+                      onClick={(e) => { 
+                        e.stopPropagation(); 
+                        setSelectedStopIndex(isSelected ? null : index); 
+                      }}
+                      className="w-full mt-2"
+                    >
+                      {isSelected ? 'בחר תחנה להחלפה' : 'בחר להחלפה'}
+                    </Button>
                     
                     <div className="mt-2 text-center">
                       <span className="inline-block px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full">
@@ -210,6 +258,35 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
                   </div>
                 </Popup>
               </Marker>
+            );
+          })}
+          
+          {/* Draw arrows on the route line */}
+          {polylinePositions.length > 1 && polylinePositions.slice(0, -1).map((pos, idx) => {
+            const nextPos = polylinePositions[idx + 1];
+            const midLat = (pos[0] + nextPos[0]) / 2;
+            const midLng = (pos[1] + nextPos[1]) / 2;
+            
+            // Calculate angle for arrow
+            const angle = Math.atan2(nextPos[0] - pos[0], nextPos[1] - pos[1]) * 180 / Math.PI;
+            
+            return (
+              <Marker
+                key={`arrow-${idx}`}
+                position={[midLat, midLng]}
+                icon={L.divIcon({
+                  className: 'route-arrow',
+                  html: `<div style="
+                    transform: rotate(${-angle + 90}deg);
+                    color: #3b82f6;
+                    font-size: 16px;
+                    font-weight: bold;
+                  ">→</div>`,
+                  iconSize: [20, 20],
+                  iconAnchor: [10, 10]
+                })}
+                interactive={false}
+              />
             );
           })}
         </MapContainer>
@@ -231,8 +308,24 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
         </div>
       </div>
 
+      {selectedStopIndex !== null && (
+        <div className="bg-amber-50 border border-amber-300 rounded-lg p-3 text-center">
+          <p className="text-amber-800 font-medium">
+            🔄 תחנה {selectedStopIndex + 1} נבחרה - לחץ על תחנה אחרת להחלפת מיקום
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setSelectedStopIndex(null)}
+            className="mt-2"
+          >
+            בטל בחירה
+          </Button>
+        </div>
+      )}
+
       <p className="text-center text-sm text-gray-500">
-        לחץ על סמן במפה כדי לשנות את סדר התחנות
+        לחץ על תחנה ואז על תחנה אחרת כדי להחליף ביניהן • השינויים מתעדכנים בזמן אמת
       </p>
     </div>
   );
