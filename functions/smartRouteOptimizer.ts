@@ -133,7 +133,9 @@ Deno.serve(async (req) => {
 
     // נקודת יציאה ונקודת סיום
     const origin = origin_location || "תל אביב, ישראל";
-    const destination = destination_location || origin;
+    // אם לא צוינה נקודת סיום, המסלול יסתיים בסניף האחרון
+    const lastBranch = branchRecords[branchRecords.length - 1];
+    const destination = destination_location || `${lastBranch.address}, ${lastBranch.city}`;
 
     // waypoints לפי סדר הממויין שלנו - עם אופטימיזציה של גוגל
     const waypointsArr = branchRecords.map(

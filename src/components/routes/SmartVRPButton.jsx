@@ -132,7 +132,7 @@ export default function SmartVRPButton() {
     optimizeMutation.mutate({
       driver_id: driverId,
       origin_location: originLocation,
-      destination_location: destinationLocation || originLocation,
+      destination_location: destinationLocation,
       selected_date: selectedDate,
       selected_branches_with_boxes
     });
