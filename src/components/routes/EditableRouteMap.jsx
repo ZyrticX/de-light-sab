@@ -1,17 +1,43 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from 'react-leaflet';
+import { useQuery } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
 import L from 'leaflet';
 import { Button } from '@/components/ui/button';
-import { Save, RotateCcw, ChevronUp, ChevronDown, ArrowRight } from 'lucide-react';
+import { Save, RotateCcw, ChevronUp, ChevronDown, Loader2 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 
-// Fix for default marker icons
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
-  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-});
+// פונקציה לפענוח polyline של גוגל
+function decodePolyline(encoded) {
+  if (!encoded) return [];
+  const poly = [];
+  let index = 0, len = encoded.length;
+  let lat = 0, lng = 0;
+
+  while (index < len) {
+    let b, shift = 0, result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
+    lat += dlat;
+
+    shift = 0;
+    result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
+    lng += dlng;
+
+    poly.push([lat / 1e5, lng / 1e5]);
+  }
+  return poly;
+}
 
 // Create numbered marker icon
 const createNumberedIcon = (number, isFirst, isLast, isSelected = false) => {
@@ -62,10 +88,21 @@ function MapCenter({ center, zoom }) {
   return null;
 }
 
-export default function EditableRouteMap({ stops, onReorder, onSave }) {
+export default function EditableRouteMap({ stops, onReorder, onSave, routeId }) {
   const [localStops, setLocalStops] = useState(stops);
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedStopIndex, setSelectedStopIndex] = useState(null);
+
+  // Fetch original route map data for polyline
+  const { data: mapData, isLoading: mapLoading } = useQuery({
+    queryKey: ['routeMapData', routeId],
+    queryFn: async () => {
+      if (!routeId) return null;
+      const results = await base44.entities.RouteMapData.filter({ route_id: routeId });
+      return results[0] || null;
+    },
+    enabled: !!routeId,
+  });
 
   useEffect(() => {
     setLocalStops(stops);
@@ -136,17 +173,43 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
     setHasChanges(false);
   };
 
+  // Use original Google polyline if no changes, otherwise use stop positions
+  const originalPolyline = useMemo(() => {
+    if (mapData?.overview_polyline) {
+      return decodePolyline(mapData.overview_polyline);
+    }
+    return [];
+  }, [mapData]);
+
   // Create polyline from stops - useMemo to ensure reactivity
   const polylinePositions = useMemo(() => {
+    // If we have changes, show direct lines between stops
+    if (hasChanges) {
+      return localStops
+        .filter(s => s.latitude && s.longitude)
+        .map(s => [s.latitude, s.longitude]);
+    }
+    // If no changes, use original Google polyline or fall back to stop positions
+    if (originalPolyline.length > 0) {
+      return originalPolyline;
+    }
     return localStops
       .filter(s => s.latitude && s.longitude)
       .map(s => [s.latitude, s.longitude]);
-  }, [localStops]);
+  }, [localStops, hasChanges, originalPolyline]);
   
   // Key to force polyline re-render on changes
   const polylineKey = useMemo(() => {
-    return localStops.map(s => s.id || s.customer_name).join('-');
-  }, [localStops]);
+    return localStops.map(s => s.id || s.customer_name).join('-') + (hasChanges ? '-changed' : '');
+  }, [localStops, hasChanges]);
+
+  if (mapLoading) {
+    return (
+      <div className="flex items-center justify-center h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
@@ -173,7 +236,7 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
       )}
 
       {/* Map */}
-      <div className="h-[400px] rounded-lg overflow-hidden border border-gray-200 shadow-sm">
+      <div className="h-[500px] rounded-lg overflow-hidden border border-gray-200 shadow-lg">
         <MapContainer
           center={center}
           zoom={10}
@@ -185,16 +248,16 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
           />
           <MapCenter center={center} zoom={10} />
 
-          {/* Route polyline - updates in real-time */}
+          {/* Route polyline - uses Google route when unchanged, direct lines when edited */}
           {polylinePositions.length > 1 && (
             <Polyline
               key={polylineKey}
               positions={polylinePositions}
               pathOptions={{
-                color: '#3b82f6',
-                weight: 5,
-                opacity: 0.9,
-                dashArray: hasChanges ? '10, 10' : null
+                color: hasChanges ? '#f59e0b' : '#2563eb',
+                weight: hasChanges ? 4 : 5,
+                opacity: 0.8,
+                dashArray: hasChanges ? '12, 8' : null
               }}
             />
           )}
