@@ -72,7 +72,7 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
     setHasChanges(false);
   }, [stops]);
 
-  // Swap two stops
+  // Swap two stops - syncs with parent immediately
   const swapStops = useCallback((fromIndex, toIndex) => {
     if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || 
         fromIndex >= localStops.length || toIndex >= localStops.length) return;
@@ -83,7 +83,9 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
     setLocalStops(updatedStops);
     setHasChanges(true);
     setSelectedStopIndex(null);
-  }, [localStops]);
+    // Sync with parent immediately
+    onReorder(updatedStops);
+  }, [localStops, onReorder]);
 
   // Calculate center from stops
   const center = useMemo(() => {
@@ -105,20 +107,20 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
     if (index === 0) return;
     const newStops = [...localStops];
     [newStops[index - 1], newStops[index]] = [newStops[index], newStops[index - 1]];
-    // Update stop numbers
     const updatedStops = newStops.map((s, i) => ({ ...s, stop_number: i + 1 }));
     setLocalStops(updatedStops);
     setHasChanges(true);
+    onReorder(updatedStops);
   };
 
   const moveStopDown = (index) => {
     if (index === localStops.length - 1) return;
     const newStops = [...localStops];
     [newStops[index], newStops[index + 1]] = [newStops[index + 1], newStops[index]];
-    // Update stop numbers
     const updatedStops = newStops.map((s, i) => ({ ...s, stop_number: i + 1 }));
     setLocalStops(updatedStops);
     setHasChanges(true);
+    onReorder(updatedStops);
   };
 
   const handleSave = () => {
