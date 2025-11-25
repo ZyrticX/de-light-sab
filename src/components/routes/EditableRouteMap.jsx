@@ -134,10 +134,17 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
     setHasChanges(false);
   };
 
-  // Create polyline from stops
-  const polylinePositions = localStops
-    .filter(s => s.latitude && s.longitude)
-    .map(s => [s.latitude, s.longitude]);
+  // Create polyline from stops - useMemo to ensure reactivity
+  const polylinePositions = useMemo(() => {
+    return localStops
+      .filter(s => s.latitude && s.longitude)
+      .map(s => [s.latitude, s.longitude]);
+  }, [localStops]);
+  
+  // Key to force polyline re-render on changes
+  const polylineKey = useMemo(() => {
+    return localStops.map(s => s.id || s.customer_name).join('-');
+  }, [localStops]);
 
   return (
     <div className="space-y-3">
@@ -176,13 +183,17 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
           />
           <MapCenter center={center} zoom={10} />
 
-          {/* Route polyline */}
+          {/* Route polyline - updates in real-time */}
           {polylinePositions.length > 1 && (
             <Polyline
+              key={polylineKey}
               positions={polylinePositions}
-              color="#3b82f6"
-              weight={4}
-              opacity={0.8}
+              pathOptions={{
+                color: '#3b82f6',
+                weight: 5,
+                opacity: 0.9,
+                dashArray: hasChanges ? '10, 10' : null
+              }}
             />
           )}
 
@@ -261,7 +272,7 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
             );
           })}
           
-          {/* Draw arrows on the route line */}
+          {/* Draw arrows on the route line - updates in real-time */}
           {polylinePositions.length > 1 && polylinePositions.slice(0, -1).map((pos, idx) => {
             const nextPos = polylinePositions[idx + 1];
             const midLat = (pos[0] + nextPos[0]) / 2;
@@ -272,18 +283,19 @@ export default function EditableRouteMap({ stops, onReorder, onSave }) {
             
             return (
               <Marker
-                key={`arrow-${idx}`}
+                key={`arrow-${polylineKey}-${idx}`}
                 position={[midLat, midLng]}
                 icon={L.divIcon({
                   className: 'route-arrow',
                   html: `<div style="
                     transform: rotate(${-angle + 90}deg);
                     color: #3b82f6;
-                    font-size: 16px;
+                    font-size: 20px;
                     font-weight: bold;
-                  ">→</div>`,
-                  iconSize: [20, 20],
-                  iconAnchor: [10, 10]
+                    text-shadow: 0 0 3px white;
+                  ">➤</div>`,
+                  iconSize: [24, 24],
+                  iconAnchor: [12, 12]
                 })}
                 interactive={false}
               />
