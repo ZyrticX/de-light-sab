@@ -39,24 +39,25 @@ function decodePolyline(encoded) {
   return poly;
 }
 
-// Create numbered marker icon
+// Create numbered marker icon - modern design
 const createNumberedIcon = (number, isFirst, isLast, isSelected = false) => {
-  const color = isSelected ? '#f59e0b' : isFirst ? '#16a34a' : isLast ? '#dc2626' : '#2563eb';
-  const size = isSelected ? 40 : 32;
-  const border = isSelected ? '4px solid #fbbf24' : '3px solid white';
-  const animation = isSelected ? 'animation: pulse 1s infinite;' : '';
+  const baseColor = isFirst ? '#10b981' : isLast ? '#ef4444' : '#3b82f6';
+  const gradientFrom = isFirst ? '#10b981' : isLast ? '#ef4444' : '#3b82f6';
+  const gradientTo = isFirst ? '#059669' : isLast ? '#dc2626' : '#2563eb';
+  const size = isSelected ? 48 : 40;
+  const fontSize = isSelected ? 18 : 16;
   
   return L.divIcon({
     className: 'custom-numbered-marker',
     html: `
       <style>
-        @keyframes pulse {
-          0%, 100% { transform: scale(1); }
-          50% { transform: scale(1.1); }
+        @keyframes markerPulse {
+          0%, 100% { transform: scale(1); box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+          50% { transform: scale(1.15); box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
         }
       </style>
       <div style="
-        background: ${color};
+        background: linear-gradient(135deg, ${gradientFrom} 0%, ${gradientTo} 100%);
         color: white;
         width: ${size}px;
         height: ${size}px;
@@ -64,12 +65,14 @@ const createNumberedIcon = (number, isFirst, isLast, isSelected = false) => {
         display: flex;
         align-items: center;
         justify-content: center;
-        font-weight: bold;
-        font-size: ${isSelected ? 16 : 14}px;
-        border: ${border};
-        box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        font-weight: 700;
+        font-size: ${fontSize}px;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        border: 3px solid white;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.35), inset 0 -2px 5px rgba(0,0,0,0.2);
         cursor: pointer;
-        ${animation}
+        transition: transform 0.2s ease;
+        ${isSelected ? 'animation: markerPulse 1.2s ease-in-out infinite;' : ''}
       ">${number}</div>
     `,
     iconSize: [size, size],
