@@ -52,13 +52,18 @@ export default function RoutePlanning() {
       return;
     }
 
+    // Sort stops by stop_number if available, otherwise use array order
+    const sortedStops = [...route.stops].sort((a, b) => 
+      (a.stop_number || 0) - (b.stop_number || 0)
+    );
+
     let message = `🚚 *סידור קו - ${route.route_name}*\n\n`;
     message += `📍 *נקודת יציאה:* ${route.loading_point?.replace(/_/g, ' ')}\n`;
     message += `⏰ *שעת יציאה:* ${route.start_time}\n`;
     message += `📦 *קרטונים:* ${route.boxes_loaded || 0}\n\n`;
-    message += `*תחנות (${route.stops.length}):*\n\n`;
+    message += `*תחנות (${sortedStops.length}):*\n\n`;
     
-    route.stops.forEach((stop, index) => {
+    sortedStops.forEach((stop, index) => {
       message += `${index + 1}. *${stop.customer_name}*\n`;
       if (stop.branch_name) message += `   סניף: ${stop.branch_name}\n`;
       message += `   📍 ${stop.address}\n`;
