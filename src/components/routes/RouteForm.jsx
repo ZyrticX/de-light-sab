@@ -240,6 +240,7 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                     stops={formData.stops || []}
                     onReorder={handleReorderStops}
                     onSave={handleReorderStops}
+                    routeId={route?.id}
                   />
                 </TabsContent>
               </Tabs>
