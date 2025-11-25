@@ -6,8 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { X, Plus, Trash2 } from 'lucide-react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { X, Plus, Trash2, List, Map } from 'lucide-react';
 import { toast } from 'sonner';
+import DraggableStopsList from './DraggableStopsList';
+import EditableRouteMap from './EditableRouteMap';
 
 export default function RouteForm({ route, onClose, drivers = [] }) {
   const [formData, setFormData] = useState(route || {
@@ -76,6 +79,13 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
     setFormData({
       ...formData,
       stops: formData.stops.filter((_, i) => i !== index)
+    });
+  };
+
+  const handleReorderStops = (newStops) => {
+    setFormData({
+      ...formData,
+      stops: newStops
     });
   };
 
@@ -199,98 +209,40 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                 </Button>
               </div>
 
-              <div className="space-y-3 max-h-96 overflow-y-auto">
-                {formData.stops?.map((stop, index) => (
-                  <Card key={index} className="bg-gray-50">
-                    <CardContent className="p-4 space-y-3">
-                      <div className="flex justify-between items-center">
-                        <Label className="font-medium">תחנה {index + 1}</Label>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => removeStop(index)}
-                        >
-                          <Trash2 className="w-4 h-4 text-red-500" />
-                        </Button>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-2">
-                          <Label className="text-sm">שם לקוח</Label>
-                          <Input
-                            value={stop.customer_name}
-                            onChange={(e) => updateStop(index, 'customer_name', e.target.value)}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-sm">שם סניף</Label>
-                          <Input
-                            value={stop.branch_name}
-                            onChange={(e) => updateStop(index, 'branch_name', e.target.value)}
-                          />
-                        </div>
-                        <div className="space-y-2 md:col-span-2">
-                          <Label className="text-sm">כתובת</Label>
-                          <Input
-                            value={stop.address}
-                            onChange={(e) => updateStop(index, 'address', e.target.value)}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-sm">קרטונים מתוכננים</Label>
-                          <Input
-                            type="number"
-                            value={stop.boxes_planned || ''}
-                            onChange={(e) => updateStop(index, 'boxes_planned', parseInt(e.target.value) || 0)}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-sm">קרטונים שנמסרו</Label>
-                          <Input
-                            type="number"
-                            value={stop.boxes_delivered || ''}
-                            onChange={(e) => updateStop(index, 'boxes_delivered', parseInt(e.target.value) || 0)}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-sm">הגעה משוערת</Label>
-                          <Input
-                            type="time"
-                            value={stop.estimated_arrival || ''}
-                            onChange={(e) => updateStop(index, 'estimated_arrival', e.target.value)}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-sm">סטטוס</Label>
-                          <Select
-                            value={stop.status}
-                            onValueChange={(value) => updateStop(index, 'status', value)}
-                          >
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="ממתין">ממתין</SelectItem>
-                              <SelectItem value="בדרך">בדרך</SelectItem>
-                              <SelectItem value="נמסר">נמסר</SelectItem>
-                              <SelectItem value="תקלה">תקלה</SelectItem>
-                              <SelectItem value="דילוג">דילוג</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-2 md:col-span-2">
-                          <Label className="text-sm">הערות</Label>
-                          <Input
-                            value={stop.notes || ''}
-                            onChange={(e) => updateStop(index, 'notes', e.target.value)}
-                          />
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
+              <Tabs defaultValue="drag" className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="drag" className="flex items-center gap-2">
+                    <List className="w-4 h-4" />
+                    גרור ושחרר
+                  </TabsTrigger>
+                  <TabsTrigger value="map" className="flex items-center gap-2">
+                    <Map className="w-4 h-4" />
+                    עריכה במפה
+                  </TabsTrigger>
+                </TabsList>
+                
+                <TabsContent value="drag" className="mt-4">
+                  <div className="max-h-96 overflow-y-auto">
+                    <DraggableStopsList
+                      stops={formData.stops || []}
+                      onReorder={handleReorderStops}
+                      onUpdateStop={updateStop}
+                      onRemoveStop={removeStop}
+                    />
+                  </div>
+                  <p className="text-sm text-gray-500 mt-2 text-center">
+                    גרור את התחנות כדי לשנות את הסדר
+                  </p>
+                </TabsContent>
+                
+                <TabsContent value="map" className="mt-4">
+                  <EditableRouteMap
+                    stops={formData.stops || []}
+                    onReorder={handleReorderStops}
+                    onSave={handleReorderStops}
+                  />
+                </TabsContent>
+              </Tabs>
             </div>
 
             <div className="flex gap-3 pt-4">
