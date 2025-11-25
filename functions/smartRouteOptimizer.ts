@@ -133,12 +133,43 @@ Deno.serve(async (req) => {
 
     // נקודת יציאה ונקודת סיום
     const origin = origin_location || "תל אביב, ישראל";
-    // אם לא צוינה נקודת סיום, המסלול יסתיים בסניף האחרון
-    const lastBranch = branchRecords[branchRecords.length - 1];
-    const destination = destination_location || `${lastBranch.address}, ${lastBranch.city}`;
+
+    // סינון סניפים - אם יש נקודת סיום, מוציאים סניפים בעיר הסיום מה-waypoints
+    // כדי שהסניף האחרון בעיר הסיום יהיה התחנה האחרונה
+    let waypointBranches = [...branchRecords];
+    let destinationBranch = null;
+
+    if (destination_location) {
+      // מחפשים סניפים בעיר הסיום
+      const destinationCity = destination_location.trim().toLowerCase();
+      const branchesInDestCity = branchRecords.filter(
+        b => (b.city || "").toLowerCase().includes(destinationCity) || 
+             destinationCity.includes((b.city || "").toLowerCase())
+      );
+
+      if (branchesInDestCity.length > 0) {
+        // הסניף האחרון בעיר הסיום יהיה נקודת הסיום
+        destinationBranch = branchesInDestCity[branchesInDestCity.length - 1];
+        // מסירים את הסניף הזה מה-waypoints
+        waypointBranches = branchRecords.filter(b => b !== destinationBranch);
+      }
+    }
+
+    // נקודת הסיום - אם יש סניף בעיר הסיום, משתמשים בכתובת שלו
+    // אחרת, אם יש נקודת סיום מוגדרת - משתמשים בה
+    // אחרת - הסניף האחרון
+    let destination;
+    if (destinationBranch) {
+      destination = `${destinationBranch.address}, ${destinationBranch.city}`;
+    } else if (destination_location) {
+      destination = destination_location;
+    } else {
+      const lastBranch = branchRecords[branchRecords.length - 1];
+      destination = `${lastBranch.address}, ${lastBranch.city}`;
+    }
 
     // waypoints לפי סדר הממויין שלנו - עם אופטימיזציה של גוגל
-    const waypointsArr = branchRecords.map(
+    const waypointsArr = waypointBranches.map(
       (b) => `${b.address}, ${b.city}`,
     );
     const waypoints = "optimize:true|" + waypointsArr.map(encodeURIComponent).join("|");
@@ -177,7 +208,12 @@ Deno.serve(async (req) => {
     const mapStops = [];
 
     // סידור הסניפים לפי הסדר האופטימלי שגוגל החזיר
-    const optimizedBranches = waypointOrder.map(i => branchRecords[i]);
+    const optimizedBranches = waypointOrder.map(i => waypointBranches[i]);
+
+    // אם יש סניף בנקודת הסיום, מוסיפים אותו בסוף
+    if (destinationBranch) {
+      optimizedBranches.push(destinationBranch);
+    }
 
     legs.forEach((leg, index) => {
       const distKm = leg.distance.value / 1000;
