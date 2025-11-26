@@ -1,10 +1,31 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { BarChart3, TrendingUp, Package, AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { 
+  BarChart3, TrendingUp, Package, AlertTriangle, Truck, 
+  Calendar, MapPin, Users, CheckCircle, Clock, Box
+} from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
+
+const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
 
 export default function Reports() {
+  const today = new Date().toISOString().split('T')[0];
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  
+  const [dateFrom, setDateFrom] = useState(weekAgo);
+  const [dateTo, setDateTo] = useState(today);
+
+  const { data: routes = [] } = useQuery({
+    queryKey: ['routes'],
+    queryFn: () => base44.entities.Route.list(),
+  });
+
   const { data: orders = [] } = useQuery({
     queryKey: ['orders'],
     queryFn: () => base44.entities.Order.list(),
@@ -20,76 +41,540 @@ export default function Reports() {
     queryFn: () => base44.entities.Wastage.list(),
   });
 
+  // Filter routes by date range
+  const filteredRoutes = useMemo(() => {
+    return routes.filter(route => {
+      if (!route.route_date) return false;
+      return route.route_date >= dateFrom && route.route_date <= dateTo;
+    });
+  }, [routes, dateFrom, dateTo]);
+
+  // Calculate distribution statistics
+  const stats = useMemo(() => {
+    let totalBoxesPlanned = 0;
+    let totalBoxesDelivered = 0;
+    let totalStops = 0;
+    let completedStops = 0;
+    let completedRoutes = 0;
+    const driverStats = {};
+    const dailyStats = {};
+    const regionStats = {};
+
+    filteredRoutes.forEach(route => {
+      const routeDate = route.route_date;
+      
+      // Daily aggregation
+      if (!dailyStats[routeDate]) {
+        dailyStats[routeDate] = {
+          date: routeDate,
+          boxesPlanned: 0,
+          boxesDelivered: 0,
+          stops: 0,
+          completedStops: 0,
+          routes: 0,
+          completedRoutes: 0
+        };
+      }
+      dailyStats[routeDate].routes++;
+      
+      if (route.status === 'הושלם') {
+        completedRoutes++;
+        dailyStats[routeDate].completedRoutes++;
+      }
+
+      // Driver aggregation
+      if (route.driver_name) {
+        if (!driverStats[route.driver_name]) {
+          driverStats[route.driver_name] = {
+            name: route.driver_name,
+            boxesPlanned: 0,
+            boxesDelivered: 0,
+            stops: 0,
+            completedStops: 0,
+            routes: 0
+          };
+        }
+        driverStats[route.driver_name].routes++;
+      }
+
+      // Stop-level aggregation
+      (route.stops || []).forEach(stop => {
+        totalStops++;
+        dailyStats[routeDate].stops++;
+        
+        const planned = stop.boxes_planned || 0;
+        const delivered = stop.boxes_delivered || 0;
+        
+        totalBoxesPlanned += planned;
+        totalBoxesDelivered += delivered;
+        dailyStats[routeDate].boxesPlanned += planned;
+        dailyStats[routeDate].boxesDelivered += delivered;
+
+        if (route.driver_name) {
+          driverStats[route.driver_name].boxesPlanned += planned;
+          driverStats[route.driver_name].boxesDelivered += delivered;
+          driverStats[route.driver_name].stops++;
+        }
+
+        if (stop.status === 'נמסר') {
+          completedStops++;
+          dailyStats[routeDate].completedStops++;
+          if (route.driver_name) {
+            driverStats[route.driver_name].completedStops++;
+          }
+        }
+
+        // Region stats (extract from address if possible)
+        const region = stop.region || 'לא ידוע';
+        if (!regionStats[region]) {
+          regionStats[region] = { name: region, boxes: 0, stops: 0 };
+        }
+        regionStats[region].boxes += delivered || planned;
+        regionStats[region].stops++;
+      });
+    });
+
+    const fulfillmentRate = totalBoxesPlanned > 0 
+      ? Math.round((totalBoxesDelivered / totalBoxesPlanned) * 100) 
+      : 0;
+    
+    const stopCompletionRate = totalStops > 0
+      ? Math.round((completedStops / totalStops) * 100)
+      : 0;
+
+    return {
+      totalBoxesPlanned,
+      totalBoxesDelivered,
+      totalStops,
+      completedStops,
+      totalRoutes: filteredRoutes.length,
+      completedRoutes,
+      fulfillmentRate,
+      stopCompletionRate,
+      driverStats: Object.values(driverStats).sort((a, b) => b.boxesDelivered - a.boxesDelivered),
+      dailyStats: Object.values(dailyStats).sort((a, b) => a.date.localeCompare(b.date)),
+      regionStats: Object.values(regionStats).sort((a, b) => b.boxes - a.boxes)
+    };
+  }, [filteredRoutes]);
+
+  // Financial stats
   const totalRevenue = orders.reduce((sum, o) => sum + (o.total_amount || 0), 0);
   const totalWastage = wastage.reduce((sum, w) => sum + (w.estimated_loss || 0), 0);
-  const profitMargin = totalRevenue - totalWastage;
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold text-gray-900">דוחות וסטטיסטיקות</h1>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">דוחות חלוקה</h1>
+          <p className="text-gray-500">סטטיסטיקות קרטונים, קיום ומסלולים</p>
+        </div>
+        
+        {/* Date Range Filter */}
+        <div className="flex items-center gap-3 bg-white p-3 rounded-lg border shadow-sm">
+          <Calendar className="w-5 h-5 text-gray-500" />
+          <div className="flex items-center gap-2">
+            <Label className="text-sm">מתאריך:</Label>
+            <Input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="w-36"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <Label className="text-sm">עד:</Label>
+            <Input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="w-36"
+            />
+          </div>
+        </div>
+      </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-green-600" />
-              הכנסות כולל
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-bold text-green-600">
-              ₪{totalRevenue.toLocaleString('he-IL')}
-            </p>
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-blue-500 p-2 rounded-lg">
+                <Box className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="text-sm text-blue-700">קרטונים מתוכננים</p>
+                <p className="text-2xl font-bold text-blue-900">{stats.totalBoxesPlanned.toLocaleString()}</p>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-red-600" />
-              פחת כולל
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-bold text-red-600">
-              ₪{totalWastage.toLocaleString('he-IL')}
-            </p>
+        <Card className="bg-gradient-to-br from-green-50 to-green-100 border-green-200">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-green-500 p-2 rounded-lg">
+                <CheckCircle className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="text-sm text-green-700">קרטונים שנמסרו</p>
+                <p className="text-2xl font-bold text-green-900">{stats.totalBoxesDelivered.toLocaleString()}</p>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="w-5 h-5 text-blue-600" />
-              רווח נקי
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-bold text-blue-600">
-              ₪{profitMargin.toLocaleString('he-IL')}
-            </p>
+        <Card className="bg-gradient-to-br from-purple-50 to-purple-100 border-purple-200">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-purple-500 p-2 rounded-lg">
+                <TrendingUp className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="text-sm text-purple-700">אחוז קיום</p>
+                <p className="text-2xl font-bold text-purple-900">{stats.fulfillmentRate}%</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gradient-to-br from-orange-50 to-orange-100 border-orange-200">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-orange-500 p-2 rounded-lg">
+                <Truck className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="text-sm text-orange-700">מסלולים</p>
+                <p className="text-2xl font-bold text-orange-900">{stats.completedRoutes}/{stats.totalRoutes}</p>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>מוצרים במלאי נמוך</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            {products.filter(p => (p.stock_quantity || 0) < 100).map(p => (
-              <div key={p.id} className="flex justify-between items-center p-3 bg-red-50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <Package className="w-5 h-5 text-red-600" />
-                  <span className="font-medium">{p.name}</span>
-                </div>
-                <span className="text-red-600 font-bold">{p.stock_quantity} {p.unit}</span>
+      {/* Secondary Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="p-4 text-center">
+            <MapPin className="w-6 h-6 text-blue-600 mx-auto mb-1" />
+            <p className="text-sm text-gray-500">סה״כ תחנות</p>
+            <p className="text-xl font-bold">{stats.totalStops}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 text-center">
+            <CheckCircle className="w-6 h-6 text-green-600 mx-auto mb-1" />
+            <p className="text-sm text-gray-500">תחנות שהושלמו</p>
+            <p className="text-xl font-bold">{stats.completedStops}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 text-center">
+            <Clock className="w-6 h-6 text-amber-600 mx-auto mb-1" />
+            <p className="text-sm text-gray-500">% השלמת תחנות</p>
+            <p className="text-xl font-bold">{stats.stopCompletionRate}%</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 text-center">
+            <Users className="w-6 h-6 text-purple-600 mx-auto mb-1" />
+            <p className="text-sm text-gray-500">נהגים פעילים</p>
+            <p className="text-xl font-bold">{stats.driverStats.length}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Tabs defaultValue="daily" className="w-full">
+        <TabsList className="grid w-full grid-cols-4">
+          <TabsTrigger value="daily">לפי יום</TabsTrigger>
+          <TabsTrigger value="drivers">לפי נהג</TabsTrigger>
+          <TabsTrigger value="regions">לפי אזור</TabsTrigger>
+          <TabsTrigger value="financial">פיננסי</TabsTrigger>
+        </TabsList>
+
+        {/* Daily Report */}
+        <TabsContent value="daily" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-blue-600" />
+                קרטונים לפי יום
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {stats.dailyStats.length > 0 ? (
+                <ResponsiveContainer width="100%" height={350}>
+                  <BarChart data={stats.dailyStats}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="date" tickFormatter={(d) => new Date(d).toLocaleDateString('he-IL', { day: 'numeric', month: 'short' })} />
+                    <YAxis />
+                    <Tooltip 
+                      labelFormatter={(d) => new Date(d).toLocaleDateString('he-IL')}
+                      formatter={(value, name) => [value.toLocaleString(), name === 'boxesPlanned' ? 'מתוכנן' : 'נמסר']}
+                    />
+                    <Legend formatter={(value) => value === 'boxesPlanned' ? 'מתוכנן' : 'נמסר'} />
+                    <Bar dataKey="boxesPlanned" fill="#93c5fd" name="boxesPlanned" />
+                    <Bar dataKey="boxesDelivered" fill="#22c55e" name="boxesDelivered" />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="text-center text-gray-500 py-12">אין נתונים בטווח התאריכים שנבחר</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Daily Table */}
+          <Card>
+            <CardHeader>
+              <CardTitle>פירוט יומי</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-gray-50">
+                      <th className="text-right p-3">תאריך</th>
+                      <th className="text-center p-3">מסלולים</th>
+                      <th className="text-center p-3">תחנות</th>
+                      <th className="text-center p-3">קרטונים מתוכננים</th>
+                      <th className="text-center p-3">קרטונים שנמסרו</th>
+                      <th className="text-center p-3">% קיום</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.dailyStats.map(day => (
+                      <tr key={day.date} className="border-b hover:bg-gray-50">
+                        <td className="p-3 font-medium">{new Date(day.date).toLocaleDateString('he-IL')}</td>
+                        <td className="p-3 text-center">{day.completedRoutes}/{day.routes}</td>
+                        <td className="p-3 text-center">{day.completedStops}/{day.stops}</td>
+                        <td className="p-3 text-center">{day.boxesPlanned.toLocaleString()}</td>
+                        <td className="p-3 text-center text-green-600 font-medium">{day.boxesDelivered.toLocaleString()}</td>
+                        <td className="p-3 text-center">
+                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                            day.boxesPlanned > 0 && (day.boxesDelivered / day.boxesPlanned) >= 0.9 
+                              ? 'bg-green-100 text-green-700' 
+                              : day.boxesPlanned > 0 && (day.boxesDelivered / day.boxesPlanned) >= 0.7
+                              ? 'bg-yellow-100 text-yellow-700'
+                              : 'bg-red-100 text-red-700'
+                          }`}>
+                            {day.boxesPlanned > 0 ? Math.round((day.boxesDelivered / day.boxesPlanned) * 100) : 0}%
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            ))}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Drivers Report */}
+        <TabsContent value="drivers" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Truck className="w-5 h-5 text-purple-600" />
+                ביצועי נהגים
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {stats.driverStats.length > 0 ? (
+                <ResponsiveContainer width="100%" height={350}>
+                  <BarChart data={stats.driverStats} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis type="number" />
+                    <YAxis dataKey="name" type="category" width={100} />
+                    <Tooltip />
+                    <Legend formatter={(value) => value === 'boxesPlanned' ? 'מתוכנן' : 'נמסר'} />
+                    <Bar dataKey="boxesPlanned" fill="#93c5fd" name="boxesPlanned" />
+                    <Bar dataKey="boxesDelivered" fill="#22c55e" name="boxesDelivered" />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="text-center text-gray-500 py-12">אין נתונים בטווח התאריכים שנבחר</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Drivers Table */}
+          <Card>
+            <CardHeader>
+              <CardTitle>פירוט לפי נהג</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-gray-50">
+                      <th className="text-right p-3">נהג</th>
+                      <th className="text-center p-3">מסלולים</th>
+                      <th className="text-center p-3">תחנות</th>
+                      <th className="text-center p-3">קרטונים מתוכננים</th>
+                      <th className="text-center p-3">קרטונים שנמסרו</th>
+                      <th className="text-center p-3">% קיום</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.driverStats.map(driver => (
+                      <tr key={driver.name} className="border-b hover:bg-gray-50">
+                        <td className="p-3 font-medium">{driver.name}</td>
+                        <td className="p-3 text-center">{driver.routes}</td>
+                        <td className="p-3 text-center">{driver.completedStops}/{driver.stops}</td>
+                        <td className="p-3 text-center">{driver.boxesPlanned.toLocaleString()}</td>
+                        <td className="p-3 text-center text-green-600 font-medium">{driver.boxesDelivered.toLocaleString()}</td>
+                        <td className="p-3 text-center">
+                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                            driver.boxesPlanned > 0 && (driver.boxesDelivered / driver.boxesPlanned) >= 0.9 
+                              ? 'bg-green-100 text-green-700' 
+                              : driver.boxesPlanned > 0 && (driver.boxesDelivered / driver.boxesPlanned) >= 0.7
+                              ? 'bg-yellow-100 text-yellow-700'
+                              : 'bg-red-100 text-red-700'
+                          }`}>
+                            {driver.boxesPlanned > 0 ? Math.round((driver.boxesDelivered / driver.boxesPlanned) * 100) : 0}%
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Regions Report */}
+        <TabsContent value="regions" className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <MapPin className="w-5 h-5 text-orange-600" />
+                  התפלגות לפי אזור
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {stats.regionStats.length > 0 ? (
+                  <ResponsiveContainer width="100%" height={300}>
+                    <PieChart>
+                      <Pie
+                        data={stats.regionStats}
+                        dataKey="boxes"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        outerRadius={100}
+                        label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
+                      >
+                        {stats.regionStats.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <p className="text-center text-gray-500 py-12">אין נתונים</p>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>פירוט לפי אזור</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {stats.regionStats.map((region, index) => (
+                    <div key={region.name} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                      <div className="flex items-center gap-3">
+                        <div 
+                          className="w-4 h-4 rounded-full" 
+                          style={{ backgroundColor: COLORS[index % COLORS.length] }}
+                        />
+                        <span className="font-medium">{region.name}</span>
+                      </div>
+                      <div className="text-left">
+                        <p className="font-bold">{region.boxes.toLocaleString()} קרטונים</p>
+                        <p className="text-xs text-gray-500">{region.stops} תחנות</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
           </div>
-        </CardContent>
-      </Card>
+        </TabsContent>
+
+        {/* Financial Report */}
+        <TabsContent value="financial" className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <TrendingUp className="w-5 h-5 text-green-600" />
+                  הכנסות כולל
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-3xl font-bold text-green-600">
+                  ₪{totalRevenue.toLocaleString('he-IL')}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 text-red-600" />
+                  פחת כולל
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-3xl font-bold text-red-600">
+                  ₪{totalWastage.toLocaleString('he-IL')}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <BarChart3 className="w-5 h-5 text-blue-600" />
+                  רווח נקי
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-3xl font-bold text-blue-600">
+                  ₪{(totalRevenue - totalWastage).toLocaleString('he-IL')}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>מוצרים במלאי נמוך</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {products.filter(p => (p.stock_quantity || 0) < 100).map(p => (
+                  <div key={p.id} className="flex justify-between items-center p-3 bg-red-50 rounded-lg">
+                    <div className="flex items-center gap-3">
+                      <Package className="w-5 h-5 text-red-600" />
+                      <span className="font-medium">{p.name}</span>
+                    </div>
+                    <span className="text-red-600 font-bold">{p.stock_quantity} {p.unit}</span>
+                  </div>
+                ))}
+                {products.filter(p => (p.stock_quantity || 0) < 100).length === 0 && (
+                  <p className="text-center text-gray-500 py-4">אין מוצרים במלאי נמוך</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
