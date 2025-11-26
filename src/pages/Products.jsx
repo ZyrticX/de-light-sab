@@ -13,11 +13,27 @@ export default function Products() {
   const [showForm, setShowForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const queryClient = useQueryClient();
+  const today = new Date().toISOString().split('T')[0];
 
   const { data: products = [], isLoading } = useQuery({
     queryKey: ['products'],
     queryFn: () => base44.entities.Product.list('-created_date'),
   });
+
+  const { data: priceClosings = [] } = useQuery({
+    queryKey: ['price-closings'],
+    queryFn: () => base44.entities.PriceClosing.list(),
+  });
+
+  // פונקציה למציאת מחיר רכש מסגירת מחירים לפי תאריך היום
+  const getPurchasePriceForProduct = (productName) => {
+    const matchingClosing = priceClosings.find(closing => {
+      const matchesProduct = closing.product_name === productName;
+      const inDateRange = closing.from_date <= today && closing.to_date >= today;
+      return matchesProduct && inDateRange;
+    });
+    return matchingClosing?.price_per_unit || null;
+  };
 
   const deleteMutation = useMutation({
     mutationFn: (id) => base44.entities.Product.delete(id),
@@ -119,8 +135,11 @@ export default function Products() {
                   <div>
                     <p className="text-gray-500">מחיר רכש</p>
                     <p className="font-medium">
-                      ₪{product.purchase_price || 0}
+                      ₪{getPurchasePriceForProduct(product.name) || product.purchase_price || 0}
                     </p>
+                    {getPurchasePriceForProduct(product.name) && (
+                      <span className="text-[10px] text-blue-500">מסגירה</span>
+                    )}
                   </div>
                 </div>
 
