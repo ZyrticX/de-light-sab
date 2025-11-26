@@ -190,6 +190,19 @@ export default function RouteMap({ route }) {
         </CardTitle>
       </CardHeader>
       <CardContent>
+        {/* מקרא צבעים */}
+        {overlappingSegments.length > 0 && (
+          <div className="flex gap-4 mb-3 p-2 bg-amber-50 border border-amber-200 rounded-lg text-sm">
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-1 bg-blue-600 rounded"></div>
+              <span>נסיעה רגילה</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-1.5 bg-orange-500 rounded"></div>
+              <span className="text-orange-700 font-medium">⚠️ נסיעה כפולה (הלוך-חזור)</span>
+            </div>
+          </div>
+        )}
         <div style={{ height: '500px', width: '100%', borderRadius: '8px', overflow: 'hidden' }}>
           <MapContainer center={center} zoom={zoom} style={{ height: '100%', width: '100%' }}>
             <TileLayer
