@@ -227,7 +227,7 @@ export default function RoutePlanning() {
                 </div>
 
                 {/* Stats */}
-                <div className="grid grid-cols-3 gap-3 text-sm">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
                   <div className="bg-gray-50 p-2 rounded-lg">
                     <p className="text-gray-500 text-xs">תחנות</p>
                     <p className="font-bold">{route.stops?.length || 0}</p>
@@ -236,9 +236,13 @@ export default function RoutePlanning() {
                     <p className="text-gray-500 text-xs">זמן משוער</p>
                     <p className="font-bold">{route.estimated_duration || 0} דק׳</p>
                   </div>
-                  <div className="bg-gray-50 p-2 rounded-lg">
-                    <p className="text-gray-500 text-xs">משקל</p>
-                    <p className="font-bold">{route.total_weight || 0} ק״ג</p>
+                  <div className="bg-blue-50 p-2 rounded-lg">
+                    <p className="text-blue-600 text-xs">קרטונים הועמסו</p>
+                    <p className="font-bold text-blue-700">{route.boxes_loaded || 0}</p>
+                  </div>
+                  <div className="bg-green-50 p-2 rounded-lg">
+                    <p className="text-green-600 text-xs">קרטונים חולקו</p>
+                    <p className="font-bold text-green-700">{route.boxes_delivered || 0}</p>
                   </div>
                 </div>
 
