@@ -177,6 +177,9 @@ export default function RouteMap({ route }) {
   const center = [mapData.center_lat || 32.0853, mapData.center_lng || 34.7818];
   const zoom = mapData.zoom_level || 11;
   const polylineCoords = mapData.overview_polyline ? decodePolyline(mapData.overview_polyline) : [];
+  
+  // מזהים קטעים כפולים
+  const { uniqueSegments, overlappingSegments } = findOverlappingSegments(polylineCoords);
 
   return (
     <Card>
