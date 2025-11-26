@@ -242,7 +242,9 @@ export default function RoutePlanning() {
                   </div>
                   <div className="bg-green-50 p-2 rounded-lg">
                     <p className="text-green-600 text-xs">קרטונים חולקו</p>
-                    <p className="font-bold text-green-700">{route.boxes_delivered || 0}</p>
+                    <p className="font-bold text-green-700">
+                      {route.stops?.reduce((sum, stop) => sum + (stop.boxes_delivered || 0), 0) || 0}
+                    </p>
                   </div>
                 </div>
 
