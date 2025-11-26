@@ -234,6 +234,8 @@ Deno.serve(async (req) => {
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
         address: leg.end_address,
+        latitude: leg.end_location.lat,
+        longitude: leg.end_location.lng,
         distance_km: Math.round(distKm * 10) / 10,
         duration_traffic_minutes: Math.round(durMin),
         status: "ממתין",
