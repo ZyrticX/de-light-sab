@@ -25,6 +25,26 @@ export default function PurchaseForm({ purchase, onClose }) {
     queryFn: () => base44.entities.Product.list(),
   });
 
+  const { data: priceClosings = [] } = useQuery({
+    queryKey: ['price-closings'],
+    queryFn: () => base44.entities.PriceClosing.list(),
+  });
+
+  // פונקציה למציאת מחיר סגירה לפי תאריך הרכישה
+  const findPriceClosingForProduct = (productName, supplierName, purchaseDate) => {
+    if (!purchaseDate || !productName) return null;
+    
+    // מחפש סגירת מחיר שתאריך הרכישה נמצא בטווח התאריכים שלה
+    const matchingClosing = priceClosings.find(closing => {
+      const matchesProduct = closing.product_name === productName;
+      const matchesSupplier = !supplierName || closing.supplier_name === supplierName;
+      const inDateRange = closing.from_date <= purchaseDate && closing.to_date >= purchaseDate;
+      return matchesProduct && matchesSupplier && inDateRange;
+    });
+    
+    return matchingClosing?.price_per_unit || null;
+  };
+
   const mutation = useMutation({
     mutationFn: (data) => {
       if (purchase) {
