@@ -3,12 +3,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Plus, ShoppingBag, Trash2 } from 'lucide-react';
+import { Plus, ShoppingBag, Trash2, Edit, Package } from 'lucide-react';
 import PurchaseForm from '../components/purchases/PurchaseForm';
 import { toast } from 'sonner';
 
 export default function Purchases() {
   const [showForm, setShowForm] = useState(false);
+  const [editingPurchase, setEditingPurchase] = useState(null);
   const queryClient = useQueryClient();
 
   const { data: purchases = [] } = useQuery({
@@ -37,13 +38,18 @@ export default function Purchases() {
           <h1 className="text-3xl font-bold text-gray-900">ניהול רכש</h1>
           <p className="text-gray-500 mt-1">{purchases.length} רכישות במערכת</p>
         </div>
-        <Button onClick={() => setShowForm(true)} className="bg-green-600 hover:bg-green-700">
+        <Button onClick={() => { setEditingPurchase(null); setShowForm(true); }} className="bg-green-600 hover:bg-green-700">
           <Plus className="w-4 h-4 ml-2" />
           רכישה חדשה
         </Button>
       </div>
 
-      {showForm && <PurchaseForm onClose={() => setShowForm(false)} />}
+      {showForm && (
+        <PurchaseForm 
+          purchase={editingPurchase} 
+          onClose={() => { setShowForm(false); setEditingPurchase(null); }} 
+        />
+      )}
 
       <div className="space-y-3">
         {purchases.map((purchase) => (
@@ -68,17 +74,26 @@ export default function Purchases() {
                       {purchase.payment_status?.replace(/_/g, ' ')}
                     </span>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => {
-                      if (confirm('למחוק את הרכישה?')) {
-                        deletePurchaseMutation.mutate(purchase.id);
-                      }
-                    }}
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => { setEditingPurchase(purchase); setShowForm(true); }}
+                    >
+                      <Edit className="w-3 h-3" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => {
+                        if (confirm('למחוק את הרכישה?')) {
+                          deletePurchaseMutation.mutate(purchase.id);
+                        }
+                      }}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </Button>
+                  </div>
                 </div>
               </div>
             </CardContent>

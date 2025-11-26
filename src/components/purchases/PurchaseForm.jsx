@@ -8,8 +8,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { X, Plus, Trash2 } from 'lucide-react';
 
-export default function PurchaseForm({ onClose }) {
-  const [formData, setFormData] = useState({
+export default function PurchaseForm({ purchase, onClose }) {
+  const [formData, setFormData] = useState(purchase || {
     purchase_number: '',
     supplier_name: '',
     purchase_date: new Date().toISOString().split('T')[0],
@@ -26,7 +26,12 @@ export default function PurchaseForm({ onClose }) {
   });
 
   const mutation = useMutation({
-    mutationFn: (data) => base44.entities.Purchase.create(data),
+    mutationFn: (data) => {
+      if (purchase) {
+        return base44.entities.Purchase.update(purchase.id, data);
+      }
+      return base44.entities.Purchase.create(data);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
       onClose();
@@ -71,7 +76,7 @@ export default function PurchaseForm({ onClose }) {
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <Card className="w-full max-w-3xl max-h-[90vh] overflow-y-auto">
         <CardHeader className="flex flex-row items-center justify-between border-b">
-          <CardTitle>רכישה חדשה</CardTitle>
+          <CardTitle>{purchase ? 'עריכת רכישה' : 'רכישה חדשה'}</CardTitle>
           <Button variant="ghost" size="icon" onClick={onClose}>
             <X className="w-4 h-4" />
           </Button>
@@ -96,6 +101,39 @@ export default function PurchaseForm({ onClose }) {
                   onChange={(e) => setFormData({...formData, purchase_date: e.target.value})}
                 />
               </div>
+              <div className="space-y-2">
+                <Label>מספר רכישה</Label>
+                <Input
+                  value={formData.purchase_number}
+                  onChange={(e) => setFormData({...formData, purchase_number: e.target.value})}
+                  placeholder="אופציונלי"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>סטטוס תשלום</Label>
+                <Select 
+                  value={formData.payment_status} 
+                  onValueChange={(v) => setFormData({...formData, payment_status: v})}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ממתין_לתשלום">ממתין לתשלום</SelectItem>
+                    <SelectItem value="שולם_חלקית">שולם חלקית</SelectItem>
+                    <SelectItem value="שולם_במלואו">שולם במלואו</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>הערות</Label>
+              <Input
+                value={formData.notes}
+                onChange={(e) => setFormData({...formData, notes: e.target.value})}
+                placeholder="הערות לרכישה..."
+              />
             </div>
 
             <div className="space-y-3">
@@ -133,7 +171,9 @@ export default function PurchaseForm({ onClose }) {
             </div>
 
             <div className="flex gap-3">
-              <Button type="submit" className="flex-1 bg-green-600 hover:bg-green-700">צור רכישה</Button>
+              <Button type="submit" className="flex-1 bg-green-600 hover:bg-green-700">
+                {purchase ? 'עדכן רכישה' : 'צור רכישה'}
+              </Button>
               <Button type="button" variant="outline" onClick={onClose}>ביטול</Button>
             </div>
           </form>
