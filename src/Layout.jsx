@@ -31,6 +31,7 @@ const iconMap = {
 
 export default function Layout({ children, currentPageName }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [editMode, setEditMode] = useState(false);
   const [menuItems, setMenuItems] = useState(() => {
     const saved = localStorage.getItem('menuOrder');
     if (saved) {
@@ -86,48 +87,78 @@ export default function Layout({ children, currentPageName }) {
             </div>
 
             {/* Desktop Menu */}
-            <DragDropContext onDragEnd={handleDragEnd}>
-              <Droppable droppableId="menu" direction="horizontal">
-                {(provided) => (
-                  <nav 
-                    className="hidden md:flex flex-wrap items-center gap-1 max-w-3xl mr-auto ml-4"
-                    {...provided.droppableProps}
-                    ref={provided.innerRef}
-                  >
-                    {menuItems.map((item, index) => {
-                      const Icon = iconMap[item.icon];
-                      const isActive = currentPageName === item.page;
-                      return (
-                        <Draggable key={item.page} draggableId={item.page} index={index}>
-                          {(provided, snapshot) => (
-                            <div
-                              ref={provided.innerRef}
-                              {...provided.draggableProps}
-                              {...provided.dragHandleProps}
-                              className={snapshot.isDragging ? 'z-50' : ''}
-                            >
-                              <Link
-                                to={createPageUrl(item.page)}
-                                className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all ${
-                                  isActive
-                                    ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-medium shadow-lg shadow-blue-500/30'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-blue-600'
-                                } ${snapshot.isDragging ? 'shadow-xl scale-105' : ''}`}
+            {editMode ? (
+              <DragDropContext onDragEnd={handleDragEnd}>
+                <Droppable droppableId="menu" direction="horizontal">
+                  {(provided) => (
+                    <nav 
+                      className="hidden md:flex flex-wrap items-center gap-1 max-w-3xl mr-auto ml-4 bg-blue-50 p-2 rounded-xl border-2 border-dashed border-blue-300"
+                      {...provided.droppableProps}
+                      ref={provided.innerRef}
+                    >
+                      {menuItems.map((item, index) => {
+                        const Icon = iconMap[item.icon];
+                        return (
+                          <Draggable key={item.page} draggableId={item.page} index={index}>
+                            {(provided, snapshot) => (
+                              <div
+                                ref={provided.innerRef}
+                                {...provided.draggableProps}
+                                {...provided.dragHandleProps}
+                                className={`flex items-center gap-2 px-3 py-2 rounded-xl bg-white border-2 border-blue-200 cursor-grab active:cursor-grabbing ${snapshot.isDragging ? 'shadow-xl scale-105 z-50' : ''}`}
                               >
-                                {Icon && <Icon className="w-4 h-4" />}
-                                <span className="text-sm">{item.name}</span>
-                              </Link>
-                            </div>
-                          )}
-                        </Draggable>
-                      );
-                    })}
-                    {provided.placeholder}
-                    <NotificationBell />
-                  </nav>
-                )}
-              </Droppable>
-            </DragDropContext>
+                                <GripVertical className="w-3 h-3 text-blue-400" />
+                                {Icon && <Icon className="w-4 h-4 text-slate-600" />}
+                                <span className="text-sm text-slate-600">{item.name}</span>
+                              </div>
+                            )}
+                          </Draggable>
+                        );
+                      })}
+                      {provided.placeholder}
+                      <Button
+                        size="sm"
+                        onClick={() => setEditMode(false)}
+                        className="bg-green-600 hover:bg-green-700 mr-2"
+                      >
+                        סיום
+                      </Button>
+                    </nav>
+                  )}
+                </Droppable>
+              </DragDropContext>
+            ) : (
+              <nav className="hidden md:flex flex-wrap items-center gap-1 max-w-3xl mr-auto ml-4">
+                {menuItems.map((item) => {
+                  const Icon = iconMap[item.icon];
+                  const isActive = currentPageName === item.page;
+                  return (
+                    <Link
+                      key={item.page}
+                      to={createPageUrl(item.page)}
+                      className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all ${
+                        isActive
+                          ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-medium shadow-lg shadow-blue-500/30'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-blue-600'
+                      }`}
+                    >
+                      {Icon && <Icon className="w-4 h-4" />}
+                      <span className="text-sm">{item.name}</span>
+                    </Link>
+                  );
+                })}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setEditMode(true)}
+                  className="text-slate-400 hover:text-slate-600"
+                  title="סדר תפריט"
+                >
+                  <GripVertical className="w-4 h-4" />
+                </Button>
+                <NotificationBell />
+              </nav>
+            )}
 
             {/* Mobile Menu Button */}
             <Button
