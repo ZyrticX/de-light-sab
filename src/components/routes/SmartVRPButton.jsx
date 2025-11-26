@@ -92,7 +92,9 @@ export default function SmartVRPButton() {
           ...data.summary,
           stops: data.route?.stops || []
         });
+        setOpen(false);
         toast.success('המסלול החכם נוצר בהצלחה!');
+        window.location.reload();
       } else {
         const errorMsg = data.details || data.error || 'שגיאה באופטימיזציה';
         console.error('Smart VRP Error:', data);
