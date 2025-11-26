@@ -156,6 +156,18 @@ export default function RouteMap({ route }) {
               <Polyline positions={polylineCoords} color="#2563eb" weight={4} opacity={0.7} />
             )}
             
+            {/* דגל התחלה בנקודה הראשונה של המסלול */}
+            {polylineCoords.length > 0 && (
+              <Marker
+                position={polylineCoords[0]}
+                icon={createStartFlagIcon()}
+              >
+                <Popup>
+                  <div className="text-sm font-bold text-green-700">🚩 נקודת התחלה</div>
+                </Popup>
+              </Marker>
+            )}
+            
             {mapData.stops.map((stop) => (
               <Marker
                 key={stop.stop_number}
