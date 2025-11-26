@@ -58,8 +58,6 @@ export default function DriverPaymentCard({ driver, onClose }) {
     totalCash: driverRoutes.reduce((sum, r) => sum + (r.cash_collected || 0), 0)
   };
 
-  const baseSalary = (driver.daily_rate || 0) * stats.daysWorked;
-
   const [formData, setFormData] = useState({
     driver_id: driver.id,
     driver_name: driver.name,
@@ -68,28 +66,27 @@ export default function DriverPaymentCard({ driver, onClose }) {
     days_worked: stats.daysWorked,
     routes_completed: stats.routesCompleted,
     total_boxes_delivered: stats.totalBoxes,
-    base_salary: baseSalary,
+    base_salary: driver.daily_rate || 0,
     bonuses: 0,
     deductions: 0,
-    total_payment: baseSalary,
+    total_payment: (driver.daily_rate || 0) * stats.daysWorked,
     payment_status: 'ממתין',
     notes: ''
   });
 
-  // עדכון שכר בסיס כשמשתנים ימי עבודה
+  // עדכון ימי עבודה בלבד
   React.useEffect(() => {
-    const newBaseSalary = (driver.daily_rate || 0) * stats.daysWorked;
     setFormData(prev => ({ 
       ...prev, 
-      base_salary: newBaseSalary,
       days_worked: stats.daysWorked
     }));
-  }, [stats.daysWorked, driver.daily_rate]);
+  }, [stats.daysWorked]);
 
+  // חישוב תשלום סופי = שכר יומי × ימי עבודה + בונוסים - ניכויים
   React.useEffect(() => {
-    const total = (formData.base_salary || 0) + (formData.bonuses || 0) - (formData.deductions || 0);
+    const total = (formData.base_salary || 0) * stats.daysWorked + (formData.bonuses || 0) - (formData.deductions || 0);
     setFormData(prev => ({ ...prev, total_payment: total }));
-  }, [formData.base_salary, formData.bonuses, formData.deductions]);
+  }, [formData.base_salary, formData.bonuses, formData.deductions, stats.daysWorked]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
