@@ -87,77 +87,85 @@ export default function Layout({ children, currentPageName }) {
             </div>
 
             {/* Desktop Menu */}
-            {editMode ? (
-              <DragDropContext onDragEnd={handleDragEnd}>
-                <Droppable droppableId="menu" direction="horizontal">
-                  {(provided) => (
-                    <nav 
-                      className="hidden md:flex flex-wrap items-center gap-1 max-w-3xl mr-auto ml-4 bg-blue-50 p-2 rounded-xl border-2 border-dashed border-blue-300"
-                      {...provided.droppableProps}
-                      ref={provided.innerRef}
-                    >
-                      {menuItems.map((item, index) => {
-                        const Icon = iconMap[item.icon];
-                        return (
-                          <Draggable key={item.page} draggableId={item.page} index={index}>
-                            {(provided, snapshot) => (
-                              <div
-                                ref={provided.innerRef}
-                                {...provided.draggableProps}
-                                {...provided.dragHandleProps}
-                                className={`flex items-center gap-2 px-3 py-2 rounded-xl bg-white border-2 border-blue-200 cursor-grab active:cursor-grabbing ${snapshot.isDragging ? 'shadow-xl scale-105 z-50' : ''}`}
-                              >
-                                <GripVertical className="w-3 h-3 text-blue-400" />
-                                {Icon && <Icon className="w-4 h-4 text-slate-600" />}
-                                <span className="text-sm text-slate-600">{item.name}</span>
-                              </div>
-                            )}
-                          </Draggable>
-                        );
-                      })}
-                      {provided.placeholder}
-                      <Button
-                        size="sm"
-                        onClick={() => setEditMode(false)}
-                        className="bg-green-600 hover:bg-green-700 mr-2"
-                      >
-                        סיום
-                      </Button>
-                    </nav>
-                  )}
-                </Droppable>
-              </DragDropContext>
-            ) : (
-              <nav className="hidden md:flex flex-wrap items-center gap-1 max-w-3xl mr-auto ml-4">
-                {menuItems.map((item) => {
-                  const Icon = iconMap[item.icon];
-                  const isActive = currentPageName === item.page;
-                  return (
-                    <Link
-                      key={item.page}
-                      to={createPageUrl(item.page)}
-                      className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all ${
-                        isActive
-                          ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-medium shadow-lg shadow-blue-500/30'
-                          : 'text-slate-600 hover:bg-slate-100 hover:text-blue-600'
-                      }`}
-                    >
-                      {Icon && <Icon className="w-4 h-4" />}
-                      <span className="text-sm">{item.name}</span>
-                    </Link>
-                  );
-                })}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setEditMode(true)}
-                  className="text-slate-400 hover:text-slate-600"
-                  title="סדר תפריט"
-                >
-                  <GripVertical className="w-4 h-4" />
-                </Button>
-                <NotificationBell />
-              </nav>
+            <nav className="hidden md:flex flex-wrap items-center gap-1 max-w-3xl mr-auto ml-4">
+              {menuItems.map((item) => {
+                const Icon = iconMap[item.icon];
+                const isActive = currentPageName === item.page;
+                return (
+                  <Link
+                    key={item.page}
+                    to={createPageUrl(item.page)}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all ${
+                      isActive
+                        ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-medium shadow-lg shadow-blue-500/30'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-blue-600'
+                    }`}
+                  >
+                    {Icon && <Icon className="w-4 h-4" />}
+                    <span className="text-sm">{item.name}</span>
+                  </Link>
+                );
+              })}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setEditMode(true)}
+                className="text-slate-400 hover:text-slate-600"
+                title="סדר תפריט"
+              >
+                <GripVertical className="w-4 h-4" />
+              </Button>
+              <NotificationBell />
+            </nav>
+
+            {/* Menu Editor Modal */}
+            {editMode && (
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100]" onClick={() => setEditMode(false)}>
+                <div className="bg-white rounded-2xl shadow-2xl p-6 w-80 max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+                  <h3 className="text-lg font-bold mb-4 text-center">סדר את התפריט</h3>
+                  <DragDropContext onDragEnd={handleDragEnd}>
+                    <Droppable droppableId="menu-editor">
+                      {(provided) => (
+                        <div
+                          {...provided.droppableProps}
+                          ref={provided.innerRef}
+                          className="space-y-2"
+                        >
+                          {menuItems.map((item, index) => {
+                            const Icon = iconMap[item.icon];
+                            return (
+                              <Draggable key={item.page} draggableId={item.page} index={index}>
+                                {(provided, snapshot) => (
+                                  <div
+                                    ref={provided.innerRef}
+                                    {...provided.draggableProps}
+                                    {...provided.dragHandleProps}
+                                    className={`flex items-center gap-3 p-3 rounded-xl bg-slate-50 border-2 border-slate-200 cursor-grab active:cursor-grabbing ${snapshot.isDragging ? 'shadow-xl bg-white border-blue-400' : ''}`}
+                                  >
+                                    <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm font-bold">
+                                      {index + 1}
+                                    </span>
+                                    <GripVertical className="w-4 h-4 text-slate-400" />
+                                    {Icon && <Icon className="w-5 h-5 text-slate-600" />}
+                                    <span className="text-sm font-medium text-slate-700">{item.name}</span>
+                                  </div>
+                                )}
+                              </Draggable>
+                            );
+                          })}
+                          {provided.placeholder}
+                        </div>
+                      )}
+                    </Droppable>
+                  </DragDropContext>
+                  <Button
+                    onClick={() => setEditMode(false)}
+                    className="w-full mt-4 bg-green-600 hover:bg-green-700"
+                  >
+                    סיום
+                  </Button>
+                </div>
+              </div>
             )}
 
             {/* Mobile Menu Button */}
