@@ -133,6 +133,19 @@ export default function PaymentModal({ purchase, onClose }) {
     });
   };
 
+  const toggleInvoiceReceived = (index) => {
+    const newHistory = paymentHistory.map((payment, i) => {
+      if (i === index) {
+        return { ...payment, invoice_received: !payment.invoice_received };
+      }
+      return payment;
+    });
+
+    updateMutation.mutate({
+      payment_history: newHistory
+    });
+  };
+
   return (
     <Dialog open={true} onOpenChange={onClose}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
