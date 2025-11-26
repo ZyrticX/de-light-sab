@@ -2,8 +2,38 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { Button } from '@/components/ui/button';
-import { Save, RotateCcw, Loader2 } from 'lucide-react';
+import { Save, RotateCcw, Loader2, RefreshCw } from 'lucide-react';
+import { base44 } from '@/api/base44Client';
+import { toast } from 'sonner';
 import 'leaflet/dist/leaflet.css';
+
+// Decode Google polyline
+const decodePolyline = (encoded) => {
+  if (!encoded) return [];
+  const points = [];
+  let index = 0, lat = 0, lng = 0;
+  while (index < encoded.length) {
+    let b, shift = 0, result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
+    lat += dlat;
+    shift = 0;
+    result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
+    lng += dlng;
+    points.push([lat / 1e5, lng / 1e5]);
+  }
+  return points;
+};
 
 // Create numbered marker icon - clean circular design
 const createNumberedIcon = (number, isFirst, isLast, isSelected = false) => {
@@ -58,12 +88,47 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId }) 
   const [localStops, setLocalStops] = useState(stops || []);
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedStopIndex, setSelectedStopIndex] = useState(null);
+  const [routePolyline, setRoutePolyline] = useState(null);
+  const [loadingPolyline, setLoadingPolyline] = useState(false);
 
   useEffect(() => {
     setLocalStops(stops || []);
     setHasChanges(false);
     setSelectedStopIndex(null);
+    // Fetch polyline for initial stops
+    if (stops && stops.length >= 2) {
+      fetchRoutePolyline(stops);
+    }
   }, [stops]);
+
+  const fetchRoutePolyline = async (stopsToUse) => {
+    const validStops = stopsToUse.filter(s => s.latitude && s.longitude);
+    if (validStops.length < 2) {
+      setRoutePolyline(null);
+      return;
+    }
+
+    setLoadingPolyline(true);
+    try {
+      const response = await base44.functions.invoke('getRoutePolyline', {
+        stops: validStops.map(s => ({
+          latitude: s.latitude,
+          longitude: s.longitude
+        }))
+      });
+
+      if (response.data?.success && response.data?.polyline) {
+        setRoutePolyline(response.data.polyline);
+      } else {
+        setRoutePolyline(null);
+      }
+    } catch (error) {
+      console.error('Error fetching polyline:', error);
+      setRoutePolyline(null);
+    } finally {
+      setLoadingPolyline(false);
+    }
+  };
 
   // Swap two stops
   const swapStops = (fromIndex, toIndex) => {
@@ -77,6 +142,9 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId }) 
     setHasChanges(true);
     setSelectedStopIndex(null);
     onReorder(updatedStops);
+    
+    // Fetch new polyline for updated order
+    fetchRoutePolyline(updatedStops);
   };
 
   // Calculate center from stops
@@ -90,12 +158,16 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId }) 
     return [avgLat, avgLng];
   }, [localStops]);
 
-  // Create polyline from stops (direct lines between points)
+  // Decode polyline or fallback to direct lines
   const polylinePositions = useMemo(() => {
+    if (routePolyline) {
+      return decodePolyline(routePolyline);
+    }
+    // Fallback to direct lines if no polyline
     return (localStops || [])
       .filter(s => s.latitude && s.longitude)
       .map(s => [s.latitude, s.longitude]);
-  }, [localStops]);
+  }, [localStops, routePolyline]);
 
   const handleSave = () => {
     if (onSave) {
@@ -109,6 +181,15 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId }) 
     setHasChanges(false);
     setSelectedStopIndex(null);
     onReorder(stops || []);
+    // Refetch original polyline
+    if (stops && stops.length >= 2) {
+      fetchRoutePolyline(stops);
+    }
+  };
+
+  const handleRefreshPolyline = () => {
+    fetchRoutePolyline(localStops);
+    toast.success('קו המסלול עודכן');
   };
 
   const handleMarkerClick = (index) => {
@@ -159,18 +240,33 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId }) 
       )}
 
       {/* Action buttons */}
-      {hasChanges && (
-        <div className="flex gap-2 justify-end">
-          <Button variant="outline" size="sm" onClick={handleReset}>
-            <RotateCcw className="w-4 h-4 ml-1" />
-            בטל שינויים
-          </Button>
-          <Button size="sm" onClick={handleSave} className="bg-green-600 hover:bg-green-700">
-            <Save className="w-4 h-4 ml-1" />
-            שמור סדר חדש
-          </Button>
-        </div>
-      )}
+              <div className="flex gap-2 justify-end">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={handleRefreshPolyline}
+                  disabled={loadingPolyline}
+                >
+                  {loadingPolyline ? (
+                    <Loader2 className="w-4 h-4 ml-1 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-4 h-4 ml-1" />
+                  )}
+                  רענן קו מסלול
+                </Button>
+                {hasChanges && (
+                  <>
+                    <Button variant="outline" size="sm" onClick={handleReset}>
+                      <RotateCcw className="w-4 h-4 ml-1" />
+                      בטל שינויים
+                    </Button>
+                    <Button size="sm" onClick={handleSave} className="bg-green-600 hover:bg-green-700">
+                      <Save className="w-4 h-4 ml-1" />
+                      שמור סדר חדש
+                    </Button>
+                  </>
+                )}
+              </div>
 
       {/* Map */}
       <div className="h-[450px] rounded-lg overflow-hidden border-2 border-gray-300 shadow-lg">
@@ -185,18 +281,25 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId }) 
           />
           <MapCenter center={center} zoom={10} />
 
-          {/* Route line - dashed to show it's editable */}
-          {polylinePositions.length > 1 && (
-            <Polyline
-              positions={polylinePositions}
-              pathOptions={{
-                color: hasChanges ? '#f59e0b' : '#3b82f6',
-                weight: 4,
-                opacity: 0.7,
-                dashArray: '10, 6'
-              }}
-            />
-          )}
+          {/* Route line - solid when from Google, dashed when loading/fallback */}
+                        {polylinePositions.length > 1 && (
+                          <Polyline
+                            positions={polylinePositions}
+                            pathOptions={{
+                              color: hasChanges ? '#f59e0b' : '#3b82f6',
+                              weight: routePolyline ? 5 : 3,
+                              opacity: 0.8,
+                              dashArray: routePolyline ? undefined : '10, 6'
+                            }}
+                          />
+                        )}
+
+                        {loadingPolyline && (
+                          <div className="absolute top-2 left-2 z-[1000] bg-white px-3 py-1 rounded-full shadow text-sm flex items-center gap-2">
+                            <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                            טוען מסלול...
+                          </div>
+                        )}
 
           {/* Stop markers */}
           {localStops.map((stop, index) => {
