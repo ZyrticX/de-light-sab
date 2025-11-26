@@ -59,6 +59,20 @@ const createNumberIcon = (number) => {
   });
 };
 
+// אייקון דגל לנקודת התחלה
+const createStartFlagIcon = () => {
+  return L.divIcon({
+    html: `<div style="position: relative;">
+      <div style="width: 6px; height: 40px; background: #1e40af; border-radius: 2px;"></div>
+      <div style="position: absolute; top: 0; left: 6px; width: 0; height: 0; border-left: 30px solid #10b981; border-top: 12px solid transparent; border-bottom: 12px solid transparent;"></div>
+      <div style="position: absolute; top: 3px; left: 10px; color: white; font-size: 10px; font-weight: bold;">התחלה</div>
+    </div>`,
+    className: '',
+    iconSize: [40, 45],
+    iconAnchor: [3, 40],
+  });
+};
+
 export default function RouteMap({ route }) {
   const { data: mapData, isLoading } = useQuery({
     queryKey: ['routeMapData', route?.id],
