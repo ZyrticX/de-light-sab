@@ -4,8 +4,9 @@ import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Wallet, Calendar, TrendingUp, DollarSign, Plus, Trash2 } from 'lucide-react';
+import { Wallet, Calendar, TrendingUp, DollarSign, Plus, Trash2, Edit } from 'lucide-react';
 import DriverPaymentCard from '../components/drivers/DriverPaymentCard';
+import EditPaymentModal from '../components/drivers/EditPaymentModal';
 import { toast } from 'sonner';
 
 export default function DriverPayments() {
