@@ -198,9 +198,15 @@ export default function RouteMap({ route }) {
             />
             <MapCenter center={center} zoom={zoom} />
             
-            {polylineCoords.length > 0 && (
-              <Polyline positions={polylineCoords} color="#2563eb" weight={4} opacity={0.7} />
-            )}
+            {/* קטעים שנסענו פעם אחת - כחול */}
+            {uniqueSegments.map((segment, idx) => (
+              <Polyline key={`unique-${idx}`} positions={segment} color="#2563eb" weight={4} opacity={0.8} />
+            ))}
+            
+            {/* קטעים כפולים (נסיעה הלוך וחזור) - כתום */}
+            {overlappingSegments.map((segment, idx) => (
+              <Polyline key={`overlap-${idx}`} positions={segment} color="#f97316" weight={6} opacity={0.9} />
+            ))}
             
             {/* דגל התחלה בנקודה הראשונה של המסלול */}
             {polylineCoords.length > 0 && (
