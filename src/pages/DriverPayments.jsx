@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 export default function DriverPayments() {
   const [selectedDriver, setSelectedDriver] = useState(null);
   const [showCard, setShowCard] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(null);
   const queryClient = useQueryClient();
 
   const { data: drivers = [] } = useQuery({
