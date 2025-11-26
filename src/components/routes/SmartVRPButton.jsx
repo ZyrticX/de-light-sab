@@ -8,9 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Brain, Loader2, MapPin, Clock, Route, List, Search, Package } from 'lucide-react';
+import { Brain, Loader2, MapPin, Clock, Route, List, Search, Package, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import CityAutocomplete from '../common/CityAutocomplete';
+import { useOccupiedBranches, isBranchOccupied } from './useOccupiedBranches';
 
 
 export default function SmartVRPButton() {
@@ -24,6 +25,8 @@ export default function SmartVRPButton() {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('branches');
   const [result, setResult] = useState(null);
+
+  const { occupiedBranches, isLoading: occupiedLoading } = useOccupiedBranches();
 
   const { data: drivers = [] } = useQuery({
     queryKey: ['drivers'],
@@ -43,6 +46,7 @@ export default function SmartVRPButton() {
       address: branch.address,
       city: branch.city,
       region: branch.region || customer.region || "לא ידוע",
+      isOccupied: isBranchOccupied(occupiedBranches, customer.name, branch.branch_name)
     }))
   ).filter(b => b.address && b.city);
 
@@ -102,7 +106,11 @@ export default function SmartVRPButton() {
     }
   });
 
-  const toggleBranch = (branchId) => {
+  const toggleBranch = (branchId, isOccupied) => {
+    if (isOccupied) {
+      toast.error('סניף זה כבר משויך למסלול פעיל');
+      return;
+    }
     setSelectedBranches(prev =>
       prev.includes(branchId)
         ? prev.filter(id => id !== branchId)
@@ -270,21 +278,36 @@ export default function SmartVRPButton() {
                     ).map(branch => (
                       <div
                         key={branch.id}
-                        className="flex items-start gap-2 p-2 border rounded-lg hover:bg-gray-50"
+                        className={`flex items-start gap-2 p-2 border rounded-lg ${
+                          branch.isOccupied 
+                            ? 'bg-red-50 border-red-200 opacity-60' 
+                            : 'hover:bg-gray-50'
+                        }`}
                       >
                         <Checkbox
                           checked={selectedBranches.includes(branch.id)}
-                          onCheckedChange={() => toggleBranch(branch.id)}
+                          onCheckedChange={() => toggleBranch(branch.id, branch.isOccupied)}
                           className="mt-1"
+                          disabled={branch.isOccupied}
                         />
                         <div 
-                          className="flex-1 space-y-1 cursor-pointer"
-                          onClick={() => toggleBranch(branch.id)}
+                          className={`flex-1 space-y-1 ${branch.isOccupied ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                          onClick={() => !branch.isOccupied && toggleBranch(branch.id, branch.isOccupied)}
                         >
-                          <p className="font-medium text-sm">{branch.customer_name} - {branch.branch_name}</p>
+                          <div className="flex items-center gap-2">
+                            <p className={`font-medium text-sm ${branch.isOccupied ? 'text-gray-400' : ''}`}>
+                              {branch.customer_name} - {branch.branch_name}
+                            </p>
+                            {branch.isOccupied && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">
+                                <AlertCircle className="w-3 h-3" />
+                                במסלול פעיל
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-gray-500">{branch.address}, {branch.city}</p>
                         </div>
-                        {selectedBranches.includes(branch.id) && (
+                        {selectedBranches.includes(branch.id) && !branch.isOccupied && (
                           <div className="flex items-center gap-1">
                             <Package className="w-4 h-4 text-gray-400" />
                             <Input
@@ -338,21 +361,36 @@ export default function SmartVRPButton() {
                             {cityBranches.map(branch => (
                               <div
                                 key={branch.id}
-                                className="flex items-start gap-2 p-2 border rounded-lg hover:bg-gray-50"
+                                className={`flex items-start gap-2 p-2 border rounded-lg ${
+                                  branch.isOccupied 
+                                    ? 'bg-red-50 border-red-200 opacity-60' 
+                                    : 'hover:bg-gray-50'
+                                }`}
                               >
                                 <Checkbox
                                   checked={selectedBranches.includes(branch.id)}
-                                  onCheckedChange={() => toggleBranch(branch.id)}
+                                  onCheckedChange={() => toggleBranch(branch.id, branch.isOccupied)}
                                   className="mt-1"
+                                  disabled={branch.isOccupied}
                                 />
                                 <div 
-                                  className="flex-1 space-y-1 cursor-pointer"
-                                  onClick={() => toggleBranch(branch.id)}
+                                  className={`flex-1 space-y-1 ${branch.isOccupied ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                                  onClick={() => !branch.isOccupied && toggleBranch(branch.id, branch.isOccupied)}
                                 >
-                                  <p className="font-medium text-sm">{branch.customer_name} - {branch.branch_name}</p>
+                                  <div className="flex items-center gap-2">
+                                    <p className={`font-medium text-sm ${branch.isOccupied ? 'text-gray-400' : ''}`}>
+                                      {branch.customer_name} - {branch.branch_name}
+                                    </p>
+                                    {branch.isOccupied && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">
+                                        <AlertCircle className="w-3 h-3" />
+                                        במסלול
+                                      </span>
+                                    )}
+                                  </div>
                                   <p className="text-xs text-gray-500">{branch.address}</p>
                                 </div>
-                                {selectedBranches.includes(branch.id) && (
+                                {selectedBranches.includes(branch.id) && !branch.isOccupied && (
                                   <div className="flex items-center gap-1">
                                     <Package className="w-4 h-4 text-gray-400" />
                                     <Input
