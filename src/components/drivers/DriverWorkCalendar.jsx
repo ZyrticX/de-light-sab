@@ -208,30 +208,61 @@ export default function DriverWorkCalendar({ driver }) {
             const config = log ? statusConfig[log.status] : null;
             const Icon = config?.icon;
             const isToday = date.toDateString() === new Date().toDateString();
+            const dateKey = date.toISOString().split('T')[0];
             
             return (
-              <button
-                key={idx}
-                onClick={() => toggleDayStatus(date, log?.status)}
-                className={`
-                  aspect-square p-2 rounded-lg border-2 transition-all relative
-                  ${config ? config.color : 'bg-white border-gray-200 hover:border-gray-300'}
-                  ${isToday ? 'ring-2 ring-blue-500' : ''}
-                `}
-              >
-                <div className="text-sm font-medium">
-                  {date.getDate()}
-                </div>
-                {Icon && (
-                  <Icon className="w-3 h-3 absolute bottom-1 right-1" />
-                )}
-              </button>
+              <Popover key={idx} open={openPopover === dateKey} onOpenChange={(open) => setOpenPopover(open ? dateKey : null)}>
+                <PopoverTrigger asChild>
+                  <button
+                    className={`
+                      aspect-square p-2 rounded-lg border-2 transition-all relative
+                      ${config ? config.color : 'bg-white border-gray-200 hover:border-gray-300'}
+                      ${isToday ? 'ring-2 ring-blue-500' : ''}
+                    `}
+                  >
+                    <div className="text-sm font-medium">
+                      {date.getDate()}
+                    </div>
+                    {Icon && (
+                      <Icon className="w-3 h-3 absolute bottom-1 right-1" />
+                    )}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent className="w-48 p-2" align="center">
+                  <div className="space-y-1">
+                    <p className="text-xs text-gray-500 text-center mb-2 font-medium">
+                      {date.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'short' })}
+                    </p>
+                    {Object.entries(statusConfig).map(([status, cfg]) => {
+                      const StatusIcon = cfg.icon;
+                      const isSelected = log?.status === status;
+                      return (
+                        <button
+                          key={status}
+                          onClick={() => setDayStatus(date, status)}
+                          className={`
+                            w-full flex items-center gap-2 px-3 py-2 rounded-lg transition-all text-sm
+                            ${isSelected 
+                              ? `${cfg.bgColor} text-white font-medium` 
+                              : 'hover:bg-gray-100'
+                            }
+                          `}
+                        >
+                          <StatusIcon className="w-4 h-4" />
+                          <span>{cfg.label}</span>
+                          {isSelected && <CheckCircle className="w-4 h-4 mr-auto" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </PopoverContent>
+              </Popover>
             );
           })}
         </div>
 
         <p className="text-xs text-gray-500 text-center">
-          לחץ על יום כדי לסמן: עבד → חופש → מחלה → היעדרות → (ריק)
+          לחץ על יום כדי לבחור סטטוס
         </p>
       </CardContent>
     </Card>
