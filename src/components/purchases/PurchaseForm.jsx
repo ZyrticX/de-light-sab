@@ -30,6 +30,10 @@ export default function PurchaseForm({ purchase, onClose }) {
     queryFn: () => base44.entities.PriceClosing.list(),
   });
 
+  // רשימת ספקים ייחודיים מסגירות מחירים
+  const suppliersFromClosings = [...new Set(priceClosings.map(c => c.supplier_name).filter(Boolean))];
+  const [isCustomSupplier, setIsCustomSupplier] = useState(false);
+
   // פונקציה למציאת מחיר סגירה לפי תאריך הרכישה
   const findPriceClosingForProduct = (productName, supplierName, purchaseDate) => {
     if (!purchaseDate || !productName) return null;
