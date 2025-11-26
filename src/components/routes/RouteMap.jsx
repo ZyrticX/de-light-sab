@@ -38,6 +38,49 @@ function decodePolyline(encoded) {
   return poly;
 }
 
+// פונקציה לזיהוי קטעים כפולים במסלול
+function findOverlappingSegments(coords, threshold = 0.0003) {
+  const uniqueSegments = []; // קטעים שנסענו פעם אחת (כחול)
+  const overlappingSegments = []; // קטעים שנסענו יותר מפעם אחת (כתום)
+  
+  const visitedPoints = new Map(); // מפה לזיהוי נקודות שכבר ביקרנו בהן
+  
+  // עוברים על כל הנקודות ובודקים אם יש קרבה לנקודות קודמות
+  for (let i = 0; i < coords.length - 1; i++) {
+    const start = coords[i];
+    const end = coords[i + 1];
+    const segmentKey = `${Math.round(start[0] * 10000)},${Math.round(start[1] * 10000)}-${Math.round(end[0] * 10000)},${Math.round(end[1] * 10000)}`;
+    const reverseKey = `${Math.round(end[0] * 10000)},${Math.round(end[1] * 10000)}-${Math.round(start[0] * 10000)},${Math.round(start[1] * 10000)}`;
+    
+    // בודקים אם הקטע או הקטע ההפוך כבר קיימים
+    let isOverlapping = false;
+    
+    for (let j = 0; j < i - 1; j++) {
+      const prevStart = coords[j];
+      const prevEnd = coords[j + 1];
+      
+      // בודקים קרבה בין הנקודות
+      const startClose = Math.abs(start[0] - prevStart[0]) < threshold && Math.abs(start[1] - prevStart[1]) < threshold;
+      const endClose = Math.abs(end[0] - prevEnd[0]) < threshold && Math.abs(end[1] - prevEnd[1]) < threshold;
+      const startCloseReverse = Math.abs(start[0] - prevEnd[0]) < threshold && Math.abs(start[1] - prevEnd[1]) < threshold;
+      const endCloseReverse = Math.abs(end[0] - prevStart[0]) < threshold && Math.abs(end[1] - prevStart[1]) < threshold;
+      
+      if ((startClose && endClose) || (startCloseReverse && endCloseReverse)) {
+        isOverlapping = true;
+        break;
+      }
+    }
+    
+    if (isOverlapping) {
+      overlappingSegments.push([start, end]);
+    } else {
+      uniqueSegments.push([start, end]);
+    }
+  }
+  
+  return { uniqueSegments, overlappingSegments };
+}
+
 // רכיב עזר להזזת המפה למרכז
 function MapCenter({ center, zoom }) {
   const map = useMap();
