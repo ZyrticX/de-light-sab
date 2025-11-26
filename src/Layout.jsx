@@ -120,8 +120,8 @@ export default function Layout({ children, currentPageName }) {
 
             {/* Menu Editor Modal */}
             {editMode && (
-              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999] p-4" onClick={() => setEditMode(false)}>
-                <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-4xl w-full max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+              <div className="fixed inset-0 bg-black/50 flex items-start justify-center z-[9999] p-4 pt-20 overflow-y-auto" onClick={() => setEditMode(false)}>
+                <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-4xl w-full" onClick={e => e.stopPropagation()}>
                   <h3 className="text-lg font-bold mb-4 text-center">סדר את התפריט</h3>
                   <DragDropContext onDragEnd={handleDragEnd}>
                     <Droppable droppableId="menu-editor" direction="horizontal">
