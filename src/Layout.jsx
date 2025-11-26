@@ -121,15 +121,15 @@ export default function Layout({ children, currentPageName }) {
             {/* Menu Editor Modal */}
             {editMode && (
               <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999] p-4" onClick={() => setEditMode(false)}>
-                <div className="bg-white rounded-2xl shadow-2xl p-6 w-80 max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+                <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-4xl w-full max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
                   <h3 className="text-lg font-bold mb-4 text-center">סדר את התפריט</h3>
                   <DragDropContext onDragEnd={handleDragEnd}>
-                    <Droppable droppableId="menu-editor">
+                    <Droppable droppableId="menu-editor" direction="horizontal">
                       {(provided) => (
                         <div
                           {...provided.droppableProps}
                           ref={provided.innerRef}
-                          className="space-y-2"
+                          className="flex flex-wrap gap-2 justify-center"
                         >
                           {menuItems.map((item, index) => {
                             const Icon = iconMap[item.icon];
@@ -140,13 +140,13 @@ export default function Layout({ children, currentPageName }) {
                                     ref={provided.innerRef}
                                     {...provided.draggableProps}
                                     {...provided.dragHandleProps}
-                                    className={`flex items-center gap-3 p-3 rounded-xl bg-slate-50 border-2 border-slate-200 cursor-grab active:cursor-grabbing ${snapshot.isDragging ? 'shadow-xl bg-white border-blue-400' : ''}`}
+                                    className={`flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border-2 border-slate-200 cursor-grab active:cursor-grabbing ${snapshot.isDragging ? 'shadow-xl bg-white border-blue-400 scale-105' : ''}`}
                                   >
-                                    <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm font-bold">
+                                    <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-xs font-bold">
                                       {index + 1}
                                     </span>
-                                    <GripVertical className="w-4 h-4 text-slate-400" />
-                                    {Icon && <Icon className="w-5 h-5 text-slate-600" />}
+                                    <GripVertical className="w-3 h-3 text-slate-400" />
+                                    {Icon && <Icon className="w-4 h-4 text-slate-600" />}
                                     <span className="text-sm font-medium text-slate-700">{item.name}</span>
                                   </div>
                                 )}
