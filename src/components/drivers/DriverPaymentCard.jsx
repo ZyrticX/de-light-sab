@@ -202,11 +202,11 @@ export default function DriverPaymentCard({ driver, onClose }) {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
-                <Label>שכר יומי (₪{driver.daily_rate || 0} × {stats.daysWorked} ימים)</Label>
+                <Label>שכר יומי</Label>
                 <Input
                   type="number"
                   value={formData.base_salary}
-                  onChange={(e) => setFormData({...formData, base_salary: parseFloat(e.target.value)})}
+                  onChange={(e) => setFormData({...formData, base_salary: parseFloat(e.target.value) || 0})}
                 />
               </div>
 
