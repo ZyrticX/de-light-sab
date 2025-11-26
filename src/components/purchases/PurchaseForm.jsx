@@ -73,8 +73,16 @@ export default function PurchaseForm({ purchase, onClose }) {
       const product = products.find(p => p.id === value);
       if (product) {
         newItems[index].product_name = product.name;
-        newItems[index].purchase_price = product.purchase_price || 0;
         newItems[index].unit = product.unit;
+        
+        // קודם מנסים למצוא מחיר מסגירת מחירים לאותו שבוע
+        const closingPrice = findPriceClosingForProduct(product.name, formData.supplier_name, formData.purchase_date);
+        if (closingPrice) {
+          newItems[index].purchase_price = closingPrice;
+        } else {
+          // אם אין סגירת מחיר, לוקחים את מחיר הרכש של המוצר
+          newItems[index].purchase_price = product.purchase_price || 0;
+        }
       }
     }
     
