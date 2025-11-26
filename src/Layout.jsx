@@ -12,19 +12,20 @@ export default function Layout({ children, currentPageName }) {
   const [isOpen, setIsOpen] = useState(false);
 
   const menuItems = [
-    { name: 'Dashboard', icon: Home, page: 'Dashboard' },
-    { name: 'מוצרים', icon: Apple, page: 'Products' },
-    { name: 'לקוחות', icon: Users, page: 'Customers' },
-    { name: 'הזמנות', icon: ShoppingCart, page: 'Orders' },
-    { name: 'נהגים', icon: Truck, page: 'Drivers' },
-    { name: 'נקודות העמסה', icon: Package, page: 'LoadingPoints' },
-    { name: 'מסלולים', icon: Menu, page: 'RoutePlanning' },
-    { name: 'אפליקציית נהג', icon: Navigation, page: 'DriverApp' },
-    { name: 'כרטיסי נהגים', icon: BarChart3, page: 'DriverPayments' },
-    { name: 'רכש', icon: ShoppingBag, page: 'Purchases' },
-    { name: 'פחת', icon: AlertTriangle, page: 'Wastage' },
-    { name: 'דוחות', icon: BarChart3, page: 'Reports' },
-  ];
+            { name: 'Dashboard', icon: Home, page: 'Dashboard' },
+            { name: 'מוצרים', icon: Apple, page: 'Products' },
+            { name: 'לקוחות', icon: Users, page: 'Customers' },
+            { name: 'הזמנות', icon: ShoppingCart, page: 'Orders' },
+            { name: 'נהגים', icon: Truck, page: 'Drivers' },
+            { name: 'נקודות העמסה', icon: Package, page: 'LoadingPoints' },
+            { name: 'מסלולים', icon: Menu, page: 'RoutePlanning' },
+            { name: 'אפליקציית נהג', icon: Navigation, page: 'DriverApp' },
+            { name: 'כרטיסי נהגים', icon: BarChart3, page: 'DriverPayments' },
+            { name: 'רכש', icon: ShoppingBag, page: 'Purchases' },
+            { name: 'סגירות מחירים', icon: ShoppingBag, page: 'PriceClosings' },
+            { name: 'פחת', icon: AlertTriangle, page: 'Wastage' },
+            { name: 'דוחות', icon: BarChart3, page: 'Reports' },
+          ];
 
   return (
     <div dir="rtl" className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
