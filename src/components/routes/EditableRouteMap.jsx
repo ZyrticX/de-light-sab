@@ -340,35 +340,7 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId }) 
             );
           })}
           
-          {/* Draw arrows on the route line - updates in real-time */}
-          {polylinePositions.length > 1 && polylinePositions.slice(0, -1).map((pos, idx) => {
-            const nextPos = polylinePositions[idx + 1];
-            const midLat = (pos[0] + nextPos[0]) / 2;
-            const midLng = (pos[1] + nextPos[1]) / 2;
-            
-            // Calculate angle for arrow
-            const angle = Math.atan2(nextPos[0] - pos[0], nextPos[1] - pos[1]) * 180 / Math.PI;
-            
-            return (
-              <Marker
-                key={`arrow-${polylineKey}-${idx}`}
-                position={[midLat, midLng]}
-                icon={L.divIcon({
-                  className: 'route-arrow',
-                  html: `<div style="
-                    transform: rotate(${-angle + 90}deg);
-                    color: #3b82f6;
-                    font-size: 20px;
-                    font-weight: bold;
-                    text-shadow: 0 0 3px white;
-                  ">➤</div>`,
-                  iconSize: [24, 24],
-                  iconAnchor: [12, 12]
-                })}
-                interactive={false}
-              />
-            );
-          })}
+
         </MapContainer>
       </div>
 
