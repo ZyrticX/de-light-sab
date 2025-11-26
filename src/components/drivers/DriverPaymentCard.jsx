@@ -257,7 +257,12 @@ export default function DriverPaymentCard({ driver, onClose }) {
 
             <div className="bg-green-50 border-2 border-green-200 p-4 rounded-lg">
               <div className="flex justify-between items-center">
-                <span className="text-lg font-medium">תשלום סופי:</span>
+                <div>
+                  <span className="text-lg font-medium">תשלום סופי:</span>
+                  <p className="text-xs text-gray-500">
+                    ₪{formData.base_salary} × {stats.daysWorked} ימים + ₪{formData.bonuses || 0} - ₪{formData.deductions || 0}
+                  </p>
+                </div>
                 <span className="text-3xl font-bold text-green-600">
                   ₪{formData.total_payment?.toLocaleString()}
                 </span>
