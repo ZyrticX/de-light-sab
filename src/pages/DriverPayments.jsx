@@ -180,6 +180,13 @@ export default function DriverPayments() {
                   </div>
                   <Button
                     size="sm"
+                    variant="outline"
+                    onClick={() => setEditingPayment(payment)}
+                  >
+                    <Edit className="w-3 h-3" />
+                  </Button>
+                  <Button
+                    size="sm"
                     variant="destructive"
                     onClick={() => {
                       if (confirm('למחוק את התשלום?')) {
