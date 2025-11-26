@@ -128,7 +128,16 @@ export default function DriverPayments() {
                           ₪{pendingPayment.total_payment?.toLocaleString()}
                         </p>
                       </div>
-                      <Wallet className="w-8 h-8 text-yellow-500" />
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setEditingPayment(pendingPayment)}
+                        >
+                          <Edit className="w-4 h-4 text-yellow-600" />
+                        </Button>
+                        <Wallet className="w-8 h-8 text-yellow-500" />
+                      </div>
                     </div>
                   </div>
                 )}
