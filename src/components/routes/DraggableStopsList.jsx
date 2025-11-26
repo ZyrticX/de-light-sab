@@ -3,7 +3,7 @@ import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { GripVertical, Trash2, MapPin, Package, Phone } from 'lucide-react';
+import { GripVertical, Trash2, MapPin, Package, CheckCircle } from 'lucide-react';
 
 export default function DraggableStopsList({ stops, onReorder, onUpdateStop, onRemoveStop }) {
   const handleDragEnd = (result) => {
@@ -90,18 +90,20 @@ export default function DraggableStopsList({ stops, onReorder, onUpdateStop, onR
                                 <Input
                                   type="number"
                                   min="0"
-                                  placeholder="קרטונים"
+                                  placeholder="קרטונים מתוכננים"
                                   value={stop.boxes_planned || ''}
                                   onChange={(e) => onUpdateStop(index, 'boxes_planned', parseInt(e.target.value) || 0)}
                                   className="h-8 text-sm"
                                 />
                               </div>
                               <div className="flex items-center gap-2">
-                                <Phone className="w-4 h-4 text-green-500" />
+                                <CheckCircle className="w-4 h-4 text-green-500" />
                                 <Input
-                                  placeholder="טלפון"
-                                  value={stop.phone || ''}
-                                  onChange={(e) => onUpdateStop(index, 'phone', e.target.value)}
+                                  type="number"
+                                  min="0"
+                                  placeholder="קרטונים חולקו"
+                                  value={stop.boxes_delivered || ''}
+                                  onChange={(e) => onUpdateStop(index, 'boxes_delivered', parseInt(e.target.value) || 0)}
                                   className="h-8 text-sm"
                                 />
                               </div>
