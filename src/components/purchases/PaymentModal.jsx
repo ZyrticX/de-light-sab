@@ -6,13 +6,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
-import { CreditCard, Calendar, Trash2 } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { CreditCard, Calendar, Trash2, Upload, FileText, Building2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function PaymentModal({ purchase, onClose }) {
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
+  const [paymentBank, setPaymentBank] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
   const [paymentNotes, setPaymentNotes] = useState('');
+  const [attachments, setAttachments] = useState([]);
+  const [uploading, setUploading] = useState(false);
 
   const queryClient = useQueryClient();
 
@@ -33,6 +38,30 @@ export default function PaymentModal({ purchase, onClose }) {
     }
   });
 
+  const handleFileUpload = async (e) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    setUploading(true);
+    try {
+      const uploadedUrls = [];
+      for (const file of files) {
+        const result = await base44.integrations.Core.UploadFile({ file });
+        uploadedUrls.push(result.file_url);
+      }
+      setAttachments(prev => [...prev, ...uploadedUrls]);
+      toast.success(`${files.length} קבצים הועלו בהצלחה`);
+    } catch (error) {
+      toast.error('שגיאה בהעלאת הקובץ');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const removeAttachment = (index) => {
+    setAttachments(prev => prev.filter((_, i) => i !== index));
+  };
+
   const handleAddPayment = () => {
     const amount = parseFloat(paymentAmount);
     if (!amount || amount <= 0) {
@@ -47,6 +76,9 @@ export default function PaymentModal({ purchase, onClose }) {
     const newPayment = {
       date: paymentDate,
       amount: amount,
+      bank: paymentBank || undefined,
+      reference: paymentReference || undefined,
+      attachments: attachments.length > 0 ? attachments : undefined,
       notes: paymentNotes
     };
 
@@ -66,6 +98,13 @@ export default function PaymentModal({ purchase, onClose }) {
       remaining_debt: newRemainingDebt,
       payment_status: newStatus
     });
+
+    // Reset form
+    setPaymentAmount('');
+    setPaymentBank('');
+    setPaymentReference('');
+    setPaymentNotes('');
+    setAttachments([]);
   };
 
   const handleDeletePayment = (index) => {
@@ -154,6 +193,31 @@ export default function PaymentModal({ purchase, onClose }) {
                     />
                   </div>
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">בנק</Label>
+                    <Select value={paymentBank} onValueChange={setPaymentBank}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="בחר בנק" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="לאומי">לאומי</SelectItem>
+                        <SelectItem value="דיסקונט">דיסקונט</SelectItem>
+                        <SelectItem value="מזרחי">מזרחי</SelectItem>
+                        <SelectItem value="הפועלים">הפועלים</SelectItem>
+                        <SelectItem value="אחר">אחר</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">אסמכתא</Label>
+                    <Input
+                      placeholder="מספר אסמכתא"
+                      value={paymentReference}
+                      onChange={(e) => setPaymentReference(e.target.value)}
+                    />
+                  </div>
+                </div>
                 <div className="space-y-1">
                   <Label className="text-xs">הערות</Label>
                   <Input
@@ -162,10 +226,55 @@ export default function PaymentModal({ purchase, onClose }) {
                     onChange={(e) => setPaymentNotes(e.target.value)}
                   />
                 </div>
+                
+                {/* File Upload */}
+                <div className="space-y-2">
+                  <Label className="text-xs">חשבונית / צילום מסך</Label>
+                  <div className="flex gap-2">
+                    <label className="flex-1">
+                      <div className="flex items-center justify-center gap-2 p-3 border-2 border-dashed rounded-lg cursor-pointer hover:bg-gray-50 transition-colors">
+                        {uploading ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                        ) : (
+                          <Upload className="w-4 h-4 text-gray-400" />
+                        )}
+                        <span className="text-sm text-gray-500">
+                          {uploading ? 'מעלה...' : 'העלה קובץ'}
+                        </span>
+                      </div>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf"
+                        className="hidden"
+                        onChange={handleFileUpload}
+                        disabled={uploading}
+                      />
+                    </label>
+                  </div>
+                  {attachments.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {attachments.map((url, index) => (
+                        <div key={index} className="flex items-center gap-1 px-2 py-1 bg-blue-50 rounded text-xs">
+                          <FileText className="w-3 h-3 text-blue-600" />
+                          <span className="text-blue-700">קובץ {index + 1}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeAttachment(index)}
+                            className="text-red-500 hover:text-red-700 mr-1"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <Button 
                   onClick={handleAddPayment} 
                   className="w-full bg-green-600 hover:bg-green-700"
-                  disabled={updateMutation.isPending}
+                  disabled={updateMutation.isPending || uploading}
                 >
                   הוסף תשלום
                 </Button>
@@ -182,19 +291,50 @@ export default function PaymentModal({ purchase, onClose }) {
             {paymentHistory.length > 0 ? (
               <div className="space-y-2 max-h-48 overflow-y-auto">
                 {paymentHistory.map((payment, index) => (
-                  <div key={index} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg border">
-                    <div>
-                      <p className="font-medium text-green-600">₪{payment.amount.toLocaleString()}</p>
-                      <p className="text-xs text-gray-500">{payment.date}</p>
-                      {payment.notes && <p className="text-xs text-gray-400">{payment.notes}</p>}
+                  <div key={index} className="p-3 bg-gray-50 rounded-lg border space-y-2">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <p className="font-medium text-green-600">₪{payment.amount.toLocaleString()}</p>
+                        <p className="text-xs text-gray-500">{payment.date}</p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleDeletePayment(index)}
+                      >
+                        <Trash2 className="w-4 h-4 text-red-500" />
+                      </Button>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleDeletePayment(index)}
-                    >
-                      <Trash2 className="w-4 h-4 text-red-500" />
-                    </Button>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {payment.bank && (
+                        <span className="flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 rounded">
+                          <Building2 className="w-3 h-3" />
+                          {payment.bank}
+                        </span>
+                      )}
+                      {payment.reference && (
+                        <span className="px-2 py-0.5 bg-purple-100 text-purple-700 rounded">
+                          אסמכתא: {payment.reference}
+                        </span>
+                      )}
+                    </div>
+                    {payment.attachments && payment.attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {payment.attachments.map((url, i) => (
+                          <a
+                            key={i}
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs hover:bg-green-200"
+                          >
+                            <FileText className="w-3 h-3" />
+                            קובץ {i + 1}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                    {payment.notes && <p className="text-xs text-gray-400">{payment.notes}</p>}
                   </div>
                 ))}
               </div>
