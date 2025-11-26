@@ -90,10 +90,40 @@ export default function DriverWorkCalendar({ driver }) {
   };
 
   const statusConfig = {
-    'עבד': { icon: CheckCircle, color: 'bg-green-100 text-green-700 border-green-300', label: 'עבד' },
-    'חופש': { icon: XCircle, color: 'bg-blue-100 text-blue-700 border-blue-300', label: 'חופש' },
-    'מחלה': { icon: AlertCircle, color: 'bg-red-100 text-red-700 border-red-300', label: 'מחלה' },
-    'היעדרות': { icon: MinusCircle, color: 'bg-gray-100 text-gray-700 border-gray-300', label: 'היעדרות' }
+    'עבד': { icon: Briefcase, color: 'bg-green-100 text-green-700 border-green-300', bgColor: 'bg-green-500', label: 'עבד' },
+    'חופש': { icon: Palmtree, color: 'bg-blue-100 text-blue-700 border-blue-300', bgColor: 'bg-blue-500', label: 'חופש' },
+    'מחלה': { icon: Thermometer, color: 'bg-red-100 text-red-700 border-red-300', bgColor: 'bg-red-500', label: 'מחלה' },
+    'היעדרות': { icon: UserX, color: 'bg-gray-100 text-gray-700 border-gray-300', bgColor: 'bg-gray-500', label: 'היעדרות' }
+  };
+
+  const [openPopover, setOpenPopover] = useState(null);
+
+  const setDayStatus = (date, status) => {
+    const dateStr = date.toISOString().split('T')[0];
+    const existingLog = getLogForDate(date);
+    
+    if (existingLog) {
+      if (status === null) {
+        // מחיקת הרשומה - נשאיר ריק
+        updateLogMutation.mutate({
+          id: existingLog.id,
+          data: { status: 'היעדרות' }
+        });
+      } else {
+        updateLogMutation.mutate({
+          id: existingLog.id,
+          data: { status }
+        });
+      }
+    } else if (status) {
+      createLogMutation.mutate({
+        driver_id: driver.id,
+        driver_name: driver.name,
+        date: dateStr,
+        status
+      });
+    }
+    setOpenPopover(null);
   };
 
   const monthStats = {
