@@ -38,65 +38,79 @@ function decodePolyline(encoded) {
   return poly;
 }
 
-// פונקציה לזיהוי קטעים כפולים במסלול - משופרת
-function findOverlappingSegments(coords, threshold = 0.001) {
-  const uniqueSegments = []; // קטעים שנסענו פעם אחת (כחול)
-  const overlappingSegments = []; // קטעים שנסענו יותר מפעם אחת (כתום)
+// פונקציה לזיהוי קטעים כפולים במסלול - גרסה משופרת ומדויקת
+function findOverlappingSegments(coords, threshold = 0.0005) {
+  if (!coords || coords.length < 2) {
+    return { uniqueSegments: [], overlappingSegments: [] };
+  }
+
+  const allSegments = [];
   
-  // יוצרים grid לזיהוי מהיר של נקודות קרובות
-  const gridSize = 0.001; // כ-100 מטר
-  const visitedCells = new Map();
-  
-  // שלב 1: מסמנים את כל התאים שעברנו בהם
-  coords.forEach((coord, idx) => {
-    const cellKey = `${Math.floor(coord[0] / gridSize)},${Math.floor(coord[1] / gridSize)}`;
-    if (!visitedCells.has(cellKey)) {
-      visitedCells.set(cellKey, []);
-    }
-    visitedCells.get(cellKey).push(idx);
-  });
-  
-  // שלב 2: עוברים על כל קטע ובודקים אם עברנו באזור הזה קודם
+  // שלב 1: יוצרים את כל הקטעים
   for (let i = 0; i < coords.length - 1; i++) {
-    const start = coords[i];
-    const end = coords[i + 1];
-    
-    // בודקים אם יש נקודות קרובות שהגיעו אחרי (חזרה על אותו מקום)
-    let isOverlapping = false;
-    
-    // בודקים את נקודת האמצע של הקטע
-    const midLat = (start[0] + end[0]) / 2;
-    const midLng = (start[1] + end[1]) / 2;
-    
-    // בודקים תאים סמוכים
-    for (let dLat = -1; dLat <= 1; dLat++) {
-      for (let dLng = -1; dLng <= 1; dLng++) {
-        const checkCellKey = `${Math.floor(midLat / gridSize) + dLat},${Math.floor(midLng / gridSize) + dLng}`;
-        const cellIndices = visitedCells.get(checkCellKey) || [];
-        
-        for (const idx of cellIndices) {
-          // רק אם הנקודה מגיעה אחרי במסלול (לפחות 10 נקודות אחרי)
-          if (idx > i + 10) {
-            const otherPoint = coords[idx];
-            const dist = Math.sqrt(
-              Math.pow(midLat - otherPoint[0], 2) + 
-              Math.pow(midLng - otherPoint[1], 2)
-            );
-            if (dist < threshold) {
-              isOverlapping = true;
-              break;
-            }
-          }
-        }
-        if (isOverlapping) break;
+    allSegments.push({
+      index: i,
+      start: coords[i],
+      end: coords[i + 1],
+      midLat: (coords[i][0] + coords[i + 1][0]) / 2,
+      midLng: (coords[i][1] + coords[i + 1][1]) / 2,
+      isOverlapping: false
+    });
+  }
+  
+  // שלב 2: בודקים כל קטע מול כל הקטעים האחרים (לא סמוכים)
+  for (let i = 0; i < allSegments.length; i++) {
+    for (let j = i + 5; j < allSegments.length; j++) { // דילוג על קטעים סמוכים
+      const seg1 = allSegments[i];
+      const seg2 = allSegments[j];
+      
+      // בודקים מרחק בין נקודות האמצע של שני הקטעים
+      const dist = Math.sqrt(
+        Math.pow(seg1.midLat - seg2.midLat, 2) + 
+        Math.pow(seg1.midLng - seg2.midLng, 2)
+      );
+      
+      if (dist < threshold) {
+        // שני הקטעים חופפים - מסמנים את שניהם
+        seg1.isOverlapping = true;
+        seg2.isOverlapping = true;
       }
-      if (isOverlapping) break;
+      
+      // בדיקה נוספת: מרחק בין נקודות התחלה/סיום
+      const distStart = Math.sqrt(
+        Math.pow(seg1.start[0] - seg2.start[0], 2) + 
+        Math.pow(seg1.start[1] - seg2.start[1], 2)
+      );
+      const distEnd = Math.sqrt(
+        Math.pow(seg1.end[0] - seg2.end[0], 2) + 
+        Math.pow(seg1.end[1] - seg2.end[1], 2)
+      );
+      const distCross1 = Math.sqrt(
+        Math.pow(seg1.start[0] - seg2.end[0], 2) + 
+        Math.pow(seg1.start[1] - seg2.end[1], 2)
+      );
+      const distCross2 = Math.sqrt(
+        Math.pow(seg1.end[0] - seg2.start[0], 2) + 
+        Math.pow(seg1.end[1] - seg2.start[1], 2)
+      );
+      
+      if ((distStart < threshold && distEnd < threshold) || 
+          (distCross1 < threshold && distCross2 < threshold)) {
+        seg1.isOverlapping = true;
+        seg2.isOverlapping = true;
+      }
     }
-    
-    if (isOverlapping) {
-      overlappingSegments.push([start, end]);
+  }
+  
+  // שלב 3: מפרידים לשתי רשימות
+  const uniqueSegments = [];
+  const overlappingSegments = [];
+  
+  for (const seg of allSegments) {
+    if (seg.isOverlapping) {
+      overlappingSegments.push([seg.start, seg.end]);
     } else {
-      uniqueSegments.push([start, end]);
+      uniqueSegments.push([seg.start, seg.end]);
     }
   }
   
