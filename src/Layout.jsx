@@ -1,31 +1,56 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from './utils';
 import { 
   Menu, X, Home, Package, Users, ShoppingCart, Truck, 
-  ShoppingBag, AlertTriangle, BarChart3, Apple, Navigation
+  ShoppingBag, AlertTriangle, BarChart3, Apple, Navigation, GripVertical
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import NotificationBell from '@/components/notifications/NotificationBell';
+import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
+
+const defaultMenuItems = [
+  { name: 'Dashboard', icon: 'Home', page: 'Dashboard' },
+  { name: 'מוצרים', icon: 'Apple', page: 'Products' },
+  { name: 'לקוחות', icon: 'Users', page: 'Customers' },
+  { name: 'הזמנות', icon: 'ShoppingCart', page: 'Orders' },
+  { name: 'נהגים', icon: 'Truck', page: 'Drivers' },
+  { name: 'נקודות העמסה', icon: 'Package', page: 'LoadingPoints' },
+  { name: 'מסלולים', icon: 'Menu', page: 'RoutePlanning' },
+  { name: 'אפליקציית נהג', icon: 'Navigation', page: 'DriverApp' },
+  { name: 'כרטיסי נהגים', icon: 'BarChart3', page: 'DriverPayments' },
+  { name: 'רכש', icon: 'ShoppingBag', page: 'Purchases' },
+  { name: 'סגירות מחירים', icon: 'ShoppingBag', page: 'PriceClosings' },
+  { name: 'פחת', icon: 'AlertTriangle', page: 'Wastage' },
+  { name: 'דוחות', icon: 'BarChart3', page: 'Reports' },
+];
+
+const iconMap = {
+  Home, Apple, Users, ShoppingCart, Truck, Package, Menu, Navigation, BarChart3, ShoppingBag, AlertTriangle
+};
 
 export default function Layout({ children, currentPageName }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [menuItems, setMenuItems] = useState(() => {
+    const saved = localStorage.getItem('menuOrder');
+    if (saved) {
+      const savedOrder = JSON.parse(saved);
+      return savedOrder.map(page => defaultMenuItems.find(item => item.page === page)).filter(Boolean);
+    }
+    return defaultMenuItems;
+  });
 
-  const menuItems = [
-            { name: 'Dashboard', icon: Home, page: 'Dashboard' },
-            { name: 'מוצרים', icon: Apple, page: 'Products' },
-            { name: 'לקוחות', icon: Users, page: 'Customers' },
-            { name: 'הזמנות', icon: ShoppingCart, page: 'Orders' },
-            { name: 'נהגים', icon: Truck, page: 'Drivers' },
-            { name: 'נקודות העמסה', icon: Package, page: 'LoadingPoints' },
-            { name: 'מסלולים', icon: Menu, page: 'RoutePlanning' },
-            { name: 'אפליקציית נהג', icon: Navigation, page: 'DriverApp' },
-            { name: 'כרטיסי נהגים', icon: BarChart3, page: 'DriverPayments' },
-            { name: 'רכש', icon: ShoppingBag, page: 'Purchases' },
-            { name: 'סגירות מחירים', icon: ShoppingBag, page: 'PriceClosings' },
-            { name: 'פחת', icon: AlertTriangle, page: 'Wastage' },
-            { name: 'דוחות', icon: BarChart3, page: 'Reports' },
-          ];
+  useEffect(() => {
+    localStorage.setItem('menuOrder', JSON.stringify(menuItems.map(item => item.page)));
+  }, [menuItems]);
+
+  const handleDragEnd = (result) => {
+    if (!result.destination) return;
+    const items = Array.from(menuItems);
+    const [reorderedItem] = items.splice(result.source.index, 1);
+    items.splice(result.destination.index, 0, reorderedItem);
+    setMenuItems(items);
+  };
 
   return (
     <div dir="rtl" className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
@@ -61,27 +86,48 @@ export default function Layout({ children, currentPageName }) {
             </div>
 
             {/* Desktop Menu */}
-            <nav className="hidden md:flex flex-wrap items-center gap-1 max-w-3xl mr-auto ml-4">
-              {menuItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = currentPageName === item.page;
-                return (
-                  <Link
-                    key={item.page}
-                    to={createPageUrl(item.page)}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all ${
-                      isActive
-                        ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-medium shadow-lg shadow-blue-500/30'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-blue-600'
-                    }`}
+            <DragDropContext onDragEnd={handleDragEnd}>
+              <Droppable droppableId="menu" direction="horizontal">
+                {(provided) => (
+                  <nav 
+                    className="hidden md:flex flex-wrap items-center gap-1 max-w-3xl mr-auto ml-4"
+                    {...provided.droppableProps}
+                    ref={provided.innerRef}
                   >
-                    <Icon className="w-4 h-4" />
-                    <span className="text-sm">{item.name}</span>
-                  </Link>
-                );
-              })}
-              <NotificationBell />
-            </nav>
+                    {menuItems.map((item, index) => {
+                      const Icon = iconMap[item.icon];
+                      const isActive = currentPageName === item.page;
+                      return (
+                        <Draggable key={item.page} draggableId={item.page} index={index}>
+                          {(provided, snapshot) => (
+                            <div
+                              ref={provided.innerRef}
+                              {...provided.draggableProps}
+                              {...provided.dragHandleProps}
+                              className={snapshot.isDragging ? 'z-50' : ''}
+                            >
+                              <Link
+                                to={createPageUrl(item.page)}
+                                className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all ${
+                                  isActive
+                                    ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-medium shadow-lg shadow-blue-500/30'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-blue-600'
+                                } ${snapshot.isDragging ? 'shadow-xl scale-105' : ''}`}
+                              >
+                                {Icon && <Icon className="w-4 h-4" />}
+                                <span className="text-sm">{item.name}</span>
+                              </Link>
+                            </div>
+                          )}
+                        </Draggable>
+                      );
+                    })}
+                    {provided.placeholder}
+                    <NotificationBell />
+                  </nav>
+                )}
+              </Droppable>
+            </DragDropContext>
 
             {/* Mobile Menu Button */}
             <Button
@@ -100,7 +146,7 @@ export default function Layout({ children, currentPageName }) {
           <div className="md:hidden border-t border-green-100 bg-white">
             <nav className="px-4 py-3 space-y-1">
               {menuItems.map((item) => {
-                const Icon = item.icon;
+                const Icon = iconMap[item.icon];
                 const isActive = currentPageName === item.page;
                 return (
                   <Link
@@ -113,7 +159,7 @@ export default function Layout({ children, currentPageName }) {
                         : 'text-slate-600 hover:bg-slate-100'
                     }`}
                   >
-                    <Icon className="w-5 h-5" />
+                    {Icon && <Icon className="w-5 h-5" />}
                     <span>{item.name}</span>
                   </Link>
                 );
