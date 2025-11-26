@@ -346,9 +346,12 @@ export default function PaymentModal({ purchase, onClose }) {
                           אסמכתא: {payment.reference}
                         </span>
                       )}
-                      <span className={`px-2 py-0.5 rounded ${payment.invoice_received ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                      <button
+                        onClick={() => toggleInvoiceReceived(index)}
+                        className={`px-2 py-0.5 rounded cursor-pointer hover:opacity-80 transition-opacity ${payment.invoice_received ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}
+                      >
                         {payment.invoice_received ? '✓ חשבונית התקבלה' : '✗ ללא חשבונית'}
-                      </span>
+                      </button>
                     </div>
                     {payment.attachments && payment.attachments.length > 0 && (
                       <div className="flex flex-wrap gap-1">
