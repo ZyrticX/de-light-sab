@@ -38,37 +38,59 @@ function decodePolyline(encoded) {
   return poly;
 }
 
-// פונקציה לזיהוי קטעים כפולים במסלול
-function findOverlappingSegments(coords, threshold = 0.0003) {
+// פונקציה לזיהוי קטעים כפולים במסלול - משופרת
+function findOverlappingSegments(coords, threshold = 0.001) {
   const uniqueSegments = []; // קטעים שנסענו פעם אחת (כחול)
   const overlappingSegments = []; // קטעים שנסענו יותר מפעם אחת (כתום)
   
-  const visitedPoints = new Map(); // מפה לזיהוי נקודות שכבר ביקרנו בהן
+  // יוצרים grid לזיהוי מהיר של נקודות קרובות
+  const gridSize = 0.001; // כ-100 מטר
+  const visitedCells = new Map();
   
-  // עוברים על כל הנקודות ובודקים אם יש קרבה לנקודות קודמות
+  // שלב 1: מסמנים את כל התאים שעברנו בהם
+  coords.forEach((coord, idx) => {
+    const cellKey = `${Math.floor(coord[0] / gridSize)},${Math.floor(coord[1] / gridSize)}`;
+    if (!visitedCells.has(cellKey)) {
+      visitedCells.set(cellKey, []);
+    }
+    visitedCells.get(cellKey).push(idx);
+  });
+  
+  // שלב 2: עוברים על כל קטע ובודקים אם עברנו באזור הזה קודם
   for (let i = 0; i < coords.length - 1; i++) {
     const start = coords[i];
     const end = coords[i + 1];
-    const segmentKey = `${Math.round(start[0] * 10000)},${Math.round(start[1] * 10000)}-${Math.round(end[0] * 10000)},${Math.round(end[1] * 10000)}`;
-    const reverseKey = `${Math.round(end[0] * 10000)},${Math.round(end[1] * 10000)}-${Math.round(start[0] * 10000)},${Math.round(start[1] * 10000)}`;
     
-    // בודקים אם הקטע או הקטע ההפוך כבר קיימים
+    // בודקים אם יש נקודות קרובות שהגיעו אחרי (חזרה על אותו מקום)
     let isOverlapping = false;
     
-    for (let j = 0; j < i - 1; j++) {
-      const prevStart = coords[j];
-      const prevEnd = coords[j + 1];
-      
-      // בודקים קרבה בין הנקודות
-      const startClose = Math.abs(start[0] - prevStart[0]) < threshold && Math.abs(start[1] - prevStart[1]) < threshold;
-      const endClose = Math.abs(end[0] - prevEnd[0]) < threshold && Math.abs(end[1] - prevEnd[1]) < threshold;
-      const startCloseReverse = Math.abs(start[0] - prevEnd[0]) < threshold && Math.abs(start[1] - prevEnd[1]) < threshold;
-      const endCloseReverse = Math.abs(end[0] - prevStart[0]) < threshold && Math.abs(end[1] - prevStart[1]) < threshold;
-      
-      if ((startClose && endClose) || (startCloseReverse && endCloseReverse)) {
-        isOverlapping = true;
-        break;
+    // בודקים את נקודת האמצע של הקטע
+    const midLat = (start[0] + end[0]) / 2;
+    const midLng = (start[1] + end[1]) / 2;
+    
+    // בודקים תאים סמוכים
+    for (let dLat = -1; dLat <= 1; dLat++) {
+      for (let dLng = -1; dLng <= 1; dLng++) {
+        const checkCellKey = `${Math.floor(midLat / gridSize) + dLat},${Math.floor(midLng / gridSize) + dLng}`;
+        const cellIndices = visitedCells.get(checkCellKey) || [];
+        
+        for (const idx of cellIndices) {
+          // רק אם הנקודה מגיעה אחרי במסלול (לפחות 10 נקודות אחרי)
+          if (idx > i + 10) {
+            const otherPoint = coords[idx];
+            const dist = Math.sqrt(
+              Math.pow(midLat - otherPoint[0], 2) + 
+              Math.pow(midLng - otherPoint[1], 2)
+            );
+            if (dist < threshold) {
+              isOverlapping = true;
+              break;
+            }
+          }
+        }
+        if (isOverlapping) break;
       }
+      if (isOverlapping) break;
     }
     
     if (isOverlapping) {
