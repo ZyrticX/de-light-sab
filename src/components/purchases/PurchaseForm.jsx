@@ -118,11 +118,49 @@ export default function PurchaseForm({ purchase, onClose }) {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>ספק *</Label>
-                <Input
-                  required
-                  value={formData.supplier_name}
-                  onChange={(e) => setFormData({...formData, supplier_name: e.target.value})}
-                />
+                {isCustomSupplier ? (
+                  <div className="flex gap-2">
+                    <Input
+                      required
+                      value={formData.supplier_name}
+                      onChange={(e) => setFormData({...formData, supplier_name: e.target.value})}
+                      placeholder="הזן שם ספק"
+                    />
+                    <Button 
+                      type="button" 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => {
+                        setIsCustomSupplier(false);
+                        setFormData({...formData, supplier_name: ''});
+                      }}
+                    >
+                      חזור
+                    </Button>
+                  </div>
+                ) : (
+                  <Select 
+                    value={formData.supplier_name} 
+                    onValueChange={(v) => {
+                      if (v === '__other__') {
+                        setIsCustomSupplier(true);
+                        setFormData({...formData, supplier_name: ''});
+                      } else {
+                        setFormData({...formData, supplier_name: v});
+                      }
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="בחר ספק" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {suppliersFromClosings.map(supplier => (
+                        <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
+                      ))}
+                      <SelectItem value="__other__">אחר...</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
               <div className="space-y-2">
                 <Label>תאריך *</Label>
