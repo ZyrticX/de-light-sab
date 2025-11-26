@@ -15,6 +15,7 @@ export default function PaymentModal({ purchase, onClose }) {
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
   const [paymentBank, setPaymentBank] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
+  const [invoiceReceived, setInvoiceReceived] = useState(false);
   const [paymentNotes, setPaymentNotes] = useState('');
   const [attachments, setAttachments] = useState([]);
   const [uploading, setUploading] = useState(false);
@@ -78,6 +79,7 @@ export default function PaymentModal({ purchase, onClose }) {
       amount: amount,
       bank: paymentBank || undefined,
       reference: paymentReference || undefined,
+      invoice_received: invoiceReceived,
       attachments: attachments.length > 0 ? attachments : undefined,
       notes: paymentNotes
     };
@@ -103,6 +105,7 @@ export default function PaymentModal({ purchase, onClose }) {
     setPaymentAmount('');
     setPaymentBank('');
     setPaymentReference('');
+    setInvoiceReceived(false);
     setPaymentNotes('');
     setAttachments([]);
   };
@@ -218,6 +221,19 @@ export default function PaymentModal({ purchase, onClose }) {
                     />
                   </div>
                 </div>
+                <div className="flex items-center gap-2 p-2 bg-yellow-50 rounded-lg border border-yellow-200">
+                  <input
+                    type="checkbox"
+                    id="invoiceReceived"
+                    checked={invoiceReceived}
+                    onChange={(e) => setInvoiceReceived(e.target.checked)}
+                    className="w-4 h-4 rounded border-yellow-400"
+                  />
+                  <Label htmlFor="invoiceReceived" className="text-sm text-yellow-800 cursor-pointer">
+                    התקבלה חשבונית כנגד ההעברה
+                  </Label>
+                </div>
+
                 <div className="space-y-1">
                   <Label className="text-xs">הערות</Label>
                   <Input
@@ -317,6 +333,9 @@ export default function PaymentModal({ purchase, onClose }) {
                           אסמכתא: {payment.reference}
                         </span>
                       )}
+                      <span className={`px-2 py-0.5 rounded ${payment.invoice_received ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                        {payment.invoice_received ? '✓ חשבונית התקבלה' : '✗ ללא חשבונית'}
+                      </span>
                     </div>
                     {payment.attachments && payment.attachments.length > 0 && (
                       <div className="flex flex-wrap gap-1">
