@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Edit, Package, TrendingDown, AlertCircle } from 'lucide-react';
+import { Plus, Search, Edit, Package, TrendingDown, AlertCircle, Trash2 } from 'lucide-react';
 import ProductForm from '../components/products/ProductForm';
 
 export default function Products() {
@@ -164,18 +164,32 @@ export default function Products() {
                   </div>
                 )}
 
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full text-xs h-7"
-                  onClick={() => {
-                    setEditingProduct(product);
-                    setShowForm(true);
-                  }}
-                >
-                  <Edit className="w-3 h-3 ml-1" />
-                  ערוך
-                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1 text-xs h-7"
+                    onClick={() => {
+                      setEditingProduct(product);
+                      setShowForm(true);
+                    }}
+                  >
+                    <Edit className="w-3 h-3 ml-1" />
+                    ערוך
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+                    onClick={() => {
+                      if (window.confirm('האם למחוק את המוצר?')) {
+                        deleteMutation.mutate(product.id);
+                      }
+                    }}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
