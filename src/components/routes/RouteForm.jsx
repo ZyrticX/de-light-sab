@@ -141,14 +141,7 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                 </Select>
               </div>
 
-              <div className="space-y-2 md:col-span-2">
-                <Label>נקודת העמסה</Label>
-                <Input
-                  value={formData.loading_point}
-                  onChange={(e) => setFormData({...formData, loading_point: e.target.value})}
-                  placeholder="למשל: תל אביב, ישראל"
-                />
-              </div>
+
 
               <div className="space-y-2">
                 <Label>סטטוס</Label>
