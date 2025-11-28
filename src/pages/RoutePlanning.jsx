@@ -33,6 +33,8 @@ export default function RoutePlanning() {
     queryFn: () => base44.entities.Driver.list(),
   });
 
+  const visibleRoutes = routes.filter(r => r.status !== 'הושלם' && r.status !== 'אושר');
+
   const deleteRouteMutation = useMutation({
     mutationFn: (id) => base44.entities.Route.delete(id),
     onSuccess: () => {
@@ -201,7 +203,7 @@ export default function RoutePlanning() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="space-y-4">
           <h2 className="text-xl font-bold">רשימת מסלולים</h2>
-          {routes.map((route) => (
+          {visibleRoutes.map((route) => (
             <Card 
               key={route.id} 
               className={`hover:shadow-lg transition-all cursor-pointer ${
@@ -304,10 +306,10 @@ export default function RoutePlanning() {
             </Card>
           ))}
 
-          {routes.length === 0 && (
+          {visibleRoutes.length === 0 && (
             <div className="text-center py-12">
               <RouteIcon className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-500">אין מסלולים. צור מסלול חדש עם האופטימיזציה החכמה</p>
+              <p className="text-gray-500">אין מסלולים פעילים. צור מסלול חדש עם האופטימיזציה החכמה</p>
             </div>
           )}
         </div>
