@@ -155,7 +155,12 @@ export default function Reports() {
           customerStats[customer] = { name: customer, ordered: 0, received: 0, branches: {} };
         }
         if (!customerStats[customer].branches[branch]) {
-          customerStats[customer].branches[branch] = { name: branch, ordered: 0, received: 0 };
+          customerStats[customer].branches[branch] = { 
+            name: branch, 
+            address: stop.address || '',
+            ordered: 0, 
+            received: 0 
+          };
         }
         
         customerStats[customer].ordered += planned;
@@ -583,7 +588,10 @@ export default function Reports() {
                             const percent = branch.ordered > 0 ? Math.round((branch.received / branch.ordered) * 100) : 0;
                             return (
                               <tr key={branch.name} className="hover:bg-gray-50">
-                                <td className="p-3">{branch.name}</td>
+                                <td className="p-3">
+                                  <div className="font-medium">{branch.name}</div>
+                                  {branch.address && <div className="text-xs text-gray-500">{branch.address}</div>}
+                                </td>
                                 <td className="p-3 text-center">{branch.ordered.toLocaleString()}</td>
                                 <td className="p-3 text-center font-medium text-green-600">{branch.received.toLocaleString()}</td>
                                 <td className="p-3 text-center font-medium">
