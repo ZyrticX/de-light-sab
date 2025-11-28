@@ -4,9 +4,13 @@ import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { 
   ShoppingCart, Users, Package, TrendingUp, 
-  AlertTriangle, Truck, ShoppingBag, DollarSign 
+  AlertTriangle, Truck, ShoppingBag, DollarSign,
+  Route, Clock, CheckCircle, FileCheck, ChevronLeft
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Link } from 'react-router-dom';
+import { createPageUrl } from '../utils';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
 export default function Dashboard() {
   const { data: orders = [], isLoading: loadingOrders } = useQuery({
@@ -33,6 +37,19 @@ export default function Dashboard() {
     queryKey: ['drivers'],
     queryFn: () => base44.entities.Driver.list(),
   });
+
+  const { data: routes = [] } = useQuery({
+    queryKey: ['routes'],
+    queryFn: () => base44.entities.Route.list(),
+  });
+
+  const today = new Date().toISOString().split('T')[0];
+
+  // Routes statistics
+  const todayRoutes = routes.filter(r => r.route_date === today);
+  const activeRoutes = todayRoutes.filter(r => r.status === 'פעיל').length;
+  const plannedRoutes = todayRoutes.filter(r => r.status === 'מתוכנן').length;
+  const pendingApprovalRoutes = routes.filter(r => r.status === 'הושלם');
 
   // Calculate statistics
   const totalRevenue = orders.reduce((sum, order) => sum + (order.total_amount || 0), 0);
@@ -98,6 +115,33 @@ export default function Dashboard() {
 
   const recentOrders = orders.slice(0, 5);
 
+  // Weekly revenue data for chart
+  const last7Days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date();
+    date.setDate(date.getDate() - (6 - i));
+    return date.toISOString().split('T')[0];
+  });
+
+  const weeklyRevenueData = last7Days.map(date => {
+    const dayOrders = orders.filter(o => o.order_date === date);
+    const revenue = dayOrders.reduce((sum, o) => sum + (o.total_amount || 0), 0);
+    return {
+      date,
+      label: new Date(date).toLocaleDateString('he-IL', { weekday: 'short', day: 'numeric' }),
+      revenue
+    };
+  });
+
+  // Order status distribution for pie chart
+  const statusCounts = {
+    'חדשה': orders.filter(o => o.status === 'חדשה').length,
+    'בהכנה': orders.filter(o => o.status === 'בהכנה').length,
+    'בדרך': orders.filter(o => o.status === 'בדרך').length,
+    'נמסרה': orders.filter(o => o.status === 'נמסרה').length,
+  };
+  const pieData = Object.entries(statusCounts).filter(([_, v]) => v > 0).map(([name, value]) => ({ name, value }));
+  const PIE_COLORS = ['#fbbf24', '#3b82f6', '#8b5cf6', '#22c55e'];
+
   return (
     <div className="space-y-8 animate-fade-in">
       {/* Header */}
@@ -107,6 +151,179 @@ export default function Dashboard() {
           <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">לוח בקרה</h1>
           <p className="text-slate-600 mt-2 font-medium">סקירה כללית של העסק</p>
         </div>
+      </div>
+
+      {/* Today's Operations Summary */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0 shadow-lg">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-blue-100 text-sm">מסלולים להיום</p>
+                <p className="text-3xl font-bold">{todayRoutes.length}</p>
+                <p className="text-blue-200 text-xs mt-1">{plannedRoutes} מתוכננים • {activeRoutes} פעילים</p>
+              </div>
+              <Route className="w-10 h-10 text-blue-200" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white border-0 shadow-lg">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-green-100 text-sm">הזמנות היום</p>
+                <p className="text-3xl font-bold">{orders.filter(o => o.order_date === today).length}</p>
+                <p className="text-green-200 text-xs mt-1">₪{orders.filter(o => o.order_date === today).reduce((s, o) => s + (o.total_amount || 0), 0).toLocaleString()}</p>
+              </div>
+              <ShoppingCart className="w-10 h-10 text-green-200" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gradient-to-br from-purple-500 to-purple-600 text-white border-0 shadow-lg">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-purple-100 text-sm">נהגים פעילים</p>
+                <p className="text-3xl font-bold">{activeDrivers}</p>
+                <p className="text-purple-200 text-xs mt-1">מתוך {drivers.length} נהגים</p>
+              </div>
+              <Truck className="w-10 h-10 text-purple-200" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gradient-to-br from-orange-500 to-orange-600 text-white border-0 shadow-lg">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-orange-100 text-sm">ממתינים לאישור</p>
+                <p className="text-3xl font-bold">{pendingApprovalRoutes.length}</p>
+                <p className="text-orange-200 text-xs mt-1">מסלולים שהושלמו</p>
+              </div>
+              <FileCheck className="w-10 h-10 text-orange-200" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Weekly Revenue Chart */}
+        <Card className="lg:col-span-2 border-slate-200/50 shadow-lg">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-blue-600" />
+              הכנסות 7 ימים אחרונים
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={weeklyRevenueData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `₪${v.toLocaleString()}`} />
+                <Tooltip formatter={(value) => [`₪${value.toLocaleString()}`, 'הכנסות']} />
+                <Bar dataKey="revenue" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        {/* Order Status Pie */}
+        <Card className="border-slate-200/50 shadow-lg">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <ShoppingBag className="w-5 h-5 text-purple-600" />
+              סטטוס הזמנות
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {pieData.length > 0 ? (
+              <ResponsiveContainer width="100%" height={200}>
+                <PieChart>
+                  <Pie
+                    data={pieData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={40}
+                    outerRadius={70}
+                    paddingAngle={3}
+                    dataKey="value"
+                    label={({ name, value }) => `${name}: ${value}`}
+                    labelLine={false}
+                  >
+                    {pieData.map((_, index) => (
+                      <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-[200px] flex items-center justify-center text-gray-400">אין נתונים</div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Alerts & Actions Row */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Low Stock Alert */}
+        <Card className="border-red-200 bg-red-50/30 shadow-lg">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-bold text-red-800 flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5" />
+                מוצרים במלאי נמוך ({lowStockProducts})
+              </span>
+              <Link to={createPageUrl('Products')} className="text-sm text-red-600 hover:underline flex items-center gap-1">
+                צפה בכל <ChevronLeft className="w-4 h-4" />
+              </Link>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {products.filter(p => (p.stock_quantity || 0) < 100).slice(0, 4).map(p => (
+              <div key={p.id} className="flex justify-between items-center py-2 border-b border-red-100 last:border-0">
+                <span className="font-medium text-gray-800">{p.name}</span>
+                <span className="text-red-600 font-bold">{p.stock_quantity || 0} {p.unit}</span>
+              </div>
+            ))}
+            {lowStockProducts === 0 && (
+              <p className="text-center text-gray-500 py-4">אין מוצרים במלאי נמוך 👍</p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Pending Approval Routes */}
+        <Card className="border-orange-200 bg-orange-50/30 shadow-lg">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-bold text-orange-800 flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <FileCheck className="w-5 h-5" />
+                מסלולים ממתינים לאישור ({pendingApprovalRoutes.length})
+              </span>
+              <Link to={createPageUrl('Reports')} className="text-sm text-orange-600 hover:underline flex items-center gap-1">
+                לדוחות <ChevronLeft className="w-4 h-4" />
+              </Link>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {pendingApprovalRoutes.slice(0, 4).map(route => (
+              <div key={route.id} className="flex justify-between items-center py-2 border-b border-orange-100 last:border-0">
+                <div>
+                  <p className="font-medium text-gray-800">{route.route_name}</p>
+                  <p className="text-xs text-gray-500">{route.driver_name} • {route.route_date}</p>
+                </div>
+                <span className="text-orange-600 font-bold">{route.stops?.length || 0} תחנות</span>
+              </div>
+            ))}
+            {pendingApprovalRoutes.length === 0 && (
+              <p className="text-center text-gray-500 py-4">אין מסלולים ממתינים ✓</p>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       {/* Stats Grid */}
