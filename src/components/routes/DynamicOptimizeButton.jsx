@@ -59,7 +59,7 @@ export default function DynamicOptimizeButton() {
       city: branch.city,
       region: branch.region || customer.region || "לא ידוע",
       delivery_zone: branch.delivery_zone,
-      isOccupied: isBranchOccupied(occupiedBranches, customer.name, branch.branch_name)
+      isOccupied: isBranchOccupied(occupiedBranches, `${customer.id}_${idx}`, customer.name, branch.branch_name)
     }))
   ).filter(b => b.address && b.city);
 

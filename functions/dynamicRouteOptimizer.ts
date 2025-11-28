@@ -96,6 +96,8 @@ Deno.serve(async (req) => {
       if (!branch) continue;
 
       branchRecords.push({
+        customer_id: customerId,
+        branch_id: branchId,
         customer_name: customer.name,
         branch_name: branch.branch_name,
         address: branch.address,
@@ -188,6 +190,8 @@ Deno.serve(async (req) => {
 
       stops.push({
         stop_number: index + 1,
+        customer_id: branch.customer_id,
+        branch_id: branch.branch_id,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
         address: leg.end_address,

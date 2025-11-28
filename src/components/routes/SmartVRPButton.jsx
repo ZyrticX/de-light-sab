@@ -46,7 +46,7 @@ export default function SmartVRPButton() {
       address: branch.address,
       city: branch.city,
       region: branch.region || customer.region || "לא ידוע",
-      isOccupied: isBranchOccupied(occupiedBranches, customer.name, branch.branch_name)
+      isOccupied: isBranchOccupied(occupiedBranches, `${customer.id}_${idx}`, customer.name, branch.branch_name)
     }))
   ).filter(b => b.address && b.city);
 
