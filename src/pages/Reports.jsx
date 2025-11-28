@@ -20,6 +20,7 @@ export default function Reports() {
   
   const [dateFrom, setDateFrom] = useState(weekAgo);
   const [dateTo, setDateTo] = useState(today);
+  const [customerSearch, setCustomerSearch] = useState('');
 
   const { data: routes = [] } = useQuery({
     queryKey: ['routes'],
@@ -191,6 +192,29 @@ export default function Reports() {
   // Financial stats
   const totalRevenue = orders.reduce((sum, o) => sum + (o.total_amount || 0), 0);
   const totalWastage = wastage.reduce((sum, w) => sum + (w.estimated_loss || 0), 0);
+
+  const filteredCustomerStats = useMemo(() => {
+    if (!customerSearch) return stats.customerStats;
+    const searchLower = customerSearch.toLowerCase();
+
+    return stats.customerStats.map(customer => {
+      const filteredBranchesArr = Object.values(customer.branches).filter(branch => 
+        branch.name.toLowerCase().includes(searchLower) || 
+        (branch.address && branch.address.toLowerCase().includes(searchLower))
+      );
+
+      if (filteredBranchesArr.length > 0) {
+        const filteredBranchesObj = filteredBranchesArr.reduce((acc, b) => ({...acc, [b.name]: b}), {});
+        return {
+          ...customer,
+          branches: filteredBranchesObj,
+          ordered: filteredBranchesArr.reduce((sum, b) => sum + b.ordered, 0),
+          received: filteredBranchesArr.reduce((sum, b) => sum + b.received, 0)
+        };
+      }
+      return null;
+    }).filter(Boolean);
+  }, [stats.customerStats, customerSearch]);
 
   return (
     <div className="space-y-6">
@@ -529,14 +553,25 @@ export default function Reports() {
         <TabsContent value="customers" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-blue-600" />
-                דוח קבלה ופחת לפי לקוחות וסניפים
-              </CardTitle>
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="w-5 h-5 text-blue-600" />
+                  דוח קבלה ופחת לפי לקוחות וסניפים
+                </CardTitle>
+                <div className="relative w-full md:w-72">
+                  <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                  <Input 
+                    placeholder="חיפוש סניף או כתובת..." 
+                    className="pr-9"
+                    value={customerSearch}
+                    onChange={(e) => setCustomerSearch(e.target.value)}
+                  />
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {stats.customerStats.map(customer => (
+                {filteredCustomerStats.map(customer => (
                   <div key={customer.name} className="border rounded-lg overflow-hidden">
                     <div className="bg-gray-50 p-4 flex justify-between items-center border-b">
                       <div className="flex items-center gap-3">
@@ -610,8 +645,8 @@ export default function Reports() {
                     </div>
                   </div>
                 ))}
-                {stats.customerStats.length === 0 && (
-                  <p className="text-center text-gray-500 py-8">אין נתונים להצגה בטווח התאריכים הנבחר</p>
+                {filteredCustomerStats.length === 0 && (
+                  <p className="text-center text-gray-500 py-8">לא נמצאו נתונים תואמים לחיפוש או לטווח התאריכים</p>
                 )}
               </div>
             </CardContent>
