@@ -82,72 +82,74 @@ export default function Purchases() {
         ) : null;
       })()}
 
-      <div className="space-y-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {purchases.map((purchase) => {
           const amountPaid = purchase.amount_paid || 0;
           const remainingDebt = (purchase.total_amount || 0) - amountPaid;
           
           return (
-            <Card key={purchase.id} className={remainingDebt > 0 ? 'border-r-4 border-r-red-400' : ''}>
-              <CardContent className="p-4">
-                <div className="flex justify-between items-start">
-                  <div className="flex gap-3 flex-1">
-                    <div className="bg-purple-100 p-2 rounded-lg">
+            <Card key={purchase.id} className={`flex flex-col ${remainingDebt > 0 ? 'border-t-4 border-t-red-400 border-r-0' : ''}`}>
+              <CardContent className="p-4 flex flex-col h-full gap-4">
+                <div className="flex items-start justify-between">
+                  <div className="flex gap-3">
+                    <div className="bg-purple-100 p-2 rounded-lg h-fit">
                       <ShoppingBag className="w-5 h-5 text-purple-600" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-base">{purchase.supplier_name}</h3>
+                      <h3 className="font-bold text-base line-clamp-1">{purchase.supplier_name}</h3>
                       <p className="text-xs text-gray-500">{purchase.purchase_date}</p>
-                      {remainingDebt > 0 && (
-                        <div className="flex items-center gap-2 mt-1">
-                          <Badge variant="destructive" className="text-xs">
-                            חוב: ₪{remainingDebt.toLocaleString()}
-                          </Badge>
-                          <span className="text-xs text-gray-400">
-                            (שולם: ₪{amountPaid.toLocaleString()})
-                          </span>
-                        </div>
-                      )}
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-2">
-                    <div className="text-left">
-                      <p className="text-lg font-bold text-purple-600">
-                        ₪{(purchase.total_amount || 0).toLocaleString('he-IL')}
+                  <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${statusColors[purchase.payment_status]}`}>
+                    {purchase.payment_status?.replace(/_/g, ' ')}
+                  </span>
+                </div>
+
+                <div className="flex-1">
+                  <p className="text-2xl font-bold text-purple-600">
+                    ₪{(purchase.total_amount || 0).toLocaleString('he-IL')}
+                  </p>
+                  {remainingDebt > 0 && (
+                    <div className="mt-2 space-y-1">
+                      <Badge variant="destructive" className="text-xs w-full justify-center">
+                        חוב: ₪{remainingDebt.toLocaleString()}
+                      </Badge>
+                      <p className="text-xs text-center text-gray-400">
+                        שולם: ₪{amountPaid.toLocaleString()}
                       </p>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${statusColors[purchase.payment_status]}`}>
-                        {purchase.payment_status?.replace(/_/g, ' ')}
-                      </span>
                     </div>
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setPaymentPurchase(purchase)}
-                        className="text-green-600 border-green-300 hover:bg-green-50"
-                      >
-                        <CreditCard className="w-3 h-3" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => { setEditingPurchase(purchase); setShowForm(true); }}
-                      >
-                        <Edit className="w-3 h-3" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => {
-                          if (confirm('למחוק את הרכישה?')) {
-                            deletePurchaseMutation.mutate(purchase.id);
-                          }
-                        }}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </Button>
-                    </div>
-                  </div>
+                  )}
+                </div>
+
+                <div className="flex gap-2 border-t pt-3 mt-auto">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setPaymentPurchase(purchase)}
+                    className="flex-1 text-green-600 border-green-300 hover:bg-green-50"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => { setEditingPurchase(purchase); setShowForm(true); }}
+                    className="flex-1"
+                  >
+                    <Edit className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => {
+                      if (confirm('למחוק את הרכישה?')) {
+                        deletePurchaseMutation.mutate(purchase.id);
+                      }
+                    }}
+                    className="flex-1"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
                 </div>
               </CardContent>
             </Card>
