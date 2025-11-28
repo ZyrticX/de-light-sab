@@ -73,6 +73,7 @@ export default function Reports() {
     const driverStats = {};
     const dailyStats = {};
     const regionStats = {};
+    const customerStats = {};
 
     filteredRoutes.forEach(route => {
       const routeDate = route.route_date;
@@ -145,6 +146,22 @@ export default function Reports() {
         }
         regionStats[region].boxes += delivered || planned;
         regionStats[region].stops++;
+
+        // Customer & Branch stats
+        const customer = stop.customer_name || 'לא ידוע';
+        const branch = stop.branch_name || 'כללי';
+        
+        if (!customerStats[customer]) {
+          customerStats[customer] = { name: customer, ordered: 0, received: 0, branches: {} };
+        }
+        if (!customerStats[customer].branches[branch]) {
+          customerStats[customer].branches[branch] = { name: branch, ordered: 0, received: 0 };
+        }
+        
+        customerStats[customer].ordered += planned;
+        customerStats[customer].received += delivered;
+        customerStats[customer].branches[branch].ordered += planned;
+        customerStats[customer].branches[branch].received += delivered;
       });
     });
 
@@ -167,7 +184,8 @@ export default function Reports() {
       stopCompletionRate,
       driverStats: Object.values(driverStats).sort((a, b) => b.boxesDelivered - a.boxesDelivered),
       dailyStats: Object.values(dailyStats).sort((a, b) => a.date.localeCompare(b.date)),
-      regionStats: Object.values(regionStats).sort((a, b) => b.boxes - a.boxes)
+      regionStats: Object.values(regionStats).sort((a, b) => b.boxes - a.boxes),
+      customerStats: Object.values(customerStats).sort((a, b) => b.received - a.received)
     };
   }, [filteredRoutes]);
 
@@ -299,9 +317,10 @@ export default function Reports() {
       </div>
 
       <Tabs defaultValue="daily" className="w-full">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="daily">לפי יום</TabsTrigger>
           <TabsTrigger value="drivers">לפי נהג</TabsTrigger>
+          <TabsTrigger value="customers">לפי לקוחות</TabsTrigger>
           <TabsTrigger value="regions">לפי אזור</TabsTrigger>
           <TabsTrigger value="financial">פיננסי</TabsTrigger>
         </TabsList>
@@ -502,6 +521,96 @@ export default function Reports() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Customers Report */}
+        <TabsContent value="customers" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Users className="w-5 h-5 text-blue-600" />
+                דוח קבלה ופחת לפי לקוחות וסניפים
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {stats.customerStats.map(customer => (
+                  <div key={customer.name} className="border rounded-lg overflow-hidden">
+                    <div className="bg-gray-50 p-4 flex justify-between items-center border-b">
+                      <div className="flex items-center gap-3">
+                        <div className="bg-blue-100 p-2 rounded-lg">
+                          <Users className="w-5 h-5 text-blue-600" />
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-lg">{customer.name}</h3>
+                          <p className="text-sm text-gray-500">{Object.keys(customer.branches).length} סניפים</p>
+                        </div>
+                      </div>
+                      <div className="flex gap-6 text-sm">
+                        <div className="text-center">
+                          <p className="text-gray-500">הוזמן</p>
+                          <p className="font-bold">{customer.ordered.toLocaleString()}</p>
+                        </div>
+                        <div className="text-center">
+                          <p className="text-gray-500">התקבל</p>
+                          <p className="font-bold text-green-600">{customer.received.toLocaleString()}</p>
+                        </div>
+                        <div className="text-center">
+                          <p className="text-gray-500">הפרש / פחת</p>
+                          <p className={`font-bold ${customer.ordered - customer.received > 0 ? 'text-red-600' : 'text-gray-900'}`}>
+                            {(customer.ordered - customer.received).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="p-0">
+                      <table className="w-full text-sm">
+                        <thead className="bg-gray-50/50">
+                          <tr>
+                            <th className="text-right p-3 font-medium text-gray-500">סניף</th>
+                            <th className="text-center p-3 font-medium text-gray-500">הוזמן</th>
+                            <th className="text-center p-3 font-medium text-gray-500">התקבל</th>
+                            <th className="text-center p-3 font-medium text-gray-500">הפרש / פחת</th>
+                            <th className="text-center p-3 font-medium text-gray-500">% ביצוע</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {Object.values(customer.branches).map(branch => {
+                            const diff = branch.ordered - branch.received;
+                            const percent = branch.ordered > 0 ? Math.round((branch.received / branch.ordered) * 100) : 0;
+                            return (
+                              <tr key={branch.name} className="hover:bg-gray-50">
+                                <td className="p-3">{branch.name}</td>
+                                <td className="p-3 text-center">{branch.ordered.toLocaleString()}</td>
+                                <td className="p-3 text-center font-medium text-green-600">{branch.received.toLocaleString()}</td>
+                                <td className="p-3 text-center font-medium">
+                                  <span className={diff > 0 ? 'text-red-600' : 'text-gray-400'}>
+                                    {diff.toLocaleString()}
+                                  </span>
+                                </td>
+                                <td className="p-3 text-center">
+                                  <span className={`px-2 py-0.5 rounded-full text-xs ${
+                                    percent >= 95 ? 'bg-green-100 text-green-700' :
+                                    percent >= 85 ? 'bg-yellow-100 text-yellow-700' :
+                                    'bg-red-100 text-red-700'
+                                  }`}>
+                                    {percent}%
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))}
+                {stats.customerStats.length === 0 && (
+                  <p className="text-center text-gray-500 py-8">אין נתונים להצגה בטווח התאריכים הנבחר</p>
+                )}
               </div>
             </CardContent>
           </Card>
