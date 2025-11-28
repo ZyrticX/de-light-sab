@@ -84,22 +84,32 @@ function MapCenter({ center, zoom }) {
   return null;
 }
 
-export default function EditableRouteMap({ stops, onReorder, onSave, routeId }) {
+export default function EditableRouteMap({ stops, onReorder, onSave, routeId, autoRefresh = false }) {
   const [localStops, setLocalStops] = useState(stops || []);
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedStopIndex, setSelectedStopIndex] = useState(null);
   const [routePolyline, setRoutePolyline] = useState(null);
   const [loadingPolyline, setLoadingPolyline] = useState(false);
 
+  // Track stops changes from parent (e.g., drag & drop reorder)
   useEffect(() => {
-    setLocalStops(stops || []);
-    setHasChanges(false);
-    setSelectedStopIndex(null);
-    // Fetch polyline for initial stops
-    if (stops && stops.length >= 2) {
-      fetchRoutePolyline(stops);
+    const stopsChanged = JSON.stringify(stops) !== JSON.stringify(localStops);
+    if (stopsChanged) {
+      setLocalStops(stops || []);
+      setSelectedStopIndex(null);
+      // Auto-refresh polyline when stops change from parent
+      if (stops && stops.length >= 2) {
+        fetchRoutePolyline(stops);
+      }
     }
   }, [stops]);
+
+  // Initial load
+  useEffect(() => {
+    if (stops && stops.length >= 2 && !routePolyline) {
+      fetchRoutePolyline(stops);
+    }
+  }, []);
 
   const fetchRoutePolyline = async (stopsToUse) => {
     const validStops = stopsToUse.filter(s => s.latitude && s.longitude);
