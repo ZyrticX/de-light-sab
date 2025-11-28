@@ -4,14 +4,12 @@ import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
   MapPin, Truck, Clock, Route as RouteIcon, Zap, 
-  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2, Map, List 
+  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import RouteMap from '../components/routes/RouteMap';
-import EditableRouteMap from '../components/routes/EditableRouteMap';
 import DynamicOptimizeButton from '../components/routes/DynamicOptimizeButton';
 import SmartVRPButton from '../components/routes/SmartVRPButton';
 import RouteForm from '../components/routes/RouteForm';
@@ -20,7 +18,6 @@ export default function RoutePlanning() {
   const [selectedRoute, setSelectedRoute] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingRoute, setEditingRoute] = useState(null);
-  const [isEditingStops, setIsEditingStops] = useState(false);
   const queryClient = useQueryClient();
 
   const { data: routes = [], isLoading } = useQuery({
@@ -42,26 +39,6 @@ export default function RoutePlanning() {
       toast.success('המסלול נמחק בהצלחה');
     },
   });
-
-  const updateRouteStopsMutation = useMutation({
-    mutationFn: ({ routeId, stops }) => base44.entities.Route.update(routeId, { stops }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['routes'] });
-      toast.success('סדר התחנות עודכן בהצלחה');
-      setIsEditingStops(false);
-    },
-    onError: (error) => {
-      toast.error('שגיאה בעדכון: ' + error.message);
-    },
-  });
-
-  const handleSaveStopsOrder = (newStops) => {
-    if (selectedRoute) {
-      updateRouteStopsMutation.mutate({ routeId: selectedRoute.id, stops: newStops });
-      // Update selected route locally for immediate feedback
-      setSelectedRoute({ ...selectedRoute, stops: newStops });
-    }
-  };
 
   const sendRouteToDriver = (route) => {
     if (!route.stops || route.stops.length === 0) {
@@ -331,41 +308,7 @@ export default function RoutePlanning() {
           <h2 className="text-xl font-bold">פרטי מסלול</h2>
           {selectedRoute ? (
             <>
-              <Tabs defaultValue="view" className="w-full">
-                <TabsList className="grid w-full grid-cols-2 mb-4">
-                  <TabsTrigger value="view" className="flex items-center gap-2">
-                    <Map className="w-4 h-4" />
-                    צפייה במפה
-                  </TabsTrigger>
-                  <TabsTrigger value="edit" className="flex items-center gap-2">
-                    <Edit className="w-4 h-4" />
-                    עריכת סדר תחנות
-                  </TabsTrigger>
-                </TabsList>
-                
-                <TabsContent value="view">
-                  <RouteMap route={selectedRoute} />
-                </TabsContent>
-                
-                <TabsContent value="edit">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <Edit className="w-5 h-5 text-blue-600" />
-                        עריכת סדר תחנות במפה
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <EditableRouteMap
-                        stops={selectedRoute.stops || []}
-                        onReorder={(newStops) => setSelectedRoute({ ...selectedRoute, stops: newStops })}
-                        onSave={handleSaveStopsOrder}
-                        routeId={selectedRoute.id}
-                      />
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-              </Tabs>
+              <RouteMap route={selectedRoute} />
               
               <Card>
                 <CardHeader>
