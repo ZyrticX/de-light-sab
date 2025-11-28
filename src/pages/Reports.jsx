@@ -26,6 +26,7 @@ export default function Reports() {
   const [dateTo, setDateTo] = useState(today);
   const [customerSearch, setCustomerSearch] = useState('');
   const [editingRoute, setEditingRoute] = useState(null);
+  const [expandedRouteId, setExpandedRouteId] = useState(null);
 
   const queryClient = useQueryClient();
 
@@ -392,31 +393,83 @@ export default function Reports() {
                     </thead>
                     <tbody className="divide-y divide-orange-100 bg-white">
                       {filteredRoutes.filter(r => r.status === 'הושלם').map(route => (
-                        <tr key={route.id} className="hover:bg-orange-50">
-                          <td className="p-3 font-medium">{route.route_name}</td>
-                          <td className="p-3">{route.driver_name}</td>
-                          <td className="p-3 text-center font-bold">{route.boxes_delivered || 0}</td>
-                          <td className="p-3 text-center">{route.stops?.filter(s => s.status === 'נמסר').length || 0}/{route.stops?.length || 0}</td>
-                          <td className="p-3 flex justify-center gap-2">
-                            <Button 
-                              size="sm" 
-                              variant="outline" 
-                              onClick={() => setEditingRoute(route)}
-                              className="h-8"
+                        <React.Fragment key={route.id}>
+                          <tr className={`hover:bg-orange-50 transition-colors ${expandedRouteId === route.id ? 'bg-orange-50' : ''}`}>
+                            <td 
+                              className="p-3 font-medium cursor-pointer text-blue-600 hover:underline"
+                              onClick={() => setExpandedRouteId(expandedRouteId === route.id ? null : route.id)}
                             >
-                              <Edit className="w-3 h-3 ml-1" />
-                              ערוך
-                            </Button>
-                            <Button 
-                              size="sm" 
-                              className="h-8 bg-green-600 hover:bg-green-700 text-white"
-                              onClick={() => updateRouteStatusMutation.mutate({ id: route.id, status: 'אושר' })}
-                            >
-                              <CheckCircle className="w-3 h-3 ml-1" />
-                              אשר סופית
-                            </Button>
-                          </td>
-                        </tr>
+                              {route.route_name}
+                            </td>
+                            <td className="p-3">{route.driver_name}</td>
+                            <td className="p-3 text-center font-bold">{route.boxes_delivered || 0}</td>
+                            <td className="p-3 text-center">{route.stops?.filter(s => s.status === 'נמסר').length || 0}/{route.stops?.length || 0}</td>
+                            <td className="p-3 flex justify-center gap-2">
+                              <Button 
+                                size="sm" 
+                                variant="outline" 
+                                onClick={() => setEditingRoute(route)}
+                                className="h-8"
+                              >
+                                <Edit className="w-3 h-3 ml-1" />
+                                ערוך
+                              </Button>
+                              <Button 
+                                size="sm" 
+                                className="h-8 bg-green-600 hover:bg-green-700 text-white"
+                                onClick={() => updateRouteStatusMutation.mutate({ id: route.id, status: 'אושר' })}
+                              >
+                                <CheckCircle className="w-3 h-3 ml-1" />
+                                אשר סופית
+                              </Button>
+                            </td>
+                          </tr>
+                          {expandedRouteId === route.id && (
+                            <tr>
+                              <td colSpan={5} className="p-0 border-t border-b border-orange-200 bg-orange-50/50">
+                                <div className="p-4">
+                                  <h4 className="font-semibold mb-2 text-orange-800">פירוט מסלול:</h4>
+                                  <div className="bg-white rounded-lg border border-orange-100 overflow-hidden">
+                                    <table className="w-full text-sm">
+                                      <thead className="bg-orange-50 text-orange-700">
+                                        <tr>
+                                          <th className="p-2 text-right">#</th>
+                                          <th className="p-2 text-right">לקוח</th>
+                                          <th className="p-2 text-right">כתובת</th>
+                                          <th className="p-2 text-center">קרטונים</th>
+                                          <th className="p-2 text-center">סטטוס</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-orange-50">
+                                        {route.stops?.map((stop, index) => (
+                                          <tr key={index} className="hover:bg-gray-50">
+                                            <td className="p-2">{index + 1}</td>
+                                            <td className="p-2 font-medium">
+                                              {stop.customer_name} 
+                                              <span className="text-gray-500 text-xs mr-1">({stop.branch_name})</span>
+                                            </td>
+                                            <td className="p-2 text-gray-600">{stop.address}</td>
+                                            <td className="p-2 text-center font-bold">{stop.boxes_planned}</td>
+                                            <td className="p-2 text-center">
+                                              <span className={`px-2 py-0.5 rounded-full text-xs ${
+                                                stop.status === 'נמסר' ? 'bg-green-100 text-green-700' :
+                                                stop.status === 'תקלה' ? 'bg-red-100 text-red-700' :
+                                                stop.status === 'דילוג' ? 'bg-gray-100 text-gray-700' :
+                                                'bg-blue-100 text-blue-700'
+                                              }`}>
+                                                {stop.status}
+                                              </span>
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       ))}
                     </tbody>
                   </table>
