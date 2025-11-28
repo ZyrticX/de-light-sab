@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,6 +15,7 @@ import AddStopModal from './AddStopModal';
 
 export default function RouteForm({ route, onClose, drivers = [] }) {
   const [isAddStopModalOpen, setIsAddStopModalOpen] = useState(false);
+  const [stopsKey, setStopsKey] = useState(0); // Key to force map refresh
   const [formData, setFormData] = useState(route || {
     route_name: '',
     route_date: new Date().toISOString().split('T')[0],
@@ -84,6 +85,8 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
       ...formData,
       stops: newStops
     });
+    // Force map to refresh with new stops order
+    setStopsKey(prev => prev + 1);
   };
 
   const handleSubmit = (e) => {
@@ -237,10 +240,12 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                 
                 <TabsContent value="map" className="mt-4">
                   <EditableRouteMap
+                    key={stopsKey}
                     stops={formData.stops || []}
                     onReorder={handleReorderStops}
                     onSave={handleReorderStops}
                     routeId={route?.id}
+                    autoRefresh={true}
                   />
                 </TabsContent>
               </Tabs>
