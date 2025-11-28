@@ -7,12 +7,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { X, Plus, Trash2, List, Map } from 'lucide-react';
+import { X, Plus, Trash2, List, Map, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import DraggableStopsList from './DraggableStopsList';
 import EditableRouteMap from './EditableRouteMap';
+import AddStopModal from './AddStopModal';
 
 export default function RouteForm({ route, onClose, drivers = [] }) {
+  const [isAddStopModalOpen, setIsAddStopModalOpen] = useState(false);
   const [formData, setFormData] = useState(route || {
     route_name: '',
     route_date: new Date().toISOString().split('T')[0],
@@ -66,6 +68,13 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
         estimated_arrival: '',
         status: 'ממתין',
       }]
+    });
+  };
+
+  const handleAddStopsFromModal = (newStops) => {
+    setFormData({
+      ...formData,
+      stops: [...(formData.stops || []), ...newStops]
     });
   };
 
@@ -203,11 +212,23 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
             <div className="space-y-3 pt-4 border-t">
               <div className="flex justify-between items-center">
                 <Label className="text-base font-semibold">תחנות במסלול ({formData.stops?.length || 0})</Label>
-                <Button type="button" variant="outline" size="sm" onClick={addStop}>
-                  <Plus className="w-4 h-4 ml-1" />
-                  הוסף תחנה
-                </Button>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setIsAddStopModalOpen(true)}>
+                    <Store className="w-4 h-4 ml-1" />
+                    בחר סניפים
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={addStop}>
+                    <Plus className="w-4 h-4 ml-1" />
+                    ידני
+                  </Button>
+                </div>
               </div>
+
+              <AddStopModal 
+                isOpen={isAddStopModalOpen} 
+                onClose={() => setIsAddStopModalOpen(false)} 
+                onAddStops={handleAddStopsFromModal} 
+              />
 
               <Tabs defaultValue="drag" className="w-full">
                 <TabsList className="grid w-full grid-cols-2">
