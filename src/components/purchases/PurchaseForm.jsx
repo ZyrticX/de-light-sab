@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -37,7 +37,7 @@ export default function PurchaseForm({ purchase, onClose }) {
   // פונקציה למציאת מחיר סגירה לפי תאריך הרכישה
   const findPriceClosingForProduct = (productName, supplierName, purchaseDate) => {
     if (!purchaseDate || !productName) return null;
-    
+
     // מחפש סגירת מחיר שתאריך הרכישה נמצא בטווח התאריכים שלה
     const matchingClosing = priceClosings.find(closing => {
       const matchesProduct = closing.product_name === productName;
@@ -45,9 +45,43 @@ export default function PurchaseForm({ purchase, onClose }) {
       const inDateRange = closing.from_date <= purchaseDate && closing.to_date >= purchaseDate;
       return matchesProduct && matchesSupplier && inDateRange;
     });
-    
-    return matchingClosing?.price_per_unit || null;
+
+    return matchingClosing || null;
   };
+
+  // עדכון מחירים אוטומטי כאשר משנים ספק או תאריך
+  useEffect(() => {
+    if (!formData.items.length) return;
+
+    const newItems = formData.items.map(item => {
+      const closing = findPriceClosingForProduct(item.product_name, formData.supplier_name, formData.purchase_date);
+
+      if (closing) {
+        let newPrice = item.purchase_price;
+        // בחירת המחיר המתאים לפי יחידת המידה
+        if (['ארגז', 'מארז', 'box'].includes(item.unit) && closing.price_per_box) {
+          newPrice = closing.price_per_box;
+        } else if (closing.price_per_unit) {
+          newPrice = closing.price_per_unit;
+        }
+
+        if (newPrice !== item.purchase_price) {
+          return { 
+            ...item, 
+            purchase_price: newPrice, 
+            total: (item.quantity || 0) * newPrice 
+          };
+        }
+      }
+      return item;
+    });
+
+    // בדיקה אם היה שינוי כדי למנוע לולאות אינסופיות
+    if (JSON.stringify(newItems) !== JSON.stringify(formData.items)) {
+      const total = newItems.reduce((sum, item) => sum + (item.total || 0), 0);
+      setFormData(prev => ({ ...prev, items: newItems, total_amount: total }));
+    }
+  }, [formData.supplier_name, formData.purchase_date, priceClosings]);
 
   const mutation = useMutation({
     mutationFn: (data) => {
@@ -80,15 +114,19 @@ export default function PurchaseForm({ purchase, onClose }) {
         newItems[index].unit = product.unit;
         
         // קודם מנסים למצוא מחיר מסגירת מחירים לאותו שבוע
-        const closingPrice = findPriceClosingForProduct(product.name, formData.supplier_name, formData.purchase_date);
-        if (closingPrice) {
-          newItems[index].purchase_price = closingPrice;
+        const closing = findPriceClosingForProduct(product.name, formData.supplier_name, formData.purchase_date);
+        if (closing) {
+          if (['ארגז', 'מארז', 'box'].includes(product.unit) && closing.price_per_box) {
+            newItems[index].purchase_price = closing.price_per_box;
+          } else {
+            newItems[index].purchase_price = closing.price_per_unit || 0;
+          }
         } else {
           // אם אין סגירת מחיר, לוקחים את מחיר הרכש של המוצר
           newItems[index].purchase_price = product.purchase_price || 0;
         }
-      }
-    }
+        }
+        }
     
     if (field === 'quantity' || field === 'purchase_price') {
       newItems[index].total = (newItems[index].quantity || 0) * (newItems[index].purchase_price || 0);
