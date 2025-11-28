@@ -50,6 +50,20 @@ export default function Reports() {
   }, [routes, dateFrom, dateTo]);
 
   // Calculate distribution statistics
+  // Group routes by date for detailed list
+  const routesByDate = useMemo(() => {
+    const grouped = {};
+    filteredRoutes.forEach(route => {
+      const date = route.route_date;
+      if (!grouped[date]) grouped[date] = [];
+      grouped[date].push(route);
+    });
+    // Sort by date descending
+    return Object.entries(grouped)
+      .sort(([dateA], [dateB]) => dateB.localeCompare(dateA))
+      .map(([date, routes]) => ({ date, routes }));
+  }, [filteredRoutes]);
+
   const stats = useMemo(() => {
     let totalBoxesPlanned = 0;
     let totalBoxesDelivered = 0;
@@ -323,50 +337,100 @@ export default function Reports() {
             </CardContent>
           </Card>
 
-          {/* Daily Table */}
-          <Card>
-            <CardHeader>
-              <CardTitle>פירוט יומי</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-gray-50">
-                      <th className="text-right p-3">תאריך</th>
-                      <th className="text-center p-3">מסלולים</th>
-                      <th className="text-center p-3">תחנות</th>
-                      <th className="text-center p-3">קרטונים מתוכננים</th>
-                      <th className="text-center p-3">קרטונים שנמסרו</th>
-                      <th className="text-center p-3">% קיום</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {stats.dailyStats.map(day => (
-                      <tr key={day.date} className="border-b hover:bg-gray-50">
-                        <td className="p-3 font-medium">{new Date(day.date).toLocaleDateString('he-IL')}</td>
-                        <td className="p-3 text-center">{day.completedRoutes}/{day.routes}</td>
-                        <td className="p-3 text-center">{day.completedStops}/{day.stops}</td>
-                        <td className="p-3 text-center">{day.boxesPlanned.toLocaleString()}</td>
-                        <td className="p-3 text-center text-green-600 font-medium">{day.boxesDelivered.toLocaleString()}</td>
-                        <td className="p-3 text-center">
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                            day.boxesPlanned > 0 && (day.boxesDelivered / day.boxesPlanned) >= 0.9 
-                              ? 'bg-green-100 text-green-700' 
-                              : day.boxesPlanned > 0 && (day.boxesDelivered / day.boxesPlanned) >= 0.7
-                              ? 'bg-yellow-100 text-yellow-700'
-                              : 'bg-red-100 text-red-700'
-                          }`}>
-                            {day.boxesPlanned > 0 ? Math.round((day.boxesDelivered / day.boxesPlanned) * 100) : 0}%
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          {/* Daily Detail List */}
+          <div className="space-y-6">
+            <h3 className="text-xl font-bold text-gray-800">פירוט מסלולים לפי יום</h3>
+            {routesByDate.length > 0 ? (
+              routesByDate.map(({ date, routes }) => (
+                <Card key={date} className="overflow-hidden border-t-4 border-t-blue-500">
+                  <CardHeader className="bg-gray-50 py-4">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                      <CardTitle className="text-lg flex items-center gap-2">
+                        <Calendar className="w-5 h-5 text-blue-600" />
+                        {new Date(date).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                      </CardTitle>
+                      <div className="flex gap-4 text-sm font-medium bg-white px-3 py-1.5 rounded-full shadow-sm">
+                        <span className="text-blue-700">סה״כ מסלולים: {routes.length}</span>
+                        <span className="text-green-700">סה״כ קרטונים: {routes.reduce((sum, r) => sum + (r.boxes_delivered || 0), 0).toLocaleString()}</span>
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b bg-gray-50/50">
+                            <th className="text-right p-4 font-semibold text-gray-600">מסלול / נהג</th>
+                            <th className="text-center p-4 font-semibold text-gray-600">קרטונים (נמסר / הוזמן)</th>
+                            <th className="text-center p-4 font-semibold text-gray-600">תחנות (בוצע / סה״כ)</th>
+                            <th className="text-center p-4 font-semibold text-gray-600">אחוז ביצוע</th>
+                            <th className="text-center p-4 font-semibold text-gray-600">סטטוס</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {routes.map(route => {
+                            const boxesPlanned = route.stops?.reduce((sum, s) => sum + (s.boxes_planned || 0), 0) || 0;
+                            const boxesDelivered = route.boxes_delivered || route.stops?.reduce((sum, s) => sum + (s.boxes_delivered || 0), 0) || 0;
+                            const totalStops = route.stops?.length || 0;
+                            const completedStops = route.stops?.filter(s => s.status === 'נמסר').length || 0;
+                            const percent = boxesPlanned > 0 ? Math.round((boxesDelivered / boxesPlanned) * 100) : 0;
+                            
+                            return (
+                              <tr key={route.id} className="hover:bg-blue-50/30 transition-colors">
+                                <td className="p-4">
+                                  <div className="font-bold text-gray-900">{route.route_name}</div>
+                                  <div className="text-sm text-gray-500 flex items-center gap-1 mt-1">
+                                    <Users className="w-3 h-3" />
+                                    {route.driver_name || 'ללא נהג'}
+                                  </div>
+                                </td>
+                                <td className="p-4 text-center">
+                                  <div className="flex flex-col items-center justify-center">
+                                    <span className="font-bold text-lg text-gray-900">{boxesDelivered.toLocaleString()}</span>
+                                    <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full mt-1">מתוך {boxesPlanned.toLocaleString()}</span>
+                                  </div>
+                                </td>
+                                <td className="p-4 text-center">
+                                  <div className="flex flex-col items-center justify-center">
+                                    <span className="font-bold text-lg text-gray-900">{completedStops}</span>
+                                    <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full mt-1">מתוך {totalStops}</span>
+                                  </div>
+                                </td>
+                                <td className="p-4">
+                                  <div className="flex flex-col items-center gap-1">
+                                    <div className="w-24 h-2.5 bg-gray-200 rounded-full overflow-hidden">
+                                      <div 
+                                        className={`h-full transition-all duration-500 ${percent >= 90 ? 'bg-green-500' : percent >= 70 ? 'bg-yellow-500' : 'bg-red-500'}`}
+                                        style={{ width: `${Math.min(percent, 100)}%` }}
+                                      />
+                                    </div>
+                                    <span className="text-xs font-bold">{percent}%</span>
+                                  </div>
+                                </td>
+                                <td className="p-4 text-center">
+                                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                                    route.status === 'הושלם' ? 'bg-green-100 text-green-700 border border-green-200' :
+                                    route.status === 'פעיל' ? 'bg-blue-100 text-blue-700 border border-blue-200 animate-pulse' :
+                                    'bg-gray-100 text-gray-700 border border-gray-200'
+                                  }`}>
+                                    {route.status}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            ) : (
+              <div className="text-center py-12 bg-gray-50 rounded-xl border border-dashed">
+                <p className="text-gray-500">אין נתונים בטווח התאריכים שנבחר</p>
               </div>
-            </CardContent>
-          </Card>
+            )}
+          </div>
         </TabsContent>
 
         {/* Drivers Report */}
