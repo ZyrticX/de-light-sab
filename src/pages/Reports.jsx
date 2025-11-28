@@ -72,7 +72,7 @@ export default function Reports() {
     let completedRoutes = 0;
     const driverStats = {};
     const dailyStats = {};
-    const regionStats = {};
+
     const customerStats = {};
 
     filteredRoutes.forEach(route => {
@@ -139,13 +139,7 @@ export default function Reports() {
           }
         }
 
-        // Region stats (extract from address if possible)
-        const region = stop.region || 'לא ידוע';
-        if (!regionStats[region]) {
-          regionStats[region] = { name: region, boxes: 0, stops: 0 };
-        }
-        regionStats[region].boxes += delivered || planned;
-        regionStats[region].stops++;
+
 
         // Customer & Branch stats
         const customer = stop.customer_name || 'לא ידוע';
@@ -189,7 +183,7 @@ export default function Reports() {
       stopCompletionRate,
       driverStats: Object.values(driverStats).sort((a, b) => b.boxesDelivered - a.boxesDelivered),
       dailyStats: Object.values(dailyStats).sort((a, b) => a.date.localeCompare(b.date)),
-      regionStats: Object.values(regionStats).sort((a, b) => b.boxes - a.boxes),
+
       customerStats: Object.values(customerStats).sort((a, b) => b.received - a.received)
     };
   }, [filteredRoutes]);
@@ -326,7 +320,7 @@ export default function Reports() {
           <TabsTrigger value="daily">לפי יום</TabsTrigger>
           <TabsTrigger value="drivers">לפי נהג</TabsTrigger>
           <TabsTrigger value="customers">לפי לקוחות</TabsTrigger>
-          <TabsTrigger value="regions">לפי אזור</TabsTrigger>
+
           <TabsTrigger value="financial">פיננסי</TabsTrigger>
         </TabsList>
 
@@ -624,68 +618,7 @@ export default function Reports() {
           </Card>
         </TabsContent>
 
-        {/* Regions Report */}
-        <TabsContent value="regions" className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <MapPin className="w-5 h-5 text-orange-600" />
-                  התפלגות לפי אזור
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {stats.regionStats.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={300}>
-                    <PieChart>
-                      <Pie
-                        data={stats.regionStats}
-                        dataKey="boxes"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={100}
-                        label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
-                      >
-                        {stats.regionStats.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </PieChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <p className="text-center text-gray-500 py-12">אין נתונים</p>
-                )}
-              </CardContent>
-            </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>פירוט לפי אזור</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  {stats.regionStats.map((region, index) => (
-                    <div key={region.name} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                      <div className="flex items-center gap-3">
-                        <div 
-                          className="w-4 h-4 rounded-full" 
-                          style={{ backgroundColor: COLORS[index % COLORS.length] }}
-                        />
-                        <span className="font-medium">{region.name}</span>
-                      </div>
-                      <div className="text-left">
-                        <p className="font-bold">{region.boxes.toLocaleString()} קרטונים</p>
-                        <p className="text-xs text-gray-500">{region.stops} תחנות</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
 
         {/* Financial Report */}
         <TabsContent value="financial" className="space-y-4">
