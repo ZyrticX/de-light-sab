@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -6,16 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { X, Plus, Trash2, List, Map, Store } from 'lucide-react';
+import { X, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import DraggableStopsList from './DraggableStopsList';
-import EditableRouteMap from './EditableRouteMap';
 import AddStopModal from './AddStopModal';
 
 export default function RouteForm({ route, onClose, drivers = [] }) {
   const [isAddStopModalOpen, setIsAddStopModalOpen] = useState(false);
-  const [stopsKey, setStopsKey] = useState(0); // Key to force map refresh
   const [formData, setFormData] = useState(route || {
     route_name: '',
     route_date: new Date().toISOString().split('T')[0],
@@ -81,12 +78,15 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
   };
 
   const handleReorderStops = (newStops) => {
+    // Update stop numbers to match new order
+    const updatedStops = newStops.map((stop, index) => ({
+      ...stop,
+      stop_number: index + 1
+    }));
     setFormData({
       ...formData,
-      stops: newStops
+      stops: updatedStops
     });
-    // Force map to refresh with new stops order
-    setStopsKey(prev => prev + 1);
   };
 
   const handleSubmit = (e) => {
@@ -197,13 +197,10 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
             <div className="space-y-3 pt-4 border-t">
               <div className="flex justify-between items-center">
                 <Label className="text-base font-semibold">תחנות במסלול ({formData.stops?.length || 0})</Label>
-                <div className="flex gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => setIsAddStopModalOpen(true)}>
-                    <Store className="w-4 h-4 ml-1" />
-                    בחר סניפים
-                  </Button>
-
-                </div>
+                <Button type="button" variant="outline" size="sm" onClick={() => setIsAddStopModalOpen(true)}>
+                  <Store className="w-4 h-4 ml-1" />
+                  בחר סניפים
+                </Button>
               </div>
 
               <AddStopModal 
@@ -212,43 +209,17 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                 onAddStops={handleAddStopsFromModal} 
               />
 
-              <Tabs defaultValue="drag" className="w-full">
-                <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="drag" className="flex items-center gap-2">
-                    <List className="w-4 h-4" />
-                    גרור ושחרר
-                  </TabsTrigger>
-                  <TabsTrigger value="map" className="flex items-center gap-2">
-                    <Map className="w-4 h-4" />
-                    עריכה במפה
-                  </TabsTrigger>
-                </TabsList>
-                
-                <TabsContent value="drag" className="mt-4">
-                  <div className="max-h-96 overflow-y-auto">
-                    <DraggableStopsList
-                      stops={formData.stops || []}
-                      onReorder={handleReorderStops}
-                      onUpdateStop={updateStop}
-                      onRemoveStop={removeStop}
-                    />
-                  </div>
-                  <p className="text-sm text-gray-500 mt-2 text-center">
-                    גרור את התחנות כדי לשנות את הסדר
-                  </p>
-                </TabsContent>
-                
-                <TabsContent value="map" className="mt-4">
-                  <EditableRouteMap
-                    key={stopsKey}
-                    stops={formData.stops || []}
-                    onReorder={handleReorderStops}
-                    onSave={handleReorderStops}
-                    routeId={route?.id}
-                    autoRefresh={true}
-                  />
-                </TabsContent>
-              </Tabs>
+              <div className="max-h-96 overflow-y-auto">
+                <DraggableStopsList
+                  stops={formData.stops || []}
+                  onReorder={handleReorderStops}
+                  onUpdateStop={updateStop}
+                  onRemoveStop={removeStop}
+                />
+              </div>
+              <p className="text-sm text-gray-500 mt-2 text-center">
+                גרור את התחנות כדי לשנות את הסדר
+              </p>
             </div>
 
             <div className="flex gap-3 pt-4">
