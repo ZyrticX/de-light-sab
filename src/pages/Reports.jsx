@@ -8,8 +8,12 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
   BarChart3, TrendingUp, Package, AlertTriangle, Truck, 
-  Calendar, MapPin, Users, CheckCircle, Clock, Box, Search
+  Calendar, MapPin, Users, CheckCircle, Clock, Box, Search,
+  FileCheck, Edit
 } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import RouteForm from '@/components/routes/RouteForm';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
@@ -21,6 +25,20 @@ export default function Reports() {
   const [dateFrom, setDateFrom] = useState(weekAgo);
   const [dateTo, setDateTo] = useState(today);
   const [customerSearch, setCustomerSearch] = useState('');
+  const [editingRoute, setEditingRoute] = useState(null);
+
+  const queryClient = useQueryClient();
+
+  const updateRouteStatusMutation = useMutation({
+    mutationFn: ({ id, status }) => base44.entities.Route.update(id, { status }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['routes'] });
+      toast.success('סטטוס המסלול עודכן בהצלחה');
+    },
+    onError: (error) => {
+      toast.error('שגיאה בעדכון סטטוס: ' + error.message);
+    }
+  });
 
   const { data: routes = [] } = useQuery({
     queryKey: ['routes'],
@@ -93,7 +111,7 @@ export default function Reports() {
       }
       dailyStats[routeDate].routes++;
       
-      if (route.status === 'הושלם') {
+      if (route.status === 'הושלם' || route.status === 'אושר') {
         completedRoutes++;
         dailyStats[routeDate].completedRoutes++;
       }
@@ -350,6 +368,63 @@ export default function Reports() {
 
         {/* Daily Report */}
         <TabsContent value="daily" className="space-y-4">
+          
+          {/* Pending Approval Section */}
+          {filteredRoutes.some(r => r.status === 'הושלם') && (
+            <Card className="border-orange-200 bg-orange-50/30">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-orange-700">
+                  <FileCheck className="w-5 h-5" />
+                  מסלולים ממתינים לאישור סופי
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-orange-100/50">
+                      <tr>
+                        <th className="text-right p-3">מסלול</th>
+                        <th className="text-right p-3">נהג</th>
+                        <th className="text-center p-3">קרטונים</th>
+                        <th className="text-center p-3">תחנות</th>
+                        <th className="text-center p-3">פעולות</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-orange-100 bg-white">
+                      {filteredRoutes.filter(r => r.status === 'הושלם').map(route => (
+                        <tr key={route.id} className="hover:bg-orange-50">
+                          <td className="p-3 font-medium">{route.route_name}</td>
+                          <td className="p-3">{route.driver_name}</td>
+                          <td className="p-3 text-center font-bold">{route.boxes_delivered || 0}</td>
+                          <td className="p-3 text-center">{route.stops?.filter(s => s.status === 'נמסר').length || 0}/{route.stops?.length || 0}</td>
+                          <td className="p-3 flex justify-center gap-2">
+                            <Button 
+                              size="sm" 
+                              variant="outline" 
+                              onClick={() => setEditingRoute(route)}
+                              className="h-8"
+                            >
+                              <Edit className="w-3 h-3 ml-1" />
+                              ערוך
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              className="h-8 bg-green-600 hover:bg-green-700 text-white"
+                              onClick={() => updateRouteStatusMutation.mutate({ id: route.id, status: 'אושר' })}
+                            >
+                              <CheckCircle className="w-3 h-3 ml-1" />
+                              אשר סופית
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -381,7 +456,7 @@ export default function Reports() {
 
           {/* Daily Detail List */}
           <div className="space-y-6">
-            <h3 className="text-xl font-bold text-gray-800">פירוט מסלולים לפי יום</h3>
+            <h3 className="text-xl font-bold text-gray-800">דוחות סופיים (מסלולים שאושרו)</h3>
             {routesByDate.length > 0 ? (
               routesByDate.map(({ date, routes }) => (
                 <Card key={date} className="overflow-hidden border-t-4 border-t-blue-500">
@@ -410,7 +485,7 @@ export default function Reports() {
                           </tr>
                         </thead>
                         <tbody className="divide-y">
-                          {routes.map(route => {
+                          {routes.filter(r => r.status === 'אושר' || r.status !== 'הושלם').map(route => {
                             const boxesPlanned = route.stops?.reduce((sum, s) => sum + (s.boxes_planned || 0), 0) || 0;
                             const boxesDelivered = route.boxes_delivered || route.stops?.reduce((sum, s) => sum + (s.boxes_delivered || 0), 0) || 0;
                             const totalStops = route.stops?.length || 0;
@@ -451,7 +526,8 @@ export default function Reports() {
                                 </td>
                                 <td className="p-4 text-center">
                                   <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                                    route.status === 'הושלם' ? 'bg-green-100 text-green-700 border border-green-200' :
+                                    route.status === 'אושר' ? 'bg-green-100 text-green-700 border border-green-200 font-bold' :
+                                    route.status === 'הושלם' ? 'bg-orange-100 text-orange-700 border border-orange-200' :
                                     route.status === 'פעיל' ? 'bg-blue-100 text-blue-700 border border-blue-200 animate-pulse' :
                                     'bg-gray-100 text-gray-700 border border-gray-200'
                                   }`}>
@@ -724,6 +800,18 @@ export default function Reports() {
           </Card>
         </TabsContent>
       </Tabs>
+      {editingRoute && (
+        <RouteForm 
+          route={editingRoute} 
+          onClose={() => setEditingRoute(null)} 
+          // We need to pass drivers prop, but we don't have it here. 
+          // Ideally we should fetch drivers or pass a minimal list. 
+          // For now, let's let RouteForm handle fetching if it does, or pass empty if it requires it.
+          // Looking at RouteForm code, it expects drivers prop.
+          // Let's quick fetch drivers or handle it.
+          drivers={filteredRoutes.map(r => ({ id: r.driver_id, name: r.driver_name })).filter((v,i,a)=>a.findIndex(t=>(t.id===v.id))===i)}
+        />
+      )}
     </div>
   );
 }

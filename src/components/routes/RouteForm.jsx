@@ -156,8 +156,9 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                     <SelectItem value="מתוכנן">מתוכנן</SelectItem>
                     <SelectItem value="פעיל">פעיל</SelectItem>
                     <SelectItem value="הושלם">הושלם</SelectItem>
+                    <SelectItem value="אושר">אושר</SelectItem>
                     <SelectItem value="בוטל">בוטל</SelectItem>
-                  </SelectContent>
+                    </SelectContent>
                 </Select>
               </div>
 
