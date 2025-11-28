@@ -57,19 +57,7 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
     }
   });
 
-  const addStop = () => {
-    setFormData({
-      ...formData,
-      stops: [...(formData.stops || []), {
-        customer_name: '',
-        branch_name: '',
-        address: '',
-        boxes_planned: 0,
-        estimated_arrival: '',
-        status: 'ממתין',
-      }]
-    });
-  };
+
 
   const handleAddStopsFromModal = (newStops) => {
     setFormData({
@@ -217,10 +205,7 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                     <Store className="w-4 h-4 ml-1" />
                     בחר סניפים
                   </Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={addStop}>
-                    <Plus className="w-4 h-4 ml-1" />
-                    ידני
-                  </Button>
+
                 </div>
               </div>
 
