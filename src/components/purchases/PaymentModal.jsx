@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CreditCard, Calendar, Trash2, Upload, FileText, Building2, Loader2 } from 'lucide-react';
+import { CreditCard, Calendar, Trash2, Upload, FileText, Building2, Loader2, Sparkles, Check } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function PaymentModal({ purchase, onClose }) {
@@ -19,6 +19,7 @@ export default function PaymentModal({ purchase, onClose }) {
   const [paymentNotes, setPaymentNotes] = useState('');
   const [attachments, setAttachments] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [matching, setMatching] = useState(false);
 
   const queryClient = useQueryClient();
 
@@ -170,6 +171,73 @@ export default function PaymentModal({ purchase, onClose }) {
         queryClient.invalidateQueries({ queryKey: ['purchases'] });
       }
     });
+  };
+
+  const handleSmartMatch = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setMatching(true);
+    try {
+      toast.info('מעלה ומנתח חשבונית...', { duration: 2000 });
+      
+      // 1. Upload file
+      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      
+      // 2. Analyze and match
+      const response = await base44.functions.invoke('matchInvoice', {
+        file_url,
+        payments: paymentHistory,
+        supplier_name: purchase.supplier_name
+      });
+
+      const { match_index, confidence, reasoning, extracted_data } = response.data;
+
+      if (match_index !== -1 && confidence !== 'low') {
+        const payment = paymentHistory[match_index];
+        
+        toast.promise(
+          new Promise((resolve, reject) => {
+            // Custom UI in toast is limited, so we use a confirm dialog approach or simple interaction
+            const confirmed = window.confirm(
+              `נמצאה התאמה!\n\n` +
+              `החשבונית על סך ₪${extracted_data.amount} מתאריך ${extracted_data.date}\n` +
+              `מתאימה לתשלום מ-${payment.date} על סך ₪${payment.amount}.\n\n` +
+              `האם לשייך את החשבונית לתשלום זה ולסמן שהתקבלה?`
+            );
+            
+            if (confirmed) {
+              const newHistory = [...paymentHistory];
+              newHistory[match_index] = {
+                ...newHistory[match_index],
+                invoice_received: true,
+                attachments: [...(newHistory[match_index].attachments || []), file_url],
+                reference: extracted_data.invoice_number || newHistory[match_index].reference
+              };
+              
+              updateMutation.mutate({ payment_history: newHistory });
+              resolve();
+            } else {
+              reject('בוטל על ידי המשתמש');
+            }
+          }),
+          {
+            loading: 'מעדכן...',
+            success: 'החשבונית שוייכה בהצלחה!',
+            error: 'הפעולה בוטלה'
+          }
+        );
+      } else {
+        toast.warning('לא נמצאה התאמה ברורה לתשלומים הקיימים.');
+      }
+
+    } catch (error) {
+      console.error(error);
+      toast.error('שגיאה בניתוח החשבונית');
+    } finally {
+      setMatching(false);
+      e.target.value = ''; // Reset input
+    }
   };
 
   return (
@@ -339,10 +407,33 @@ export default function PaymentModal({ purchase, onClose }) {
 
           {/* Payment History */}
           <div className="space-y-2">
-            <h4 className="font-semibold flex items-center gap-2">
-              <Calendar className="w-4 h-4" />
-              היסטוריית תשלומים ({paymentHistory.length})
-            </h4>
+            <div className="flex justify-between items-center">
+              <h4 className="font-semibold flex items-center gap-2">
+                <Calendar className="w-4 h-4" />
+                היסטוריית תשלומים ({paymentHistory.length})
+              </h4>
+              <label className="cursor-pointer">
+                <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                  matching 
+                    ? 'bg-purple-100 text-purple-700 opacity-80 cursor-wait' 
+                    : 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:shadow-md'
+                }`}>
+                  {matching ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  {matching ? 'מנתח...' : 'התאמת חשבונית חכמה'}
+                </div>
+                <input 
+                  type="file" 
+                  accept="image/*,.pdf" 
+                  className="hidden" 
+                  onChange={handleSmartMatch}
+                  disabled={matching}
+                />
+              </label>
+            </div>
             {paymentHistory.length > 0 ? (
               <div className="space-y-2 max-h-48 overflow-y-auto">
                 {paymentHistory.map((payment, index) => (
