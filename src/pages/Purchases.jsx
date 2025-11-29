@@ -329,6 +329,40 @@ export default function Purchases() {
                             </div>
                           </div>
 
+                          {/* Quick Payment History View */}
+                          {purchase.payment_history && purchase.payment_history.length > 0 && (
+                            <div className="bg-white rounded-lg border p-3 mt-3">
+                              <h5 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
+                                <CreditCard className="w-4 h-4" />
+                                פירוט תשלומים
+                              </h5>
+                              <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                                {purchase.payment_history.map((payment, idx) => (
+                                  <div key={idx} className="flex justify-between items-center p-2 bg-gray-50 rounded border text-sm hover:bg-gray-100 transition-colors">
+                                    <div>
+                                      <div className="font-medium text-green-700">₪{Number(payment.amount).toLocaleString()}</div>
+                                      <div className="text-xs text-gray-500">{payment.date}</div>
+                                    </div>
+                                    <div className="flex flex-col items-end gap-1">
+                                      {payment.invoice_received ? (
+                                        <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 text-[10px] px-1.5 h-5">
+                                          ✓ יש חשבונית
+                                        </Badge>
+                                      ) : (
+                                        <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 text-[10px] px-1.5 h-5">
+                                          ✗ אין חשבונית
+                                        </Badge>
+                                      )}
+                                      {payment.bank && (
+                                        <span className="text-[10px] text-gray-500">{payment.bank}</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
                           {purchase.notes && (
                             <div className="mt-3 bg-yellow-50 border border-yellow-200 rounded-lg p-3">
                               <p className="text-sm text-yellow-800">{purchase.notes}</p>
