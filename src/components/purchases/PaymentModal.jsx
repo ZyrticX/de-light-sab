@@ -350,15 +350,14 @@ export default function PaymentModal({ purchase, onClose }) {
                           אסמכתא: {payment.reference}
                         </span>
                       )}
-                      <label className={`flex items-center gap-1 px-2 py-0.5 rounded cursor-pointer ${payment.invoice_received ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                        <input
-                          type="checkbox"
-                          checked={payment.invoice_received || false}
-                          onChange={() => toggleInvoiceReceived(index)}
-                          className="w-3 h-3"
-                        />
-                        <span>{payment.invoice_received ? 'התקבלה חשבונית כנגד העברה' : 'לא התקבלה חשבונית'}</span>
-                      </label>
+                      <Button
+                        size="sm"
+                        variant={payment.invoice_received ? "default" : "outline"}
+                        className={`h-6 text-xs ${payment.invoice_received ? 'bg-green-600 hover:bg-green-700' : 'border-red-300 text-red-600 hover:bg-red-50'}`}
+                        onClick={() => toggleInvoiceReceived(index)}
+                      >
+                        {payment.invoice_received ? '✓ התקבלה חשבונית' : '✗ ללא חשבונית'}
+                      </Button>
                     </div>
                     {payment.attachments && payment.attachments.length > 0 && (
                       <div className="flex flex-wrap gap-1">
