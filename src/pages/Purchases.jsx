@@ -90,7 +90,10 @@ export default function Purchases() {
       {paymentPurchase && (
         <PaymentModal
           purchase={paymentPurchase}
-          onClose={() => setPaymentPurchase(null)}
+          onClose={() => {
+            setPaymentPurchase(null);
+            queryClient.invalidateQueries({ queryKey: ['purchases'] });
+          }}
         />
       )}
 

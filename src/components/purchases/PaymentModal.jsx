@@ -362,14 +362,24 @@ export default function PaymentModal({ purchase, onClose }) {
                           אסמכתא: {payment.reference}
                         </span>
                       )}
-                      <Button
-                        size="sm"
-                        variant={payment.invoice_received ? "default" : "outline"}
-                        className={`h-6 text-xs ${payment.invoice_received ? 'bg-green-600 hover:bg-green-700' : 'border-red-300 text-red-600 hover:bg-red-50'}`}
-                        onClick={() => toggleInvoiceReceived(index)}
-                      >
-                        {payment.invoice_received ? '✓ התקבלה חשבונית' : '✗ ללא חשבונית'}
-                      </Button>
+                      <label className="flex items-center gap-1.5 cursor-pointer select-none bg-white px-2 py-1 rounded border border-gray-200 hover:bg-gray-50 transition-colors">
+                        <div className="relative flex items-center">
+                          <input
+                            type="checkbox"
+                            checked={payment.invoice_received || false}
+                            onChange={() => toggleInvoiceReceived(index)}
+                            className="peer h-4 w-4 cursor-pointer appearance-none rounded border border-gray-300 shadow-sm transition-all checked:border-green-500 checked:bg-green-500 hover:border-green-400"
+                          />
+                          <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white opacity-0 peer-checked:opacity-100 pointer-events-none">
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
+                              <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                            </svg>
+                          </span>
+                        </div>
+                        <span className={`text-xs font-medium ${payment.invoice_received ? 'text-green-700' : 'text-gray-500'}`}>
+                          {payment.invoice_received ? 'התקבלה חשבונית' : 'ללא חשבונית'}
+                        </span>
+                      </label>
                     </div>
                     {payment.attachments && payment.attachments.length > 0 && (
                       <div className="flex flex-wrap gap-1">
