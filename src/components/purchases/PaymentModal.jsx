@@ -350,7 +350,7 @@ export default function PaymentModal({ purchase, onClose }) {
                         onClick={() => toggleInvoiceReceived(index)}
                         className={`px-2 py-0.5 rounded cursor-pointer hover:opacity-80 transition-opacity ${payment.invoice_received ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}
                       >
-                        {payment.invoice_received ? '✓ חשבונית התקבלה' : '✗ ללא חשבונית'}
+                        {payment.invoice_received ? '✓ התקבלה חשבונית כנגד העברה' : '✗ לא התקבלה חשבונית'}
                       </button>
                     </div>
                     {payment.attachments && payment.attachments.length > 0 && (
