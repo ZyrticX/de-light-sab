@@ -42,10 +42,7 @@ export default function PaymentModal({ purchase, onClose }) {
       });
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
       
-      // Only show toast for new payments, not for checkbox toggles to keep it clean
-      if (variables.amount_paid !== undefined && !variables.payment_history?.length === paymentHistory.length) {
-         toast.success('הנתונים עודכנו בהצלחה');
-      }
+      toast.success('הנתונים נשמרו בהצלחה');
       
       setPaymentAmount('');
       setPaymentNotes('');
@@ -101,24 +98,7 @@ export default function PaymentModal({ purchase, onClose }) {
     };
 
     const newHistory = [...paymentHistory, newPayment];
-    setPaymentHistory(newHistory); // Optimistic update
-
-    const newAmountPaid = amountPaid + amount;
-    const newRemainingDebt = (purchase.total_amount || 0) - newAmountPaid;
-    
-    let newStatus = 'ממתין_לתשלום';
-    if (newRemainingDebt <= 0) {
-      newStatus = 'שולם_במלואו';
-    } else if (newAmountPaid > 0) {
-      newStatus = 'שולם_חלקית';
-    }
-
-    updateMutation.mutate({
-      payment_history: newHistory,
-      amount_paid: newAmountPaid,
-      remaining_debt: newRemainingDebt,
-      payment_status: newStatus
-    });
+    setPaymentHistory(newHistory);
 
     // Reset form
     setPaymentAmount('');
@@ -127,31 +107,16 @@ export default function PaymentModal({ purchase, onClose }) {
     setInvoiceReceived(false);
     setPaymentNotes('');
     setAttachments([]);
+    
+    toast.success('התשלום נוסף לרשימה (יש ללחוץ על שמור כדי לעדכן במערכת)');
   };
 
   const handleDeletePayment = (index) => {
     if (!confirm('למחוק את התשלום?')) return;
 
-    const deletedPayment = paymentHistory[index];
     const newHistory = paymentHistory.filter((_, i) => i !== index);
-    setPaymentHistory(newHistory); // Optimistic update
-
-    const newAmountPaid = amountPaid - deletedPayment.amount;
-    const newRemainingDebt = (purchase.total_amount || 0) - newAmountPaid;
-
-    let newStatus = 'ממתין_לתשלום';
-    if (newRemainingDebt <= 0) {
-      newStatus = 'שולם_במלואו';
-    } else if (newAmountPaid > 0) {
-      newStatus = 'שולם_חלקית';
-    }
-
-    updateMutation.mutate({
-      payment_history: newHistory,
-      amount_paid: newAmountPaid,
-      remaining_debt: newRemainingDebt,
-      payment_status: newStatus
-    });
+    setPaymentHistory(newHistory);
+    toast.info('התשלום הוסר מהרשימה (יש ללחוץ על שמור)');
   };
 
   const toggleInvoiceReceived = (index) => {
@@ -162,15 +127,7 @@ export default function PaymentModal({ purchase, onClose }) {
       return payment;
     });
     
-    setPaymentHistory(newHistory); // Optimistic update
-
-    updateMutation.mutate({
-      payment_history: newHistory
-    }, {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ['purchases'] });
-      }
-    });
+    setPaymentHistory(newHistory);
   };
 
   const handleSmartMatch = async (e) => {
@@ -215,7 +172,7 @@ export default function PaymentModal({ purchase, onClose }) {
                 reference: extracted_data.invoice_number || newHistory[match_index].reference
               };
               
-              updateMutation.mutate({ payment_history: newHistory });
+              setPaymentHistory(newHistory);
               resolve();
             } else {
               reject('בוטל על ידי המשתמש');
@@ -507,9 +464,35 @@ export default function PaymentModal({ purchase, onClose }) {
             )}
           </div>
 
-          <Button variant="outline" onClick={onClose} className="w-full">
-            סגור
-          </Button>
+          <div className="flex gap-3 pt-2 border-t">
+            <Button 
+              onClick={() => {
+                const newAmountPaid = paymentHistory.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+                const newRemainingDebt = (purchase.total_amount || 0) - newAmountPaid;
+                
+                let newStatus = 'ממתין_לתשלום';
+                if (newRemainingDebt <= 0) {
+                  newStatus = 'שולם_במלואו';
+                } else if (newAmountPaid > 0) {
+                  newStatus = 'שולם_חלקית';
+                }
+
+                updateMutation.mutate({
+                  payment_history: paymentHistory,
+                  amount_paid: newAmountPaid,
+                  remaining_debt: newRemainingDebt,
+                  payment_status: newStatus
+                });
+                onClose();
+              }} 
+              className="flex-1 bg-blue-600 hover:bg-blue-700"
+            >
+              שמור שינויים
+            </Button>
+            <Button variant="outline" onClick={onClose}>
+              ביטול / סגור
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
