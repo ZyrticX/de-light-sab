@@ -33,9 +33,19 @@ export default function PaymentModal({ purchase, onClose }) {
 
   const updateMutation = useMutation({
     mutationFn: (data) => base44.entities.Purchase.update(purchase.id, data),
-    onSuccess: () => {
+    onSuccess: (updatedData, variables) => {
+      // Update the global cache immediately
+      queryClient.setQueryData(['purchases'], (oldData) => {
+        if (!oldData) return oldData;
+        return oldData.map(p => p.id === purchase.id ? { ...p, ...variables } : p);
+      });
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
-      toast.success('התשלום נרשם בהצלחה');
+      
+      // Only show toast for new payments, not for checkbox toggles to keep it clean
+      if (variables.amount_paid !== undefined && !variables.payment_history?.length === paymentHistory.length) {
+         toast.success('הנתונים עודכנו בהצלחה');
+      }
+      
       setPaymentAmount('');
       setPaymentNotes('');
     },
