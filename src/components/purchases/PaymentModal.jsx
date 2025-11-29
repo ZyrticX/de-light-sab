@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -22,9 +22,14 @@ export default function PaymentModal({ purchase, onClose }) {
 
   const queryClient = useQueryClient();
 
-  const amountPaid = purchase.amount_paid || 0;
+  const [paymentHistory, setPaymentHistory] = useState(purchase.payment_history || []);
+
+  useEffect(() => {
+    setPaymentHistory(purchase.payment_history || []);
+  }, [purchase.payment_history]);
+
+  const amountPaid = paymentHistory.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   const remainingDebt = (purchase.total_amount || 0) - amountPaid;
-  const paymentHistory = purchase.payment_history || [];
 
   const updateMutation = useMutation({
     mutationFn: (data) => base44.entities.Purchase.update(purchase.id, data),
@@ -84,6 +89,9 @@ export default function PaymentModal({ purchase, onClose }) {
       notes: paymentNotes
     };
 
+    const newHistory = [...paymentHistory, newPayment];
+    setPaymentHistory(newHistory); // Optimistic update
+
     const newAmountPaid = amountPaid + amount;
     const newRemainingDebt = (purchase.total_amount || 0) - newAmountPaid;
     
@@ -95,7 +103,7 @@ export default function PaymentModal({ purchase, onClose }) {
     }
 
     updateMutation.mutate({
-      payment_history: [...paymentHistory, newPayment],
+      payment_history: newHistory,
       amount_paid: newAmountPaid,
       remaining_debt: newRemainingDebt,
       payment_status: newStatus
@@ -115,6 +123,8 @@ export default function PaymentModal({ purchase, onClose }) {
 
     const deletedPayment = paymentHistory[index];
     const newHistory = paymentHistory.filter((_, i) => i !== index);
+    setPaymentHistory(newHistory); // Optimistic update
+
     const newAmountPaid = amountPaid - deletedPayment.amount;
     const newRemainingDebt = (purchase.total_amount || 0) - newAmountPaid;
 
@@ -140,6 +150,8 @@ export default function PaymentModal({ purchase, onClose }) {
       }
       return payment;
     });
+    
+    setPaymentHistory(newHistory); // Optimistic update
 
     updateMutation.mutate({
       payment_history: newHistory
