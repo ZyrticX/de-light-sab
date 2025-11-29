@@ -143,6 +143,10 @@ export default function PaymentModal({ purchase, onClose }) {
 
     updateMutation.mutate({
       payment_history: newHistory
+    }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['purchases'] });
+      }
     });
   };
 
