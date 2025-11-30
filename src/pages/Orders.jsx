@@ -131,8 +131,18 @@ export default function Orders() {
                   <div className="bg-gradient-to-br from-green-100 to-emerald-100 p-3 rounded-xl">
                     <ShoppingCart className="w-6 h-6 text-green-600" />
                   </div>
-                  <div>
-                    <h3 className="font-bold text-lg text-gray-900">{order.customer_name}</h3>
+                  <div className="flex-1">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <h3 className="font-bold text-lg text-gray-900">{order.customer_name}</h3>
+                        <p className="text-sm text-gray-600 font-medium">{order.branch_name}</p>
+                        <p className="text-xs text-gray-500">{order.branch_address}, {order.branch_city}</p>
+                      </div>
+                      <div className="bg-blue-100 text-blue-700 px-3 py-1 rounded-lg text-center">
+                        <p className="text-lg font-bold">{order.boxes_ordered || 0}</p>
+                        <p className="text-xs">קרטונים</p>
+                      </div>
+                    </div>
                     <div className="flex flex-wrap gap-2 mt-2">
                       <Badge className={statusColors[order.status]}>
                         {order.status?.replace(/_/g, ' ')}
@@ -140,14 +150,20 @@ export default function Orders() {
                       {order.order_number && (
                         <Badge variant="outline">#{order.order_number}</Badge>
                       )}
+                      {order.box_weight && (
+                        <Badge variant="outline">{order.box_weight} ק״ג</Badge>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-4 mt-3 text-sm text-gray-600">
                       <div className="flex items-center gap-1">
                         <Calendar className="w-4 h-4" />
-                        <span>{order.order_date}</span>
+                        <span>הזמנה: {order.order_date}</span>
                       </div>
-                      {order.branch_address && (
-                        <AddressLink address={order.branch_address} city={order.branch_city} className="text-xs" />
+                      {order.delivery_date && (
+                        <div className="flex items-center gap-1">
+                          <Truck className="w-4 h-4 text-green-600" />
+                          <span>משלוח: {order.delivery_date}</span>
+                        </div>
                       )}
                       {order.driver_name && (
                         <div className="flex items-center gap-1">
@@ -156,6 +172,9 @@ export default function Orders() {
                         </div>
                       )}
                     </div>
+                    {order.notes && (
+                      <p className="text-xs text-gray-500 mt-2 bg-yellow-50 p-2 rounded">הערות: {order.notes}</p>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-2">
