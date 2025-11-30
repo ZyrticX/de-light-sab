@@ -19,7 +19,7 @@ export default function BulkOrderModal({ onClose }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [orders, setOrders] = useState([]);
   const [lastDate, setLastDate] = useState(new Date().toISOString().split('T')[0]);
-  const today = new Date().toISOString().split('T')[0];
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
 
   const queryClient = useQueryClient();
 
@@ -29,8 +29,8 @@ export default function BulkOrderModal({ onClose }) {
   });
 
   const { data: existingOrders = [] } = useQuery({
-    queryKey: ['orders', today],
-    queryFn: () => base44.entities.Order.filter({ order_date: today }),
+    queryKey: ['orders', selectedDate],
+    queryFn: () => base44.entities.Order.filter({ order_date: selectedDate }),
   });
 
   const existingOrdersMap = useMemo(() => {
@@ -124,7 +124,7 @@ export default function BulkOrderModal({ onClose }) {
       branch_name: branch.branch_name,
       branch_address: branch.branch_address,
       branch_city: branch.branch_city,
-      order_date: new Date().toISOString().split('T')[0],
+      order_date: selectedDate,
       delivery_date: lastDate,
       boxes_ordered: 0,
       box_weight: '3',
@@ -210,14 +210,29 @@ export default function BulkOrderModal({ onClose }) {
         {step === 1 ? (
           // שלב 1: בחירת סניפים
           <div className="flex-1 overflow-hidden flex flex-col">
-            <div className="relative mb-4">
-              <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-              <Input
-                placeholder="חיפוש רשת או סניף..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pr-10"
-              />
+            <div className="flex gap-4 mb-4">
+              <div className="relative flex-1">
+                <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                <Input
+                  placeholder="חיפוש רשת או סניף..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pr-10"
+                />
+              </div>
+              <div className="w-48">
+                <div className="relative">
+                  <Input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="pl-8" // לפנות מקום לאייקון אם הייתי שם
+                  />
+                  <Label className="absolute -top-2 right-2 bg-white px-1 text-xs text-gray-500">
+                    תאריך הזמנה
+                  </Label>
+                </div>
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
