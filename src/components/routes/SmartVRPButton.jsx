@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,37 @@ export default function SmartVRPButton() {
     queryKey: ['customers'],
     queryFn: () => base44.entities.Customer.list(),
   });
+
+  const { data: dailyOrders = [] } = useQuery({
+    queryKey: ['orders', selectedDate],
+    queryFn: () => base44.entities.Order.filter({ order_date: selectedDate }),
+    enabled: !!selectedDate
+  });
+
+  useEffect(() => {
+    if (dailyOrders && dailyOrders.length > 0) {
+      const orderQuantities = {};
+      dailyOrders.forEach(order => {
+        if (order.branch_id && order.boxes_ordered) {
+          orderQuantities[order.branch_id] = order.boxes_ordered;
+        }
+      });
+      setBranchBoxQuantities(prev => ({
+        ...prev,
+        ...orderQuantities
+      }));
+    }
+  }, [dailyOrders]);
+
+  const ordersMap = useMemo(() => {
+    const map = {};
+    dailyOrders.forEach(order => {
+      if (order.branch_id) {
+        map[order.branch_id] = order;
+      }
+    });
+    return map;
+  }, [dailyOrders]);
 
   const allBranches = customers.flatMap(customer => 
     (customer.branches || []).map((branch, idx) => ({
@@ -300,6 +331,12 @@ export default function SmartVRPButton() {
                             <p className={`font-medium text-sm ${branch.isOccupied ? 'text-gray-400' : ''}`}>
                               {branch.customer_name} - {branch.branch_name}
                             </p>
+                            {ordersMap[branch.id] && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 text-xs rounded-full font-medium">
+                                <Package className="w-3 h-3" />
+                                הזמנה: {ordersMap[branch.id].boxes_ordered}
+                              </span>
+                            )}
                             {branch.isOccupied && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">
                                 <AlertCircle className="w-3 h-3" />
@@ -383,6 +420,12 @@ export default function SmartVRPButton() {
                                     <p className={`font-medium text-sm ${branch.isOccupied ? 'text-gray-400' : ''}`}>
                                       {branch.customer_name} - {branch.branch_name}
                                     </p>
+                                    {ordersMap[branch.id] && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 text-xs rounded-full font-medium">
+                                        <Package className="w-3 h-3" />
+                                        {ordersMap[branch.id].boxes_ordered}
+                                      </span>
+                                    )}
                                     {branch.isOccupied && (
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">
                                         <AlertCircle className="w-3 h-3" />
