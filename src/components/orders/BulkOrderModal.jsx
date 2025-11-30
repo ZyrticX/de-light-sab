@@ -251,6 +251,10 @@ export default function BulkOrderModal({ onClose }) {
                           const branchKey = `${customer.id}_${idx}`;
                           const isSelected = selectedBranches.some(b => b.key === branchKey);
 
+                          // מצא את ההזמנה של הסניף הזה אם קיימת
+                          const orderForBranch = orders.find(o => o.key === branchKey);
+                          const hasOrder = orderForBranch && orderForBranch.boxes_ordered > 0;
+
                           return (
                             <div
                               key={idx}
@@ -267,6 +271,11 @@ export default function BulkOrderModal({ onClose }) {
                                   <p className="font-medium text-sm truncate">{branch.branch_name}</p>
                                   <p className="text-xs text-gray-500 truncate">{branch.city} - {branch.address}</p>
                                 </div>
+                                {hasOrder && (
+                                  <span className="bg-green-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">
+                                    {orderForBranch.boxes_ordered} קרטונים
+                                  </span>
+                                )}
                               </div>
                             </div>
                           );
