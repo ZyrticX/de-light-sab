@@ -19,6 +19,7 @@ export default function BulkOrderModal({ onClose }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [orders, setOrders] = useState([]);
   const [lastDate, setLastDate] = useState(new Date().toISOString().split('T')[0]);
+  const today = new Date().toISOString().split('T')[0];
 
   const queryClient = useQueryClient();
 
@@ -26,6 +27,19 @@ export default function BulkOrderModal({ onClose }) {
     queryKey: ['customers'],
     queryFn: () => base44.entities.Customer.list(),
   });
+
+  const { data: existingOrders = [] } = useQuery({
+    queryKey: ['orders', today],
+    queryFn: () => base44.entities.Order.filter({ order_date: today }),
+  });
+
+  const existingOrdersMap = useMemo(() => {
+    const map = {};
+    existingOrders.forEach(o => {
+      if (o.branch_id) map[o.branch_id] = o;
+    });
+    return map;
+  }, [existingOrders]);
 
   // סינון לקוחות לפי חיפוש
   const filteredCustomers = useMemo(() => {
@@ -251,9 +265,12 @@ export default function BulkOrderModal({ onClose }) {
                           const branchKey = `${customer.id}_${idx}`;
                           const isSelected = selectedBranches.some(b => b.key === branchKey);
 
-                          // מצא את ההזמנה של הסניף הזה אם קיימת
-                          const orderForBranch = orders.find(o => o.key === branchKey);
-                          const hasOrder = orderForBranch && orderForBranch.boxes_ordered > 0;
+                          // מצא את ההזמנה של הסניף הזה אם קיימת (בשלב 2 - הזמנות חדשות)
+                          const newOrderForBranch = orders.find(o => o.key === branchKey);
+                          const hasNewOrder = newOrderForBranch && newOrderForBranch.boxes_ordered > 0;
+                          
+                          // בדיקה אם קיימת הזמנה במערכת מהיום
+                          const existingOrder = existingOrdersMap[branchKey];
 
                           return (
                             <div
@@ -261,19 +278,30 @@ export default function BulkOrderModal({ onClose }) {
                               className={`p-2 rounded-lg border cursor-pointer transition-all ${
                                 isSelected 
                                   ? 'bg-green-50 border-green-300' 
-                                  : 'bg-white border-gray-200 hover:border-gray-300'
+                                  : existingOrder 
+                                    ? 'bg-orange-50 border-orange-200 hover:border-orange-300'
+                                    : 'bg-white border-gray-200 hover:border-gray-300'
                               }`}
                               onClick={() => toggleBranchSelection(customer, branch, idx)}
                             >
                               <div className="flex items-center gap-2">
                                 <Checkbox checked={isSelected} />
                                 <div className="flex-1 min-w-0">
-                                  <p className="font-medium text-sm truncate">{branch.branch_name}</p>
-                                  <p className="text-xs text-gray-500 truncate">{branch.city} - {branch.address}</p>
+                                  <div className="flex justify-between items-start">
+                                    <div>
+                                      <p className="font-medium text-sm truncate">{branch.branch_name}</p>
+                                      <p className="text-xs text-gray-500 truncate">{branch.city} - {branch.address}</p>
+                                    </div>
+                                    {existingOrder && (
+                                      <span className="bg-orange-100 text-orange-800 text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap mr-2" title="קיימת הזמנה להיום">
+                                        הוזמן: {existingOrder.boxes_ordered}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
-                                {hasOrder && (
+                                {hasNewOrder && (
                                   <span className="bg-green-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                                    {orderForBranch.boxes_ordered} קרטונים
+                                    {newOrderForBranch.boxes_ordered}
                                   </span>
                                 )}
                               </div>
