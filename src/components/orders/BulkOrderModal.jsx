@@ -235,6 +235,20 @@ export default function BulkOrderModal({ onClose }) {
               </div>
             </div>
 
+            {existingOrders.length > 0 && (
+              <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2 text-orange-800">
+                  <Package className="w-4 h-4" />
+                  <span className="text-sm font-medium">
+                    סה״כ הוזמן לתאריך {new Date(selectedDate).toLocaleDateString('he-IL')}:
+                  </span>
+                </div>
+                <span className="text-lg font-bold text-orange-900">
+                  {existingOrders.reduce((sum, o) => sum + (o.boxes_ordered || 0), 0).toLocaleString()} קרטונים
+                </span>
+              </div>
+            )}
+
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
               {filteredCustomers.map(customer => {
                 const isExpanded = expandedCustomers[customer.id];
