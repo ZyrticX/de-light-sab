@@ -5,10 +5,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2, Link2, MessageCircle } from 'lucide-react';
+import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2, Link2, MessageCircle, Layers } from 'lucide-react';
 import OrderForm from '../components/orders/OrderForm';
 import BranchOrderLinks from '../components/orders/BranchOrderLinks';
 import WhatsAppConnect from '../components/orders/WhatsAppConnect';
+import BulkOrderModal from '../components/orders/BulkOrderModal';
 import AddressLink from '../components/common/AddressLink';
 import { toast } from 'sonner';
 
@@ -17,6 +18,7 @@ export default function Orders() {
   const [showForm, setShowForm] = useState(false);
   const [showLinks, setShowLinks] = useState(false);
   const [showWhatsApp, setShowWhatsApp] = useState(false);
+  const [showBulkOrder, setShowBulkOrder] = useState(false);
   const [editingOrder, setEditingOrder] = useState(null);
   const queryClient = useQueryClient();
 
@@ -65,6 +67,14 @@ export default function Orders() {
             חבר ווטסאפ
           </Button>
           <Button
+            onClick={() => setShowBulkOrder(true)}
+            variant="outline"
+            className="border-blue-600 text-blue-600 hover:bg-blue-50"
+          >
+            <Layers className="w-4 h-4 ml-2" />
+            הזמנה מרובה
+          </Button>
+          <Button
             onClick={() => {
               setEditingOrder(null);
               setShowForm(true);
@@ -103,6 +113,10 @@ export default function Orders() {
 
       {showWhatsApp && (
         <WhatsAppConnect onClose={() => setShowWhatsApp(false)} />
+      )}
+
+      {showBulkOrder && (
+        <BulkOrderModal onClose={() => setShowBulkOrder(false)} />
       )}
 
       <div className="space-y-4">
