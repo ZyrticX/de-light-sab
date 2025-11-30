@@ -91,21 +91,10 @@ export default function Orders() {
           </Button>
           <Button
             onClick={() => setShowBulkOrder(true)}
-            variant="outline"
-            className="border-blue-600 text-blue-600 hover:bg-blue-50"
+            className="bg-blue-600 hover:bg-blue-700 text-white"
           >
             <Layers className="w-4 h-4 ml-2" />
             הזמנה מרובה
-          </Button>
-          <Button
-            onClick={() => {
-              setEditingOrder(null);
-              setShowForm(true);
-            }}
-            className="bg-green-600 hover:bg-green-700"
-          >
-            <Plus className="w-4 h-4 ml-2" />
-            הזמנה חדשה
           </Button>
         </div>
       </div>
