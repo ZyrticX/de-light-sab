@@ -236,16 +236,31 @@ export default function BulkOrderModal({ onClose }) {
             </div>
 
             {existingOrders.length > 0 && (
-              <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 mb-4 flex items-center justify-between">
-                <div className="flex items-center gap-2 text-orange-800">
-                  <Package className="w-4 h-4" />
-                  <span className="text-sm font-medium">
-                    סה״כ הוזמן לתאריך {new Date(selectedDate).toLocaleDateString('he-IL')}:
+              <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 mb-4 flex flex-col gap-3">
+                <div className="flex items-center justify-between border-b border-orange-200 pb-2">
+                  <div className="flex items-center gap-2 text-orange-800">
+                    <Package className="w-4 h-4" />
+                    <span className="text-sm font-medium">
+                      סה״כ הוזמן לתאריך {new Date(selectedDate).toLocaleDateString('he-IL')}:
+                    </span>
+                  </div>
+                  <span className="text-lg font-bold text-orange-900">
+                    {existingOrders.reduce((sum, o) => sum + (o.boxes_ordered || 0), 0).toLocaleString()} קרטונים
                   </span>
                 </div>
-                <span className="text-lg font-bold text-orange-900">
-                  {existingOrders.reduce((sum, o) => sum + (o.boxes_ordered || 0), 0).toLocaleString()} קרטונים
-                </span>
+                
+                <div className="flex flex-wrap gap-2">
+                   {Object.entries(existingOrders.reduce((acc, o) => {
+                      const name = o.customer_name || 'אחר';
+                      acc[name] = (acc[name] || 0) + (o.boxes_ordered || 0);
+                      return acc;
+                   }, {})).sort((a, b) => b[1] - a[1]).map(([name, count]) => (
+                      <div key={name} className="bg-white/60 border border-orange-100 px-2 py-1 rounded text-xs flex items-center gap-2 shadow-sm">
+                        <span className="text-orange-800 font-medium">{name}:</span>
+                        <span className="font-bold text-orange-900">{count}</span>
+                      </div>
+                   ))}
+                </div>
               </div>
             )}
 
