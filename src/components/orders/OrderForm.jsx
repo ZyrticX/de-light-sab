@@ -34,8 +34,27 @@ export default function OrderForm({ order, onClose }) {
     queryFn: () => base44.entities.Customer.list(),
   });
 
+  // שליפת כל ההזמנות לבדיקת כפילויות
+  const { data: existingOrders = [] } = useQuery({
+    queryKey: ['orders'],
+    queryFn: () => base44.entities.Order.list(),
+    enabled: !order // נחוץ בעיקר ביצירה חדשה
+  });
+
   const mutation = useMutation({
     mutationFn: async (data) => {
+      // בדיקת כפילויות ביצירה חדשה בלבד
+      if (!order) {
+        const duplicate = existingOrders.find(o => 
+          o.branch_id === data.branch_id && 
+          o.order_date === data.order_date
+        );
+        
+        if (duplicate) {
+          throw new Error(`קיימת כבר הזמנה לסניף ${data.branch_name} בתאריך ${data.order_date}. אנא ערוך את ההזמנה הקיימת.`);
+        }
+      }
+
       if (order) {
         return base44.entities.Order.update(order.id, data);
       }
