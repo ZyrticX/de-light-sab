@@ -304,7 +304,8 @@ export default function BulkOrderModal({ onClose }) {
                     <div className="flex items-start justify-between mb-3">
                       <div>
                         <h4 className="font-bold text-lg">{order.customer_name}</h4>
-                        <p className="text-sm text-gray-500">{order.branch_name} - {order.branch_city}</p>
+                        <p className="text-sm text-gray-600 font-medium">{order.branch_name}</p>
+                        <p className="text-xs text-gray-500">{order.branch_address}, {order.branch_city}</p>
                       </div>
                       <Button
                         size="sm"
