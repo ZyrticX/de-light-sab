@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
   BarChart3, TrendingUp, Package, AlertTriangle, Truck, 
   Calendar, MapPin, Users, CheckCircle, Clock, Box, Search,
-  FileCheck, Edit
+  FileCheck, Edit, Trash2
 } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -38,6 +38,17 @@ export default function Reports() {
     },
     onError: (error) => {
       toast.error('שגיאה בעדכון סטטוס: ' + error.message);
+    }
+  });
+
+  const deleteRouteMutation = useMutation({
+    mutationFn: (id) => base44.entities.Route.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['routes'] });
+      toast.success('המסלול נמחק בהצלחה');
+    },
+    onError: (error) => {
+      toast.error('שגיאה במחיקת המסלול: ' + error.message);
     }
   });
 
@@ -535,6 +546,7 @@ export default function Reports() {
                             <th className="text-center p-4 font-semibold text-gray-600">תחנות (בוצע / סה״כ)</th>
                             <th className="text-center p-4 font-semibold text-gray-600">אחוז ביצוע</th>
                             <th className="text-center p-4 font-semibold text-gray-600">סטטוס</th>
+                            <th className="text-center p-4 font-semibold text-gray-600">פעולות</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y">
@@ -586,6 +598,20 @@ export default function Reports() {
                                   }`}>
                                     {route.status}
                                   </span>
+                                </td>
+                                <td className="p-4 text-center">
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                                    onClick={() => {
+                                      if (confirm('האם אתה בטוח שברצונך למחוק את המסלול?')) {
+                                        deleteRouteMutation.mutate(route.id);
+                                      }
+                                    }}
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
                                 </td>
                               </tr>
                             );
