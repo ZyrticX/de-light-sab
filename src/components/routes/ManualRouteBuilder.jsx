@@ -301,31 +301,44 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     }
     
     if (!loadingPointCoords) {
-      toast.error('יש לבחור נקודת העמסה');
+      toast.error('חובה לבחור נקודת העמסה לפני חישוב מסלול');
       return;
     }
 
     setIsBuilding(true);
     
     try {
-      const stopsForApi = [
-        { latitude: loadingPointCoords.lat, longitude: loadingPointCoords.lng },
-        ...routeStops.map(s => ({ latitude: s.lat, longitude: s.lng }))
-      ];
+      // Ensure coordinates are valid numbers
+      const origin = { 
+        latitude: Number(loadingPointCoords.lat), 
+        longitude: Number(loadingPointCoords.lng) 
+      };
+      
+      const stops = routeStops.map(s => ({ 
+        latitude: Number(s.lat), 
+        longitude: Number(s.lng) 
+      }));
+
+      const stopsForApi = [origin, ...stops];
 
       const response = await base44.functions.invoke('getRoutePolyline', {
         stops: stopsForApi
       });
 
-      if (response.data.success) {
-        setPolyline(decodePolyline(response.data.polyline));
-        toast.success('המסלול חושב בהצלחה!');
+      if (response.data && response.data.success) {
+        if (response.data.polyline) {
+          setPolyline(decodePolyline(response.data.polyline));
+          toast.success('המסלול חושב בהצלחה!');
+        } else {
+          toast.warning('המסלול חושב אך לא התקבל קו מסלול');
+        }
       } else {
-        toast.error('שגיאה בחישוב המסלול');
+        console.error('Route calculation failed:', response.data);
+        toast.error(response.data?.error || 'שגיאה בחישוב המסלול');
       }
     } catch (error) {
-      console.error(error);
-      toast.error('שגיאה בחישוב המסלול');
+      console.error('Route calculation error:', error);
+      toast.error('שגיאה בתקשורת בחישוב המסלול');
     } finally {
       setIsBuilding(false);
     }
@@ -373,7 +386,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
 
   return (
     <Dialog open={true} onOpenChange={onClose}>
-      <DialogContent className="max-w-6xl max-h-[95vh] overflow-hidden flex flex-col p-0">
+      <DialogContent className="max-w-[98vw] w-[98vw] h-[95vh] p-0 flex flex-col rounded-lg overflow-hidden">
         <DialogHeader className="p-4 border-b">
           <DialogTitle className="flex items-center gap-2">
             <Navigation className="w-5 h-5 text-blue-600" />

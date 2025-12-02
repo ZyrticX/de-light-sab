@@ -20,6 +20,7 @@ export default function RoutePlanning() {
   const [showForm, setShowForm] = useState(false);
   const [editingRoute, setEditingRoute] = useState(null);
   const [showManualBuilder, setShowManualBuilder] = useState(false);
+  const [manualBuilderInitialData, setManualBuilderInitialData] = useState(null);
   const queryClient = useQueryClient();
 
   const { data: routes = [], isLoading } = useQuery({
@@ -30,6 +31,16 @@ export default function RoutePlanning() {
   const { data: drivers = [] } = useQuery({
     queryKey: ['drivers'],
     queryFn: () => base44.entities.Driver.list(),
+  });
+
+  const { data: customers = [] } = useQuery({
+    queryKey: ['customers'],
+    queryFn: () => base44.entities.Customer.list(),
+  });
+
+  const { data: loadingPoints = [] } = useQuery({
+    queryKey: ['loadingPoints'],
+    queryFn: () => base44.entities.LoadingPoint.list(),
   });
 
   const visibleRoutes = routes.filter(r => r.status !== 'הושלם' && r.status !== 'אושר');
@@ -258,12 +269,57 @@ export default function RoutePlanning() {
                     variant="outline"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setEditingRoute(route);
-                      setShowForm(true);
+                      
+                      // מציאת נקודת ההעמסה
+                      const lp = loadingPoints.find(l => l.name === route.loading_point);
+                      
+                      // המרת התחנות לפורמט של בנייה ידנית
+                      const mappedStops = (route.stops || []).map(stop => {
+                        // נסיון למצוא קואורדינטות אם חסרות
+                        // זה רק נסיון כי במסלול שנשמר ב-DB לא תמיד יש קואורדינטות
+                        // אבל ב-ManualRouteBuilder יש לוגיקה שמייצרת קואורדינטות לכל סניף
+                        // אז אנחנו נסמוך על ה-ID שיהיה תואם
+                        
+                        // נחפש את הלקוח והסניף כדי לשחזר ID
+                        // זה קצת מורכב כי אין לנו את ה-ID המקורי של הסניף (customer_id_index) בתוך ה-stops של ה-Route
+                        // אבל יש לנו customer_id ו-branch_name
+                        
+                        const customer = customers.find(c => c.id === stop.customer_id);
+                        let branchIndex = 0;
+                        if (customer && customer.branches) {
+                           branchIndex = customer.branches.findIndex(b => b.branch_name === stop.branch_name);
+                           if (branchIndex === -1) branchIndex = 0;
+                        }
+                        
+                        const recoveredId = stop.customer_id ? `${stop.customer_id}_${branchIndex}` : `temp_${Math.random()}`;
+                        
+                        // קואורדינטות דמי אם אין (הקומפוננטה תנסה למצוא לפי העיר)
+                        return {
+                          id: recoveredId,
+                          customer_id: stop.customer_id,
+                          customer_name: stop.customer_name,
+                          branch_name: stop.branch_name,
+                          address: stop.address,
+                          boxes: stop.boxes_planned || 0,
+                          order_id: stop.order_id,
+                          // ManualRouteBuilder ינסה למצוא קואורדינטות לבד אם נספק עיר
+                          city: stop.city || '', 
+                          lat: 31.5 + Math.random() * 0.1, // זמני, ישתנה בתוך הקומפוננטה אם יהיה התאמה
+                          lng: 34.8 + Math.random() * 0.1
+                        };
+                      });
+
+                      setManualBuilderInitialData({
+                        stops: mappedStops,
+                        routeName: route.route_name,
+                        driverId: route.driver_id,
+                        loadingPoint: lp ? lp.id : ''
+                      });
+                      setShowManualBuilder(true);
                     }}
                   >
                     <Edit className="w-3 h-3 ml-1" />
-                    ערוך
+                    ערוך ידנית
                   </Button>
                   <Button
                     size="sm"
@@ -313,7 +369,16 @@ export default function RoutePlanning() {
         )}
 
         {showManualBuilder && (
-          <ManualRouteBuilder onClose={() => setShowManualBuilder(false)} />
+          <ManualRouteBuilder 
+            onClose={() => {
+              setShowManualBuilder(false);
+              setManualBuilderInitialData(null);
+            }} 
+            initialStops={manualBuilderInitialData?.stops || []}
+            initialRouteName={manualBuilderInitialData?.routeName || ''}
+            initialDriverId={manualBuilderInitialData?.driverId || ''}
+            initialLoadingPoint={manualBuilderInitialData?.loadingPoint || ''}
+          />
         )}
 
         {/* Route Details */}
