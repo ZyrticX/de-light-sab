@@ -176,7 +176,7 @@ export default function SmartVRPButton() {
       if (data.success) {
         setResult({
           ...data.summary,
-          stops: data.route?.stops || []
+          stops: (data.route?.stops || []).map(s => ({ ...s, _uid: Math.random().toString(36).substr(2, 9) }))
         });
         setOpen(false);
         toast.success('המסלול החכם נוצר בהצלחה!');
@@ -725,7 +725,7 @@ export default function SmartVRPButton() {
                      {/* Stop Markers */}
                      {result.stops?.map((stop) => (
                        <Marker
-                         key={`${stop.customer_id}_${stop.branch_id}` || `${stop.latitude}_${stop.longitude}`} // Stable key to prevent leaflet errors
+                         key={stop._uid || `${stop.latitude}_${stop.longitude}_${stop.stop_number}`}
                          position={[stop.latitude, stop.longitude]}
                          icon={createNumberIcon(stop.stop_number)}
                        >
