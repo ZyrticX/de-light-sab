@@ -267,7 +267,9 @@ export default function SmartVRPButton() {
     // Re-assign stop numbers
     const updatedStops = newStops.map((stop, idx) => ({
       ...stop,
-      stop_number: idx + 1
+      stop_number: idx + 1,
+      // Ensure _uid persists; if missing, generate one to prevent key instability
+      _uid: stop._uid || Math.random().toString(36).substr(2, 9)
     }));
 
     setResult({
@@ -746,13 +748,16 @@ export default function SmartVRPButton() {
                     )}
 
                     {/* Stop Markers - Only render valid coordinates */}
-                    {result.stops?.filter(stop => isValidCoordinate(stop.latitude, stop.longitude)).map((stop) => (
-                      <Marker
-                        key={stop._uid || `marker_${stop.stop_number}_${stop.customer_id}`}
-                        position={[Number(stop.latitude), Number(stop.longitude)]}
-                        icon={createNumberIcon(stop.stop_number)}
-                      >
-                        <Popup>
+                    {result.stops?.filter(stop => isValidCoordinate(stop.latitude, stop.longitude)).map((stop) => {
+                                      // Ensure we have a valid UID, fallback to generated one if needed (shouldn't happen if logic is correct)
+                                      const markerKey = stop._uid || `stop-${stop.customer_id}-${stop.stop_number}`;
+                                      return (
+                                        <Marker
+                                          key={markerKey}
+                                          position={[Number(stop.latitude), Number(stop.longitude)]}
+                                          icon={createNumberIcon(stop.stop_number)}
+                                        >
+                                          <Popup>
                           <div className="text-sm">
                             <strong className="block mb-1">{stop.stop_number}. {stop.customer_name}</strong>
                             <p className="text-gray-600">{stop.branch_name}</p>
@@ -761,9 +766,10 @@ export default function SmartVRPButton() {
                               {stop.boxes_planned || 0} קרטונים
                             </p>
                           </div>
-                        </Popup>
-                      </Marker>
-                    ))}
+                          </Popup>
+                          </Marker>
+                          );
+                          })}
                   </MapContainer>
                 </div>
               </div>
