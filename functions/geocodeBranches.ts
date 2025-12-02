@@ -19,98 +19,98 @@ export default async function handler(req) {
       throw new Error('Missing Google API Key');
     }
 
-    const BATCH_SIZE = 10;
+    const BATCH_SIZE = 5; // Reduced batch size for heavier API calls
     const results = {};
     
     const geocodeAddress = async (branch) => {
       const cleanAddress = (branch.address || '').trim();
       const cleanCity = (branch.city || '').trim();
       
-      if (!cleanCity) {
-         // If no city, we can't do the "city first" strategy properly.
-         // Just try address if it exists.
-         if (!cleanAddress) return null;
-         const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(cleanAddress)}&components=country:IL&key=${apiKey}&language=he`;
-         try {
-            const response = await fetch(url);
-            const data = await response.json();
-            if (data.status === 'OK' && data.results?.[0]) {
-                const res = data.results[0];
-                return {
-                     id: branch.id,
-                     lat: res.geometry.location.lat,
-                     lng: res.geometry.location.lng,
-                     formatted_address: res.formatted_address,
-                     precision: 'approximate', // without city we can't be sure
-                     location_type: res.geometry.location_type
-                 };
-            }
-         } catch(e) { console.error(e); }
-         return null;
+      // Construct the best possible search query
+      let searchQuery = '';
+      if (cleanAddress && cleanCity) {
+        searchQuery = `${cleanAddress}, ${cleanCity}`;
+      } else if (cleanAddress) {
+        searchQuery = cleanAddress;
+      } else if (cleanCity) {
+        searchQuery = cleanCity;
+      } else {
+        return null;
       }
 
-      // Strategy: Component Filtering
-      // strict match for locality (city) and country (Israel)
-      // address is passed as main query
-      
-      const query = cleanAddress || cleanCity; // if address is empty, just search city
-      
-      // We construct components string. 
-      // locality:city
-      // country:IL
-      // If address exists, we pass it in 'address' param, and restrict to city via components.
-      
-      let url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&components=locality:${encodeURIComponent(cleanCity)}|country:IL&key=${apiKey}&language=he`;
-      
+      // 1. Try Standard Geocoding API First (Cheaper & Faster)
       try {
-        let response = await fetch(url);
-        let data = await response.json();
-        
-        // If Zero Results and we had an address, try relaxing: just search address + city string without strict component (sometimes component filtering is too strict for mismatched spellings)
-        if (data.status === 'ZERO_RESULTS' && cleanAddress) {
-             const fallbackQuery = `${cleanAddress}, ${cleanCity}`;
-             const fallbackUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(fallbackQuery)}&components=country:IL&key=${apiKey}&language=he`;
-             response = await fetch(fallbackUrl);
-             data = await response.json();
-        }
+        const geoUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(searchQuery + ', Israel')}&key=${apiKey}&language=he`;
+        const geoRes = await fetch(geoUrl);
+        const geoData = await geoRes.json();
 
-        // If still zero results, try just the city (fallback to city center)
-        if ((data.status === 'ZERO_RESULTS' || !data.results?.length) && cleanAddress) {
-             const cityUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(cleanCity)}&components=country:IL&key=${apiKey}&language=he`;
-             response = await fetch(cityUrl);
-             data = await response.json();
-             if (data.status === 'OK' && data.results?.[0]) {
-                 const res = data.results[0];
-                 return {
-                     id: branch.id,
-                     lat: res.geometry.location.lat,
-                     lng: res.geometry.location.lng,
-                     formatted_address: res.formatted_address,
-                     precision: 'city',
-                     location_type: res.geometry.location_type
-                 };
-             }
-        }
-
-        if (data.status === 'OK' && data.results && data.results.length > 0) {
-          const res = data.results[0];
+        if (geoData.status === 'OK' && geoData.results?.length > 0) {
+          const res = geoData.results[0];
+          const isPrecise = ['ROOFTOP', 'RANGE_INTERPOLATED', 'GEOMETRIC_CENTER'].includes(res.geometry.location_type);
           
-          // Check if result is actually precise
-          const isPrecise = ['ROOFTOP', 'RANGE_INTERPOLATED'].includes(res.geometry.location_type);
-          const isCityLevel = res.types.includes('locality') || res.types.includes('administrative_area_level_1');
-          
-          return {
-            id: branch.id,
-            lat: res.geometry.location.lat,
-            lng: res.geometry.location.lng,
-            formatted_address: res.formatted_address,
-            precision: isPrecise ? 'exact' : (isCityLevel ? 'city' : 'approximate'),
-            location_type: res.geometry.location_type
-          };
+          // If we got a precise result, or at least a result that matches our city expectation
+          if (isPrecise || (cleanCity && res.formatted_address.includes(cleanCity))) {
+             return {
+               id: branch.id,
+               lat: res.geometry.location.lat,
+               lng: res.geometry.location.lng,
+               formatted_address: res.formatted_address,
+               precision: isPrecise ? 'exact' : 'approximate',
+               source: 'geocoding'
+             };
+          }
         }
       } catch (e) {
-        console.error(`Geocode error for ${branch.id}:`, e);
+        console.error(`Geocoding error for ${branch.id}:`, e);
       }
+
+      // 2. Fallback to Places Text Search API (More powerful, finds businesses/landmarks)
+      // Only if we have a specific address to look for (not just city)
+      if (cleanAddress) {
+        try {
+          // Bias towards Israel
+          const placesUrl = `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(searchQuery)}&region=IL&language=he&key=${apiKey}`;
+          const placesRes = await fetch(placesUrl);
+          const placesData = await placesRes.json();
+
+          if (placesData.status === 'OK' && placesData.results?.length > 0) {
+            // Take the first result which is usually the best match
+            const place = placesData.results[0];
+            return {
+              id: branch.id,
+              lat: place.geometry.location.lat,
+              lng: place.geometry.location.lng,
+              formatted_address: place.formatted_address,
+              precision: 'exact', // Places search usually returns the exact spot of the business/place
+              source: 'places'
+            };
+          }
+        } catch (e) {
+          console.error(`Places search error for ${branch.id}:`, e);
+        }
+      }
+
+      // 3. Last Resort: City Center Geocoding
+      if (cleanCity) {
+         try {
+            const cityUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(cleanCity + ', Israel')}&key=${apiKey}&language=he`;
+            const cityRes = await fetch(cityUrl);
+            const cityData = await cityRes.json();
+            
+            if (cityData.status === 'OK' && cityData.results?.length > 0) {
+                const res = cityData.results[0];
+                return {
+                   id: branch.id,
+                   lat: res.geometry.location.lat,
+                   lng: res.geometry.location.lng,
+                   formatted_address: res.formatted_address,
+                   precision: 'city',
+                   source: 'city_fallback'
+                };
+            }
+         } catch(e) {}
+      }
+      
       return null;
     };
 

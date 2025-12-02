@@ -31,8 +31,11 @@ const createNumberedIcon = (number, isSelected, isInRoute, isPrecise, isCityFall
   const bgColor = isInRoute ? '#10b981' : isSelected ? '#3b82f6' : '#6b7280';
   const size = isInRoute ? 32 : 28;
   
-  // White for precise address, Orange for city fallback, Yellow for approximate/unknown
-  const borderColor = isPrecise ? '#ffffff' : (isCityFallback ? '#f97316' : '#fcd34d'); 
+  // White for precise, Orange for city fallback, Red for totally unmapped
+  let borderColor = '#fcd34d'; // default yellow
+  if (isPrecise) borderColor = '#ffffff';
+  else if (isCityFallback) borderColor = '#f97316'; // orange
+  else borderColor = '#ef4444'; // red for unmapped
   
   return L.divIcon({
     className: 'custom-marker',
@@ -52,6 +55,7 @@ const createNumberedIcon = (number, isSelected, isInRoute, isPrecise, isCityFall
         box-shadow: 0 2px 8px rgba(0,0,0,0.3);
         cursor: pointer;
         position: relative;
+        z-index: ${isSelected ? 1000 : 1};
       ">
         ${isInRoute ? number : ''}
         ${isPrecise ? `
@@ -266,10 +270,11 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
       const cityCoords = getCityCoordinates(branch.city);
       return {
         ...branch,
-        lat: cityCoords.lat + (Math.random() - 0.5) * 0.01,
-        lng: cityCoords.lng + (Math.random() - 0.5) * 0.01,
+        lat: cityCoords.lat, // No random jitter!
+        lng: cityCoords.lng, // No random jitter!
         isPrecise: false,
-        isCityFallback: false // Not a Google city fallback, but a hardcoded one
+        isCityFallback: false, // Not a Google city fallback, but a hardcoded one
+        isUnmapped: true // Mark as unmapped/hardcoded fallback
       };
     });
   }, [rawBranches, preciseLocations]);
@@ -1110,14 +1115,14 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                             {branch.isCityFallback && (
                               <p className="text-[10px] text-orange-600 mt-1 flex items-center gap-1">
                                 <MapPin className="w-3 h-3" />
-                                מרכז העיר ({branch.googleAddress})
+                                מרכז העיר (לא נמצאה כתובת מדויקת)
                               </p>
                             )}
                             
-                            {!branch.isPrecise && !branch.isCityFallback && (
+                            {branch.isUnmapped && (
                               <p className="text-[10px] text-red-500 mt-1 flex items-center gap-1">
                                 <MapPin className="w-3 h-3" />
-                                לא נמצאה כתובת (מיקום משוער)
+                                מיקום ברירת מחדל (לא נמצא בגוגל)
                               </p>
                             )}
 
