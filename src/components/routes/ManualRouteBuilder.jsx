@@ -514,7 +514,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
   };
 
   // Calculate route polyline
-  // Optimize order of selected stops
+  // Optimize order of selected stops using Google Directions (Smart VRP logic)
   const optimizeOrder = async () => {
     if (routeStops.length < 2) {
       toast.info('אין מספיק תחנות לסידור מחדש');
@@ -528,27 +528,19 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
 
     setIsBuilding(true);
     try {
-      // Simple distance sort or call backend for TSP
-      // For now, calling existing smartRouteOptimizer with specific subset to get best order
-      // Or better, a lightweight sort function if we want to save API calls? 
-      // Let's use the backend to be "Smart" as requested (Google features)
-      
+      // We reuse smartRouteOptimizer to ensure consistent logic
+      // It now uses the exact same geocoding mechanism as this builder
       const selected_branches_with_boxes = routeStops.map(stop => ({
-        branch_id: stop.id, // Ensure this ID maps correctly in backend
+        branch_id: stop.id,
         boxes_planned: stop.boxes || 0,
-        // Pass lat/lng to avoid re-geocoding if backend supports it
-        lat: stop.lat,
-        lng: stop.lng
       }));
 
-      // We'll use a specialized smaller function or the existing one with a flag?
-      // Let's use the existing one but filter the result
       const response = await base44.functions.invoke('smartRouteOptimizer', {
         driver_id: selectedDriver || 'temp',
         origin_location: origin,
+        destination_location: destination || undefined,
         selected_date: routeDate,
         selected_branches_with_boxes,
-        optimize_only: true // Hint to backend we just want order (if we were modifying backend, but we'll just use the result)
       });
 
       if (response.data && response.data.success && response.data.route?.stops) {

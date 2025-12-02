@@ -176,14 +176,72 @@ Deno.serve(async (req) => {
     );
     const waypoints = "optimize:true|" + waypointsArr.map(encodeURIComponent).join("|");
 
+    // -------------------------
+    //  Geocoding מדויק לכל הסניפים (יישור קו עם עריכה ידנית)
+    // -------------------------
+    let locationsMap = {};
+    try {
+      // הכנת רשימה לגיאוקודינג
+      const branchesToGeocode = waypointBranches.map(b => ({
+        id: b.branch_id, // unique ID
+        address: b.address,
+        city: b.city
+      }));
+      
+      if (destinationBranch) {
+        branchesToGeocode.push({
+          id: destinationBranch.branch_id,
+          address: destinationBranch.address,
+          city: destinationBranch.city
+        });
+      }
+
+      // קריאה לפונקציית העזר המרכזית
+      // משתמשים ב-invoke כדי להפעיל את הפונקציה הקיימת שמטפלת ב-Google Places ו-Fallback
+      const geoRes = await base44.asServiceRole.functions.invoke('geocodeBranches', { 
+        branches: branchesToGeocode 
+      });
+      
+      if (geoRes.data && geoRes.data.success) {
+        locationsMap = geoRes.data.locations || {};
+      }
+    } catch (error) {
+      console.error("Geocoding failed, falling back to addresses:", error);
+    }
+
+    // פונקציית עזר לקבלת מחרוזת מיקום (קואורדינטות אם יש, אחרת כתובת)
+    const getLocationString = (branch) => {
+      if (!branch) return null;
+      const loc = locationsMap[branch.branch_id];
+      if (loc && loc.lat && loc.lng) {
+        return `${loc.lat},${loc.lng}`;
+      }
+      return `${branch.address}, ${branch.city}`; // Fallback
+    };
+
+    // עדכון נקודות יציאה/סיום ו-waypoints לפי הקואורדינטות
+    const originStr = origin_location || "תל אביב, ישראל"; // Origin usually comes as string, keep it unless we geocode it too
+    
+    let destStr = destination_location;
+    if (destinationBranch) {
+      destStr = getLocationString(destinationBranch);
+    } else if (!destStr) {
+      // Fallback to last branch if no destination specified
+      const lastBranch = branchRecords[branchRecords.length - 1];
+      destStr = getLocationString(lastBranch);
+    }
+
+    const waypointsArr = waypointBranches.map(b => getLocationString(b));
+    const waypoints = "optimize:true|" + waypointsArr.map(encodeURIComponent).join("|");
+
     // ------------------------------------------------
     //  קריאה ל-Google Directions עם optimize:true
     // ------------------------------------------------
     const url =
       `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
-        origin,
+        originStr,
       )}&destination=${encodeURIComponent(
-        destination,
+        destStr,
       )}&waypoints=${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
 
     const response = await fetch(url);
@@ -231,15 +289,18 @@ Deno.serve(async (req) => {
       const branch = optimizedBranches[index];
       totalBoxes += branch.boxes_planned;
 
+      // שימוש במיקום המקורי שמצאנו בגיאוקודינג אם קיים (כדי לשמור על הדיוק), או במיקום שגוגל החזיר ב-leg
+      const exactLoc = locationsMap[branch.branch_id];
+      
       stops.push({
         stop_number: index + 1,
         customer_id: branch.customer_id,
         branch_id: branch.branch_id,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
-        address: leg.end_address,
-        latitude: leg.end_location.lat,
-        longitude: leg.end_location.lng,
+        address: leg.end_address, // הכתובת שגוגל זיהה בפועל בנתיב
+        latitude: exactLoc ? exactLoc.lat : leg.end_location.lat,
+        longitude: exactLoc ? exactLoc.lng : leg.end_location.lng,
         distance_km: Math.round(distKm * 10) / 10,
         duration_traffic_minutes: Math.round(durMin),
         status: "ממתין",
