@@ -25,28 +25,64 @@ export default async function handler(req) {
     
     // Helper function to geocode a single address
     const geocodeAddress = async (branch) => {
-      const addressString = `${branch.address || ''}, ${branch.city || ''}, Israel`.trim();
-      if (addressString === ', Israel') return null;
-
-      const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(addressString)}&key=${apiKey}&language=he`;
+      const cleanAddress = (branch.address || '').trim();
+      const cleanCity = (branch.city || '').trim();
       
-      try {
-        const response = await fetch(url);
-        const data = await response.json();
-        
-        if (data.status === 'OK' && data.results && data.results.length > 0) {
-          const location = data.results[0].geometry.location;
-          return {
-            id: branch.id,
-            lat: location.lat,
-            lng: location.lng,
-            formatted_address: data.results[0].formatted_address
-          };
-        }
-      } catch (e) {
-        console.error(`Error geocoding ${addressString}:`, e);
+      if (!cleanAddress && !cleanCity) return null;
+
+      let result = null;
+
+      // Strategy 1: Full Address (Address + City)
+      if (cleanAddress && cleanCity) {
+          // Add 'Israel' to context, and try to be specific
+          const fullQuery = `${cleanAddress}, ${cleanCity}, Israel`;
+          const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(fullQuery)}&key=${apiKey}&language=he`;
+          
+          try {
+             const response = await fetch(url);
+             const data = await response.json();
+             
+             if (data.status === 'OK' && data.results && data.results.length > 0) {
+                 const res = data.results[0];
+                 // Check if it actually found the city we asked for (fuzzy match)
+                 const foundAddress = res.formatted_address || '';
+                 if (foundAddress.includes(cleanCity) || foundAddress.includes(cleanAddress)) {
+                     result = {
+                         id: branch.id,
+                         lat: res.geometry.location.lat,
+                         lng: res.geometry.location.lng,
+                         formatted_address: res.formatted_address,
+                         precision: ['ROOFTOP', 'RANGE_INTERPOLATED'].includes(res.geometry.location_type) ? 'exact' : 'approximate',
+                         location_type: res.geometry.location_type
+                     };
+                 }
+             }
+          } catch(e) { console.error(`Error geocoding full address for ${branch.id}:`, e); }
       }
-      return null;
+
+      // Strategy 2: City Only (Fallback if full address failed or didn't return good result)
+      if (!result && cleanCity) {
+          const cityQuery = `${cleanCity}, Israel`;
+          const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(cityQuery)}&key=${apiKey}&language=he`;
+          
+          try {
+             const response = await fetch(url);
+             const data = await response.json();
+             if (data.status === 'OK' && data.results && data.results.length > 0) {
+                 const res = data.results[0];
+                 result = {
+                     id: branch.id,
+                     lat: res.geometry.location.lat,
+                     lng: res.geometry.location.lng,
+                     formatted_address: res.formatted_address,
+                     precision: 'city',
+                     location_type: res.geometry.location_type
+                 };
+             }
+          } catch(e) { console.error(`Error geocoding city for ${branch.id}:`, e); }
+      }
+      
+      return result;
     };
 
     // Execute batches

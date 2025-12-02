@@ -27,10 +27,12 @@ const regionIndex = r => {
 };
 
 // Custom marker icon with number
-const createNumberedIcon = (number, isSelected, isInRoute, isPrecise) => {
+const createNumberedIcon = (number, isSelected, isInRoute, isPrecise, isCityFallback) => {
   const bgColor = isInRoute ? '#10b981' : isSelected ? '#3b82f6' : '#6b7280';
   const size = isInRoute ? 32 : 28;
-  const borderColor = isPrecise ? '#ffffff' : '#fcd34d'; // White for precise, yellow for approximate
+  
+  // White for precise address, Orange for city fallback, Yellow for approximate/unknown
+  const borderColor = isPrecise ? '#ffffff' : (isCityFallback ? '#f97316' : '#fcd34d'); 
   
   return L.divIcon({
     className: 'custom-marker',
@@ -249,18 +251,21 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
           ...branch, 
           lat: precise.lat, 
           lng: precise.lng, 
-          isPrecise: true,
+          // Only consider it fully precise if we got an exact address match
+          isPrecise: precise.precision === 'exact',
+          isCityFallback: precise.precision === 'city',
           googleAddress: precise.formatted_address 
         };
       }
       
-      // Fallback to approximate city coordinates
+      // Fallback to approximate city coordinates (only if API failed completely)
       const cityCoords = getCityCoordinates(branch.city);
       return {
         ...branch,
         lat: cityCoords.lat + (Math.random() - 0.5) * 0.01,
         lng: cityCoords.lng + (Math.random() - 0.5) * 0.01,
-        isPrecise: false
+        isPrecise: false,
+        isCityFallback: false // Not a Google city fallback, but a hardcoded one
       };
     });
   }, [rawBranches, preciseLocations]);
@@ -1077,7 +1082,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                     <Marker
                       key={branch.id}
                       position={[branch.lat, branch.lng]}
-                      icon={createNumberedIcon(routeIndex + 1, false, isInRoute, branch.isPrecise)}
+                      icon={createNumberedIcon(routeIndex + 1, false, isInRoute, branch.isPrecise, branch.isCityFallback)}
                       eventHandlers={{
                         click: () => handleStopClick(branch)
                       }}
@@ -1088,18 +1093,28 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                             <strong className="block text-base">{branch.customer_name}</strong>
                             <p className="font-medium text-gray-700">{branch.branch_name}</p>
                             <p className="text-gray-500 text-xs">{branch.address}, {branch.city}</p>
-                            {branch.googleAddress && (
+                            
+                            {branch.isPrecise && (
                               <p className="text-[10px] text-green-600 mt-1 flex items-center gap-1">
                                 <Check className="w-3 h-3" />
-                                זוהה: {branch.googleAddress}
+                                כתובת מדויקת: {branch.googleAddress}
                               </p>
                             )}
-                            {!branch.isPrecise && (
+                            
+                            {branch.isCityFallback && (
                               <p className="text-[10px] text-orange-600 mt-1 flex items-center gap-1">
                                 <MapPin className="w-3 h-3" />
-                                מיקום משוער (עיר)
+                                מרכז העיר ({branch.googleAddress})
                               </p>
                             )}
+                            
+                            {!branch.isPrecise && !branch.isCityFallback && (
+                              <p className="text-[10px] text-red-500 mt-1 flex items-center gap-1">
+                                <MapPin className="w-3 h-3" />
+                                לא נמצאה כתובת (מיקום משוער)
+                              </p>
+                            )}
+
                             {order && <p className="text-blue-600 font-medium mt-1">{order.boxes_ordered} קרטונים</p>}
                           </div>
                           
