@@ -1,6 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.4";
 
-export default async function handler(req) {
+Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -16,9 +16,9 @@ export default async function handler(req) {
       selected_branches_with_boxes,
     } = await req.json();
 
-    const apiKey = Deno.env.get("GOOGLE_DIRECTIONS_API_KEY");
+    const apiKey = Deno.env.get("GOOGLE_DIRECTIONS_API_KEY") || Deno.env.get("GOOGLE_ROUTE_OPTIMIZATION_API_KEY");
     if (!apiKey) {
-      return new Response(JSON.stringify({ error: "חסר מפתח API של גוגל" }), { status: 500 });
+      return new Response(JSON.stringify({ error: "חסר מפתח API של גוגל (GOOGLE_DIRECTIONS_API_KEY)" }), { status: 500 });
     }
 
     if (!driver_id) {
@@ -43,7 +43,6 @@ export default async function handler(req) {
     }
 
     // 2. ארגון נתוני הסניפים
-    // אנחנו צריכים להביא פרטים מלאים על הסניפים (כתובת, עיר וכו')
     const branchesData = [];
     
     for (const item of selected_branches_with_boxes) {
@@ -78,9 +77,6 @@ export default async function handler(req) {
     }
 
     // 3. הגדרת מוצא ויעד
-    // אם לא הוגדר יעד, נשתמש בסניף האחרון ברשימה כיעד (ונסיר אותו מה-waypoints)
-    // אחרת, היעד הוא הכתובת שהוזנה
-    
     const origin = origin_location || "תל אביב";
     let destination = destination_location;
     let waypointsList = [...branchesData];
@@ -93,7 +89,6 @@ export default async function handler(req) {
     }
 
     // 4. גיאוקודינג (Geocoding) לשיפור דיוק הכתובות
-    // נשלח את כל הנקודות לגיאוקודינג מרוכז כדי לקבל קואורדינטות
     const pointsToGeocode = waypointsList.map(b => ({
       id: b.branch_id,
       address: b.address,
@@ -130,10 +125,8 @@ export default async function handler(req) {
     };
 
     // 5. בניית ה-URL לגוגל
-    // Waypoints צריכים להיות בפורמט: optimize:true|loc1|loc2|...
     const waypointsParams = waypointsList.map(b => getLocParam(b));
     
-    // אם היעד הוא סניף, צריך לוודא שמשתמשים בקואורדינטות שלו אם יש
     let destParam = destination;
     if (destinationBranch) {
       destParam = getLocParam(destinationBranch);
@@ -154,32 +147,24 @@ export default async function handler(req) {
 
     const route = googleData.routes[0];
     const legs = route.legs;
-    const waypointOrder = route.waypoint_order; // הסדר האופטימלי (אינדקסים של ה-waypoints המקוריים)
+    const waypointOrder = route.waypoint_order;
 
-    // 7. בניית המסלול הסופי לפי הסדר של גוגל
+    // 7. בניית המסלול הסופי
     const optimizedStops = [];
     let totalDistance = 0;
     let totalDuration = 0;
     let totalBoxes = 0;
     const mapStops = [];
 
-    // הסדר:
-    // Legs[0] -> נסיעה מהמוצא לנקודה הראשונה
-    // הנקודה הראשונה היא waypointsList[waypointOrder[0]]
-    
-    // צריך להיזהר: legs כולל את הנסיעה ליעד הסופי.
-    // אם היו N waypoints, יהיו N+1 legs.
-    
     for (let i = 0; i < waypointOrder.length; i++) {
       const originalIndex = waypointOrder[i];
       const branch = waypointsList[originalIndex];
-      const leg = legs[i]; // ה-Leg שמביא אותנו לסניף הזה
+      const leg = legs[i]; 
 
       totalDistance += (leg.distance?.value || 0) / 1000;
       totalDuration += (leg.duration?.value || 0) / 60;
       totalBoxes += (branch.boxes_planned || 0);
 
-      // המיקום המדויק: או מהגיאוקודינג שלנו, או מהתוצאה של גוגל
       const loc = locationsMap[branch.branch_id];
       const lat = loc ? loc.lat : leg.end_location.lat;
       const lng = loc ? loc.lng : leg.end_location.lng;
@@ -190,7 +175,7 @@ export default async function handler(req) {
         branch_id: branch.branch_id,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
-        address: leg.end_address, // הכתובת שגוגל מצא
+        address: leg.end_address,
         latitude: lat,
         longitude: lng,
         distance_km: Math.round((leg.distance?.value || 0) / 1000 * 10) / 10,
@@ -200,7 +185,7 @@ export default async function handler(req) {
         region: branch.region,
         city: branch.city,
         boxes_planned: branch.boxes_planned,
-        _uid: Math.random().toString(36).substr(2, 9) // Client helper
+        _uid: Math.random().toString(36).substr(2, 9)
       });
 
       mapStops.push({
@@ -213,7 +198,6 @@ export default async function handler(req) {
       });
     }
 
-    // הוספת נקודת היעד אם היא הייתה סניף
     if (destinationBranch) {
       const lastLeg = legs[legs.length - 1];
       totalDistance += (lastLeg.distance?.value || 0) / 1000;
@@ -254,15 +238,11 @@ export default async function handler(req) {
         branch_name: destinationBranch.branch_name
       });
     } else {
-      // אם היעד הוא סתם כתובת (לא סניף), ה-Leg האחרון הוא הנסיעה לשם
-      // אנחנו לא מוסיפים את היעד כ"תחנה" ברשימת התחנות של הנהג אם זה לא לקוח
-      // אבל כן סופרים את המרחק והזמן
       const lastLeg = legs[legs.length - 1];
       totalDistance += (lastLeg.distance?.value || 0) / 1000;
       totalDuration += (lastLeg.duration?.value || 0) / 60;
     }
 
-    // 8. שמירת המסלול
     const routeName = `מסלול חכם - ${driverName} - ${selected_date || new Date().toISOString().split('T')[0]}`;
     
     const newRoute = await base44.asServiceRole.entities.Route.create({
@@ -276,11 +256,10 @@ export default async function handler(req) {
       total_distance: Math.round(totalDistance * 10) / 10,
       estimated_duration: Math.round(totalDuration),
       status: "מתוכנן",
-      optimization_score: 100, // גוגל תמיד אופטימלי
+      optimization_score: 100,
       created_date: new Date().toISOString()
     });
 
-    // 9. שמירת נתוני מפה
     await base44.asServiceRole.entities.RouteMapData.create({
       route_id: newRoute.id,
       overview_polyline: route.overview_polyline?.points || "",
@@ -311,4 +290,4 @@ export default async function handler(req) {
     console.error("Optimization error:", error);
     return new Response(JSON.stringify({ error: error.message || "Unknown error" }), { status: 500 });
   }
-}
+});

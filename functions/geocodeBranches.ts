@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.4';
 
-export default async function handler(req) {
+Deno.serve(async (req) => {
   const base44 = createClientFromRequest(req);
   
   if (req.method !== 'POST') {
@@ -14,19 +14,18 @@ export default async function handler(req) {
       return new Response(JSON.stringify({ error: 'Invalid branches data' }), { status: 400 });
     }
 
-    const apiKey = Deno.env.get('GOOGLE_DIRECTIONS_API_KEY');
+    const apiKey = Deno.env.get('GOOGLE_DIRECTIONS_API_KEY') || Deno.env.get('GOOGLE_ROUTE_OPTIMIZATION_API_KEY');
     if (!apiKey) {
       throw new Error('Missing Google API Key');
     }
 
-    const BATCH_SIZE = 5; // Reduced batch size for heavier API calls
+    const BATCH_SIZE = 5;
     const results = {};
     
     const geocodeAddress = async (branch) => {
       const cleanAddress = (branch.address || '').trim();
       const cleanCity = (branch.city || '').trim();
       
-      // Construct the best possible search query
       let searchQuery = '';
       if (cleanAddress && cleanCity) {
         searchQuery = `${cleanAddress}, ${cleanCity}`;
@@ -38,7 +37,6 @@ export default async function handler(req) {
         return null;
       }
 
-      // 1. Try Standard Geocoding API First (Cheaper & Faster)
       try {
         const geoUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(searchQuery + ', Israel')}&key=${apiKey}&language=he`;
         const geoRes = await fetch(geoUrl);
@@ -48,7 +46,6 @@ export default async function handler(req) {
           const res = geoData.results[0];
           const isPrecise = ['ROOFTOP', 'RANGE_INTERPOLATED', 'GEOMETRIC_CENTER'].includes(res.geometry.location_type);
           
-          // If we got a precise result, or at least a result that matches our city expectation
           if (isPrecise || (cleanCity && res.formatted_address.includes(cleanCity))) {
              return {
                id: branch.id,
@@ -64,24 +61,20 @@ export default async function handler(req) {
         console.error(`Geocoding error for ${branch.id}:`, e);
       }
 
-      // 2. Fallback to Places Text Search API (More powerful, finds businesses/landmarks)
-      // Only if we have a specific address to look for (not just city)
       if (cleanAddress) {
         try {
-          // Bias towards Israel
           const placesUrl = `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(searchQuery)}&region=IL&language=he&key=${apiKey}`;
           const placesRes = await fetch(placesUrl);
           const placesData = await placesRes.json();
 
           if (placesData.status === 'OK' && placesData.results?.length > 0) {
-            // Take the first result which is usually the best match
             const place = placesData.results[0];
             return {
               id: branch.id,
               lat: place.geometry.location.lat,
               lng: place.geometry.location.lng,
               formatted_address: place.formatted_address,
-              precision: 'exact', // Places search usually returns the exact spot of the business/place
+              precision: 'exact',
               source: 'places'
             };
           }
@@ -90,7 +83,6 @@ export default async function handler(req) {
         }
       }
 
-      // 3. Last Resort: City Center Geocoding
       if (cleanCity) {
          try {
             const cityUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(cleanCity + ', Israel')}&key=${apiKey}&language=he`;
@@ -133,4 +125,4 @@ export default async function handler(req) {
   } catch (error) {
     return new Response(JSON.stringify({ error: error.message }), { status: 500 });
   }
-}
+});
