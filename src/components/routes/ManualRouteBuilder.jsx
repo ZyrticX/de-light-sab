@@ -100,16 +100,20 @@ const createLoadingPointIcon = () => {
   });
 };
 
-// Map bounds component
+// Map bounds component - only fits on initial load to prevent jumping
 function FitBounds({ points }) {
   const map = useMap();
+  const [hasFitted, setHasFitted] = useState(false);
   
   useEffect(() => {
-    if (points.length > 0) {
+    if (points.length > 0 && !hasFitted) {
       const bounds = L.latLngBounds(points.map(p => [p.lat, p.lng]));
-      map.fitBounds(bounds, { padding: [50, 50] });
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [50, 50] });
+        setHasFitted(true);
+      }
     }
-  }, [points, map]);
+  }, [points, map, hasFitted]);
   
   return null;
 }
@@ -692,7 +696,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
               </div>
 
               {/* Branch List */}
-              <div className="flex-1 overflow-y-auto border rounded-xl p-3 space-y-2 bg-slate-50/50">
+              <div className="flex-1 overflow-y-auto border rounded-xl p-4 space-y-3 bg-white/50">
                 {viewMode === 'all' && (
                   filteredBranches.map(branch => {
                     const isSelected = routeStops.some(s => s.id === branch.id);
@@ -700,19 +704,21 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                     return (
                       <div
                         key={branch.id}
-                        className={`flex items-start gap-3 p-3 border rounded-xl transition-all cursor-pointer ${
+                        className={`flex items-start gap-4 p-4 border rounded-xl transition-all cursor-pointer group ${
                           isSelected 
-                            ? 'bg-green-50 border-green-300 shadow-sm' 
-                            : 'bg-white border-slate-200 hover:border-blue-300 hover:shadow-md'
+                            ? 'bg-gradient-to-r from-green-50 to-emerald-50 border-green-200 shadow-sm' 
+                            : 'bg-white border-slate-100 hover:border-blue-300 hover:shadow-md hover:bg-slate-50'
                         }`}
                         onClick={() => handleStopClick(branch)}
                       >
-                        <Checkbox checked={isSelected} className="mt-1 pointer-events-none" />
+                        <div className={`mt-1 rounded-full p-1 ${isSelected ? 'bg-green-200' : 'bg-slate-100 group-hover:bg-blue-100'}`}>
+                          <Checkbox checked={isSelected} className="pointer-events-none data-[state=checked]:bg-green-600 data-[state=checked]:border-green-600" />
+                        </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex justify-between items-start gap-2">
                             <div>
-                              <p className="font-semibold text-sm text-slate-800">{branch.customer_name}</p>
-                              <p className="text-sm text-slate-600">{branch.branch_name}</p>
+                              <p className="font-bold text-base text-slate-800 mb-0.5">{branch.customer_name}</p>
+                              <p className="text-sm font-medium text-slate-600">{branch.branch_name}</p>
                             </div>
                             {order && (
                               <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full font-bold flex-shrink-0">
