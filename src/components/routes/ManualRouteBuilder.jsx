@@ -267,6 +267,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
           if (response.data && response.data.success) {
             setOrigin(response.data.address);
             setUserLocation({ lat: latitude, lng: longitude });
+            setMapCenterTrigger(prev => prev + 1);
             toast.success('המיקום אותר בהצלחה');
           } else {
             toast.error('לא הצלחנו לתרגם את המיקום לכתובת');
@@ -282,9 +283,10 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
         console.error('Geolocation error:', error);
         toast.error('שגיאה בקבלת מיקום. וודא שנתת הרשאה.');
         setIsLocating(false);
-      }
-    );
-  };
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+        };
 
   const { data: drivers = [] } = useQuery({
     queryKey: ['drivers'],
@@ -490,8 +492,11 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     if (destinationCoords) {
       points.push({ lat: destinationCoords.lat, lng: destinationCoords.lng });
     }
+    if (userLocation) {
+      points.push(userLocation);
+    }
     return points;
-  }, [allBranches, originCoords, destinationCoords]);
+  }, [allBranches, originCoords, destinationCoords, userLocation]);
 
   // Toggle group expansion
   const toggleGroup = (groupName) => {
