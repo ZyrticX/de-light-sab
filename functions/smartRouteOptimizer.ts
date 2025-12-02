@@ -1,29 +1,11 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.4";
 
-// סדר האזורים (מהראשון לנהג עד לאחרון)
-const REGION_ORDER = [
-  "דרום",
-  "שפלה",
-  "מרכז",
-  "גוש דן",
-  "פתח תקווה",
-  "שרון",
-  "צפון",
-  "לא ידוע",
-];
-
-function getRegionIndex(region) {
-  const r = (region || "").trim();
-  const i = REGION_ORDER.indexOf(r);
-  return i === -1 ? REGION_ORDER.length - 1 : i;
-}
-
-Deno.serve(async (req) => {
+export default async function handler(req) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
     }
 
     const {
@@ -36,336 +18,297 @@ Deno.serve(async (req) => {
 
     const apiKey = Deno.env.get("GOOGLE_DIRECTIONS_API_KEY");
     if (!apiKey) {
-      return Response.json(
-        { error: "Missing GOOGLE_DIRECTIONS_API_KEY" },
-        { status: 500 },
-      );
+      return new Response(JSON.stringify({ error: "חסר מפתח API של גוגל" }), { status: 500 });
     }
 
     if (!driver_id) {
-      return Response.json({ error: "לא נבחר נהג" }, { status: 400 });
+      return new Response(JSON.stringify({ error: "לא נבחר נהג" }), { status: 400 });
     }
 
     if (!selected_branches_with_boxes || selected_branches_with_boxes.length < 2) {
-      return Response.json(
-        { error: "צריך לבחור לפחות 2 סניפים" },
-        { status: 400 },
-      );
+      return new Response(JSON.stringify({ error: "יש לבחור לפחות 2 סניפים" }), { status: 400 });
     }
 
-    // מגבלת גוגל – עד 23 סניפים במסלול
-    if (selected_branches_with_boxes.length > 23) {
-      return Response.json(
-        {
-          error:
-            "Google Directions API מאפשר עד 23 סניפים במסלול אחד. פצל את המסלול לשניים.",
-        },
-        { status: 400 },
-      );
+    if (selected_branches_with_boxes.length > 25) {
+      return new Response(JSON.stringify({ error: "גוגל תומך בעד 25 נקודות במסלול (כולל מוצא ויעד)" }), { status: 400 });
     }
 
-    // שליפת הנהג
+    // 1. שליפת שם הנהג
     let driverName = "";
     try {
       const drivers = await base44.entities.Driver.filter({ id: driver_id });
-      driverName = drivers[0]?.name || "";
-    } catch (_) {
-      driverName = "";
+      if (drivers.length > 0) driverName = drivers[0].name;
+    } catch (e) {
+      console.error("Driver fetch error", e);
     }
 
-    // -------------------------
-    //  טעינת נתוני הסניפים
-    // -------------------------
-    const branchRecords = [];
-
-    for (const branchData of selected_branches_with_boxes) {
-      const branchId = branchData.branch_id;
-      const boxesPlanned = branchData.boxes_planned || 0;
+    // 2. ארגון נתוני הסניפים
+    // אנחנו צריכים להביא פרטים מלאים על הסניפים (כתובת, עיר וכו')
+    const branchesData = [];
+    
+    for (const item of selected_branches_with_boxes) {
+      // item.branch_id is usually "customerId_branchIndex"
+      const [customerId, idxStr] = String(item.branch_id).split("_");
+      const idx = parseInt(idxStr);
       
-      const [customerId, indexStr] = String(branchId).split("_");
-      const index = Number(indexStr);
+      if (!customerId || isNaN(idx)) continue;
 
-      if (!customerId || Number.isNaN(index)) continue;
-
-      const customers = await base44.entities.Customer.filter({
-        id: customerId,
-      });
-      if (!customers.length) continue;
-
+      const customers = await base44.entities.Customer.filter({ id: customerId });
+      if (customers.length === 0) continue;
+      
       const customer = customers[0];
-      const branch = customer.branches?.[index];
-      if (!branch) continue;
-
-      branchRecords.push({
-        customer_id: customerId,
-        branch_id: branchId,
-        customer_name: customer.name,
-        branch_name: branch.branch_name,
-        address: branch.address,
-        city: branch.city,
-        phone: branch.phone || "",
-        boxes_planned: boxesPlanned,
-        region:
-          branch.region ||
-          customer.region ||
-          customer.delivery_zone ||
-          "לא ידוע",
-      });
-    }
-
-    if (branchRecords.length < 2) {
-      return Response.json(
-        { error: "לא נמצאו נתוני סניפים תקינים" },
-        { status: 400 },
-      );
-    }
-
-    // -------------------------
-    //  מיון לפי אזור → עיר
-    // -------------------------
-    branchRecords.sort((a, b) => {
-      const ra = getRegionIndex(a.region);
-      const rb = getRegionIndex(b.region);
-      if (ra !== rb) return ra - rb;
-
-      const ca = a.city || "";
-      const cb = b.city || "";
-      return ca.localeCompare(cb, "he");
-    });
-
-    // נקודת יציאה ונקודת סיום
-    const origin = origin_location || "תל אביב, ישראל";
-
-    // סינון סניפים - אם יש נקודת סיום, מוציאים סניפים בעיר הסיום מה-waypoints
-    // כדי שהסניף האחרון בעיר הסיום יהיה התחנה האחרונה
-    let waypointBranches = [...branchRecords];
-    let destinationBranch = null;
-
-    if (destination_location) {
-      // מחפשים סניפים בעיר הסיום
-      const destinationCity = destination_location.trim().toLowerCase();
-      const branchesInDestCity = branchRecords.filter(
-        b => (b.city || "").toLowerCase().includes(destinationCity) || 
-             destinationCity.includes((b.city || "").toLowerCase())
-      );
-
-      if (branchesInDestCity.length > 0) {
-        // הסניף האחרון בעיר הסיום יהיה נקודת הסיום
-        destinationBranch = branchesInDestCity[branchesInDestCity.length - 1];
-        // מסירים את הסניף הזה מה-waypoints
-        waypointBranches = branchRecords.filter(b => b !== destinationBranch);
-      }
-    }
-
-    // נקודת הסיום - אם יש סניף בעיר הסיום, משתמשים בכתובת שלו
-    // אחרת, אם יש נקודת סיום מוגדרת - משתמשים בה
-    // אחרת - הסניף האחרון
-    let destination;
-    if (destinationBranch) {
-      destination = `${destinationBranch.address}, ${destinationBranch.city}`;
-    } else if (destination_location) {
-      destination = destination_location;
-    } else {
-      const lastBranch = branchRecords[branchRecords.length - 1];
-      destination = `${lastBranch.address}, ${lastBranch.city}`;
-    }
-
-    // (Removed redundant waypoint calculation)
-
-    // -------------------------
-    //  Geocoding מדויק לכל הסניפים
-    // -------------------------
-    let locationsMap = {};
-    try {
-      // הכנת רשימה לגיאוקודינג
-      const branchesToGeocode = waypointBranches.map(b => ({
-        id: b.branch_id, // unique ID
-        address: b.address,
-        city: b.city
-      }));
+      const branch = customer.branches?.[idx];
       
-      if (destinationBranch) {
-        branchesToGeocode.push({
-          id: destinationBranch.branch_id,
-          address: destinationBranch.address,
-          city: destinationBranch.city
+      if (branch) {
+        branchesData.push({
+          ...item, // contains branch_id, boxes_planned
+          customer_id: customer.id,
+          customer_name: customer.name,
+          branch_name: branch.branch_name,
+          address: branch.address,
+          city: branch.city,
+          phone: branch.phone || customer.phone,
+          region: branch.region || customer.region || "לא ידוע"
         });
       }
+    }
 
-      // קריאה לפונקציית העזר המרכזית
-      // משתמשים ב-invoke כדי להפעיל את הפונקציה הקיימת שמטפלת ב-Google Places ו-Fallback
-      const geoRes = await base44.asServiceRole.functions.invoke('geocodeBranches', { 
-        branches: branchesToGeocode 
+    if (branchesData.length < 2) {
+      return new Response(JSON.stringify({ error: "לא נמצאו נתונים תקינים עבור הסניפים שנבחרו" }), { status: 400 });
+    }
+
+    // 3. הגדרת מוצא ויעד
+    // אם לא הוגדר יעד, נשתמש בסניף האחרון ברשימה כיעד (ונסיר אותו מה-waypoints)
+    // אחרת, היעד הוא הכתובת שהוזנה
+    
+    const origin = origin_location || "תל אביב";
+    let destination = destination_location;
+    let waypointsList = [...branchesData];
+    let destinationBranch = null;
+
+    if (!destination) {
+      // לוקחים את האחרון ברשימה המקורית להיות היעד
+      destinationBranch = waypointsList.pop();
+      destination = `${destinationBranch.address}, ${destinationBranch.city}`;
+    }
+
+    // 4. גיאוקודינג (Geocoding) לשיפור דיוק הכתובות
+    // נשלח את כל הנקודות לגיאוקודינג מרוכז כדי לקבל קואורדינטות
+    const pointsToGeocode = waypointsList.map(b => ({
+      id: b.branch_id,
+      address: b.address,
+      city: b.city
+    }));
+
+    if (destinationBranch) {
+      pointsToGeocode.push({
+        id: destinationBranch.branch_id,
+        address: destinationBranch.address,
+        city: destinationBranch.city
       });
-      
+    }
+
+    let locationsMap = {};
+    try {
+      const geoRes = await base44.asServiceRole.functions.invoke('geocodeBranches', { 
+        branches: pointsToGeocode 
+      });
       if (geoRes.data && geoRes.data.success) {
         locationsMap = geoRes.data.locations || {};
       }
-    } catch (error) {
-      console.error("Geocoding failed, falling back to addresses:", error);
+    } catch (e) {
+      console.error("Geocoding service error:", e);
     }
 
-    // פונקציית עזר לקבלת מחרוזת מיקום (קואורדינטות אם יש, אחרת כתובת)
-    const getLocationString = (branch) => {
-      if (!branch) return null;
+    // פונקציית עזר לפרמטר המיקום
+    const getLocParam = (branch) => {
       const loc = locationsMap[branch.branch_id];
       if (loc && loc.lat && loc.lng) {
         return `${loc.lat},${loc.lng}`;
       }
-      return `${branch.address}, ${branch.city}`; // Fallback
+      return `${branch.address}, ${branch.city}`;
     };
 
-    // עדכון נקודות יציאה/סיום ו-waypoints לפי הקואורדינטות
-    const originStr = origin_location || "תל אביב, ישראל"; // Origin usually comes as string, keep it unless we geocode it too
+    // 5. בניית ה-URL לגוגל
+    // Waypoints צריכים להיות בפורמט: optimize:true|loc1|loc2|...
+    const waypointsParams = waypointsList.map(b => getLocParam(b));
     
-    let destStr = destination_location;
+    // אם היעד הוא סניף, צריך לוודא שמשתמשים בקואורדינטות שלו אם יש
+    let destParam = destination;
     if (destinationBranch) {
-      destStr = getLocationString(destinationBranch);
-    } else if (!destStr) {
-      // Fallback to last branch if no destination specified
-      const lastBranch = branchRecords[branchRecords.length - 1];
-      destStr = getLocationString(lastBranch);
+      destParam = getLocParam(destinationBranch);
     }
 
-    const waypointsArr = waypointBranches.map(b => getLocationString(b));
-    const waypoints = "optimize:true|" + waypointsArr.map(encodeURIComponent).join("|");
+    const googleUrl = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destParam)}&waypoints=optimize:true|${waypointsParams.map(encodeURIComponent).join('|')}&mode=driving&language=he&key=${apiKey}`;
 
-    // ------------------------------------------------
-    //  קריאה ל-Google Directions עם optimize:true
-    // ------------------------------------------------
-    const url =
-      `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
-        originStr,
-      )}&destination=${encodeURIComponent(
-        destStr,
-      )}&waypoints=${waypoints}&departure_time=now&traffic_model=best_guess&mode=driving&key=${apiKey}`;
+    // 6. קריאה לגוגל
+    const googleRes = await fetch(googleUrl);
+    const googleData = await googleRes.json();
 
-    const response = await fetch(url);
-    const data = await response.json();
-
-    if (data.status !== "OK") {
-      return Response.json(
-        {
-          error: "Google Directions API error",
-          details: data.error_message || data.status,
-        },
-        { status: 400 },
-      );
+    if (googleData.status !== "OK") {
+      return new Response(JSON.stringify({ 
+        error: "Google Maps API Error", 
+        details: googleData.error_message || googleData.status 
+      }), { status: 400 });
     }
 
-    const route = data.routes[0];
-    const legs = route.legs || [];
-    const waypointOrder = route.waypoint_order || [];
+    const route = googleData.routes[0];
+    const legs = route.legs;
+    const waypointOrder = route.waypoint_order; // הסדר האופטימלי (אינדקסים של ה-waypoints המקוריים)
 
+    // 7. בניית המסלול הסופי לפי הסדר של גוגל
+    const optimizedStops = [];
     let totalDistance = 0;
     let totalDuration = 0;
     let totalBoxes = 0;
-    const stops = [];
     const mapStops = [];
 
-    // סידור הסניפים לפי הסדר האופטימלי שגוגל החזיר
-    const optimizedBranches = waypointOrder.map(i => waypointBranches[i]);
+    // הסדר:
+    // Legs[0] -> נסיעה מהמוצא לנקודה הראשונה
+    // הנקודה הראשונה היא waypointsList[waypointOrder[0]]
+    
+    // צריך להיזהר: legs כולל את הנסיעה ליעד הסופי.
+    // אם היו N waypoints, יהיו N+1 legs.
+    
+    for (let i = 0; i < waypointOrder.length; i++) {
+      const originalIndex = waypointOrder[i];
+      const branch = waypointsList[originalIndex];
+      const leg = legs[i]; // ה-Leg שמביא אותנו לסניף הזה
 
-    // אם יש סניף בנקודת הסיום, מוסיפים אותו בסוף
-    if (destinationBranch) {
-      optimizedBranches.push(destinationBranch);
-    }
+      totalDistance += (leg.distance?.value || 0) / 1000;
+      totalDuration += (leg.duration?.value || 0) / 60;
+      totalBoxes += (branch.boxes_planned || 0);
 
-    legs.forEach((leg, index) => {
-      const distKm = leg.distance.value / 1000;
-      const durMin =
-        (leg.duration_in_traffic?.value || leg.duration.value) / 60;
+      // המיקום המדויק: או מהגיאוקודינג שלנו, או מהתוצאה של גוגל
+      const loc = locationsMap[branch.branch_id];
+      const lat = loc ? loc.lat : leg.end_location.lat;
+      const lng = loc ? loc.lng : leg.end_location.lng;
 
-      totalDistance += distKm;
-      totalDuration += durMin;
-
-      // יש תמיד leg אחרון של חזרה למוצא – לא נרשום אותו כ"סניף"
-      if (index >= optimizedBranches.length) return;
-
-      const branch = optimizedBranches[index];
-      totalBoxes += branch.boxes_planned;
-
-      // שימוש במיקום המקורי שמצאנו בגיאוקודינג אם קיים (כדי לשמור על הדיוק), או במיקום שגוגל החזיר ב-leg
-      const exactLoc = locationsMap[branch.branch_id];
-      
-      stops.push({
-        stop_number: index + 1,
+      optimizedStops.push({
+        stop_number: i + 1,
         customer_id: branch.customer_id,
         branch_id: branch.branch_id,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
-        address: leg.end_address, // הכתובת שגוגל זיהה בפועל בנתיב
-        latitude: exactLoc ? exactLoc.lat : leg.end_location.lat,
-        longitude: exactLoc ? exactLoc.lng : leg.end_location.lng,
-        distance_km: Math.round(distKm * 10) / 10,
-        duration_traffic_minutes: Math.round(durMin),
+        address: leg.end_address, // הכתובת שגוגל מצא
+        latitude: lat,
+        longitude: lng,
+        distance_km: Math.round((leg.distance?.value || 0) / 1000 * 10) / 10,
+        duration_traffic_minutes: Math.round((leg.duration?.value || 0) / 60),
         status: "ממתין",
         phone: branch.phone,
         region: branch.region,
         city: branch.city,
         boxes_planned: branch.boxes_planned,
+        _uid: Math.random().toString(36).substr(2, 9) // Client helper
       });
 
       mapStops.push({
-        stop_number: index + 1,
-        latitude: leg.end_location.lat,
-        longitude: leg.end_location.lng,
+        stop_number: i + 1,
+        latitude: lat,
+        longitude: lng,
         address: leg.end_address,
         customer_name: branch.customer_name,
-        branch_name: branch.branch_name,
+        branch_name: branch.branch_name
       });
-    });
+    }
 
-    // שמירת המסלול בבסיס נתונים
-    const createdRoute = await base44.asServiceRole.entities.Route.create({
-      route_name: `מסלול חכם - ${driverName || driver_id} - ${
-        selected_date || new Date().toISOString().split("T")[0]
-      }`,
-      route_date: selected_date || new Date().toISOString().split("T")[0],
-      driver_id,
-      driver_name: driverName || "",
+    // הוספת נקודת היעד אם היא הייתה סניף
+    if (destinationBranch) {
+      const lastLeg = legs[legs.length - 1];
+      totalDistance += (lastLeg.distance?.value || 0) / 1000;
+      totalDuration += (lastLeg.duration?.value || 0) / 60;
+      totalBoxes += (destinationBranch.boxes_planned || 0);
+
+      const loc = locationsMap[destinationBranch.branch_id];
+      const lat = loc ? loc.lat : lastLeg.end_location.lat;
+      const lng = loc ? loc.lng : lastLeg.end_location.lng;
+
+      const stopNum = optimizedStops.length + 1;
+
+      optimizedStops.push({
+        stop_number: stopNum,
+        customer_id: destinationBranch.customer_id,
+        branch_id: destinationBranch.branch_id,
+        customer_name: destinationBranch.customer_name,
+        branch_name: destinationBranch.branch_name,
+        address: lastLeg.end_address,
+        latitude: lat,
+        longitude: lng,
+        distance_km: Math.round((lastLeg.distance?.value || 0) / 1000 * 10) / 10,
+        duration_traffic_minutes: Math.round((lastLeg.duration?.value || 0) / 60),
+        status: "ממתין",
+        phone: destinationBranch.phone,
+        region: destinationBranch.region,
+        city: destinationBranch.city,
+        boxes_planned: destinationBranch.boxes_planned,
+        _uid: Math.random().toString(36).substr(2, 9)
+      });
+
+      mapStops.push({
+        stop_number: stopNum,
+        latitude: lat,
+        longitude: lng,
+        address: lastLeg.end_address,
+        customer_name: destinationBranch.customer_name,
+        branch_name: destinationBranch.branch_name
+      });
+    } else {
+      // אם היעד הוא סתם כתובת (לא סניף), ה-Leg האחרון הוא הנסיעה לשם
+      // אנחנו לא מוסיפים את היעד כ"תחנה" ברשימת התחנות של הנהג אם זה לא לקוח
+      // אבל כן סופרים את המרחק והזמן
+      const lastLeg = legs[legs.length - 1];
+      totalDistance += (lastLeg.distance?.value || 0) / 1000;
+      totalDuration += (lastLeg.duration?.value || 0) / 60;
+    }
+
+    // 8. שמירת המסלול
+    const routeName = `מסלול חכם - ${driverName} - ${selected_date || new Date().toISOString().split('T')[0]}`;
+    
+    const newRoute = await base44.asServiceRole.entities.Route.create({
+      route_name: routeName,
+      route_date: selected_date || new Date().toISOString().split('T')[0],
+      driver_id: driver_id,
+      driver_name: driverName,
       loading_point: origin,
-      stops,
+      stops: optimizedStops,
       boxes_loaded: totalBoxes,
       total_distance: Math.round(totalDistance * 10) / 10,
       estimated_duration: Math.round(totalDuration),
       status: "מתוכנן",
-      optimization_score: 95,
+      optimization_score: 100, // גוגל תמיד אופטימלי
+      created_date: new Date().toISOString()
     });
 
-    // שמירת נתוני המפה
-    const polyline = route.overview_polyline?.points || "";
-    const centerLat = mapStops.length > 0 
-      ? mapStops.reduce((sum, s) => sum + s.latitude, 0) / mapStops.length 
-      : 32.0853;
-    const centerLng = mapStops.length > 0 
-      ? mapStops.reduce((sum, s) => sum + s.longitude, 0) / mapStops.length 
-      : 34.7818;
-
+    // 9. שמירת נתוני מפה
     await base44.asServiceRole.entities.RouteMapData.create({
-      route_id: createdRoute.id,
-      overview_polyline: polyline,
+      route_id: newRoute.id,
+      overview_polyline: route.overview_polyline?.points || "",
       stops: mapStops,
-      center_lat: centerLat,
-      center_lng: centerLng,
-      zoom_level: 11,
+      center_lat: mapStops.length > 0 ? mapStops[0].latitude : 32.0,
+      center_lng: mapStops.length > 0 ? mapStops[0].longitude : 34.8,
+      zoom_level: 10
     });
 
-    return Response.json({
+    return new Response(JSON.stringify({
       success: true,
       summary: {
         total_distance_km: Math.round(totalDistance * 10) / 10,
         total_duration_minutes: Math.round(totalDuration),
-        stops_count: stops.length,
+        stops_count: optimizedStops.length,
         total_boxes: totalBoxes,
-        optimized_order: stops.map(
-          (s) => `${s.region || ""} - ${s.city || ""} - ${s.branch_name}`,
-        ),
-        polyline: route.overview_polyline?.points || "",
+        polyline: route.overview_polyline?.points || ""
       },
-      route: { stops },
+      route: {
+        id: newRoute.id,
+        stops: optimizedStops
+      }
+    }), {
+      headers: { "Content-Type": "application/json" }
     });
-  } catch (err) {
-    return Response.json({ error: err.message }, { status: 500 });
+
+  } catch (error) {
+    console.error("Optimization error:", error);
+    return new Response(JSON.stringify({ error: error.message || "Unknown error" }), { status: 500 });
   }
-});
+}
