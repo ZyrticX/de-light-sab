@@ -215,6 +215,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
   const [isDrawMode, setIsDrawMode] = useState(false);
   const [focusedBranch, setFocusedBranch] = useState(null);
   const [mapCenterTrigger, setMapCenterTrigger] = useState(0);
+  const [routeStats, setRouteStats] = useState({ distance: 0, duration: 0 });
 
   const queryClient = useQueryClient();
 
@@ -620,7 +621,11 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
       if (response.data && response.data.success) {
         if (response.data.polyline) {
           setPolyline(decodePolyline(response.data.polyline));
-          toast.success('המסלול חושב בהצלחה!');
+          setRouteStats({
+            distance: response.data.total_distance_km || 0,
+            duration: response.data.total_duration_minutes || 0
+          });
+          toast.success(`המסלול חושב: ${response.data.total_distance_km} ק"מ, ${response.data.total_duration_minutes} דקות`);
         } else {
           toast.warning('המסלול חושב אך לא התקבל קו מסלול');
         }
@@ -649,6 +654,8 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
         loading_point: origin, // Using origin text as loading_point/start_point
         status: 'מתוכנן',
         boxes_loaded: routeStops.reduce((sum, s) => sum + (s.boxes || 0), 0),
+        total_distance: routeStats.distance || 0,
+        estimated_duration: routeStats.duration || 0,
         stops: routeStops.map((stop, index) => ({
           stop_number: index + 1,
           order_id: stop.order_id,
@@ -657,6 +664,9 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
           branch_name: stop.branch_name,
           address: stop.address,
           boxes_planned: stop.boxes,
+          // Save coordinates so we don't lose the precise location
+          latitude: stop.lat,
+          longitude: stop.lng,
           status: 'ממתין'
         }))
       };
@@ -869,19 +879,32 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                             <div>
                               <p className="font-bold text-base text-slate-800 mb-0.5">{branch.customer_name}</p>
                               <p className="text-sm font-medium text-slate-600">{branch.branch_name}</p>
-                            </div>
-                            {order && (
+                              </div>
+                              {order && (
                               <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full font-bold flex-shrink-0">
                                 <Package className="w-3 h-3" />
                                 {order.boxes_ordered}
                               </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1 mt-1 text-xs text-slate-500">
-                            <MapPin className="w-3 h-3" />
-                            <span className="truncate">{branch.city} - {branch.address}</span>
-                          </div>
-                        </div>
+                              )}
+                              </div>
+                              <div className="flex items-center gap-1 mt-1 text-xs">
+                              {branch.isPrecise ? (
+                              <span className="flex items-center gap-1 text-green-600 bg-green-50 px-1.5 py-0.5 rounded-full">
+                                <Check className="w-3 h-3" /> כתובת מדויקת
+                              </span>
+                              ) : branch.isCityFallback ? (
+                              <span className="flex items-center gap-1 text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded-full">
+                                <MapPin className="w-3 h-3" /> מרכז עיר
+                              </span>
+                              ) : (
+                              <span className="flex items-center gap-1 text-red-600 bg-red-50 px-1.5 py-0.5 rounded-full">
+                                <Info className="w-3 h-3" /> מיקום משוער
+                              </span>
+                              )}
+                              <span className="text-slate-400 mx-1">•</span>
+                              <span className="truncate text-slate-500">{branch.city} {branch.address}</span>
+                              </div>
+                              </div>
                       </div>
                     );
                   })
@@ -1157,10 +1180,20 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
             </div>
 
             {/* Summary & Actions */}
-            <div className="space-y-3 pt-3 border-t">
-              <div className="flex justify-between text-sm">
-                <span>סה״כ קרטונים:</span>
-                <span className="font-bold text-blue-600">{totalBoxes}</span>
+            <div className="space-y-3 pt-3 border-t bg-white">
+              <div className="grid grid-cols-3 gap-2 text-center mb-2">
+                <div className="bg-blue-50 p-2 rounded-lg">
+                  <span className="block text-xs text-blue-600 font-medium">קרטונים</span>
+                  <span className="block font-bold text-blue-700 text-lg">{totalBoxes}</span>
+                </div>
+                <div className="bg-slate-50 p-2 rounded-lg">
+                  <span className="block text-xs text-slate-500 font-medium">מרחק (ק"מ)</span>
+                  <span className="block font-bold text-slate-700 text-lg">{routeStats.distance || '-'}</span>
+                </div>
+                <div className="bg-slate-50 p-2 rounded-lg">
+                  <span className="block text-xs text-slate-500 font-medium">זמן (דק')</span>
+                  <span className="block font-bold text-slate-700 text-lg">{routeStats.duration || '-'}</span>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
