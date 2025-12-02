@@ -189,15 +189,15 @@ export default function SmartVRPButton() {
         setResult({
           ...data.summary,
           stops: (data.route?.stops || []).map(s => ({ ...s, _uid: Math.random().toString(36).substr(2, 9) })),
-          _uid: Math.random().toString(36).substr(2, 9) // Unique ID for the result to force map remount
+          _uid: Math.random().toString(36).substr(2, 9)
         });
         setOpen(false);
         toast.success('המסלול החכם נוצר בהצלחה!');
         window.location.reload();
       } else {
         const errorMsg = data.details || data.error || 'שגיאה באופטימיזציה';
-        console.error('Smart VRP Error:', data);
-        toast.error(errorMsg, { duration: 10000 });
+        console.error('Smart VRP Error Response:', data);
+        toast.error('שגיאה: ' + errorMsg, { duration: 10000 });
       }
     },
     onError: (error) => {
@@ -220,6 +220,7 @@ export default function SmartVRPButton() {
   };
 
   const handleOptimize = () => {
+    console.log('Handling optimization...');
     if (!driverId) {
       toast.error('יש לבחור נהג');
       return;
@@ -238,12 +239,24 @@ export default function SmartVRPButton() {
       boxes_planned: branchBoxQuantities[branchId] || 0
     }));
 
+    console.log('Sending optimization request:', {
+      driver_id: driverId,
+      origin_location: originLocation,
+      destination_location: destinationLocation,
+      selected_date: selectedDate,
+      selected_branches_with_boxes
+    });
+
+    const toastId = toast.loading('מתחיל אופטימיזציה...');
+
     optimizeMutation.mutate({
       driver_id: driverId,
       origin_location: originLocation,
       destination_location: destinationLocation,
       selected_date: selectedDate,
       selected_branches_with_boxes
+    }, {
+      onSettled: () => toast.dismiss(toastId)
     });
   };
 
