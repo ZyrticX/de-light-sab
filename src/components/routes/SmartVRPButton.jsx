@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Brain, Loader2, MapPin, Clock, Route, List, Search, Package, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import ManualRouteBuilder from './ManualRouteBuilder';
 import CityAutocomplete from '../common/CityAutocomplete';
 import { useOccupiedBranches, isBranchOccupied } from './useOccupiedBranches';
 

@@ -96,12 +96,12 @@ function FitBounds({ points }) {
   return null;
 }
 
-export default function ManualRouteBuilder({ onClose }) {
-  const [selectedDriver, setSelectedDriver] = useState('');
-  const [routeName, setRouteName] = useState('');
+export default function ManualRouteBuilder({ onClose, initialStops = [], initialRouteName = '', initialDriverId = '', initialLoadingPoint = '' }) {
+  const [selectedDriver, setSelectedDriver] = useState(initialDriverId);
+  const [routeName, setRouteName] = useState(initialRouteName);
   const [routeDate, setRouteDate] = useState(new Date().toISOString().split('T')[0]);
-  const [selectedLoadingPoint, setSelectedLoadingPoint] = useState('');
-  const [routeStops, setRouteStops] = useState([]); // Ordered list of selected stops
+  const [selectedLoadingPoint, setSelectedLoadingPoint] = useState(initialLoadingPoint);
+  const [routeStops, setRouteStops] = useState(initialStops); // Ordered list of selected stops
   const [isBuilding, setIsBuilding] = useState(false);
   const [polyline, setPolyline] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
