@@ -191,26 +191,59 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
 
 
 
-  // Build all branches from customers (not just from orders)
-  const allBranches = useMemo(() => {
+  // Raw branches data
+  const rawBranches = useMemo(() => {
     return customers.flatMap(customer => 
-      (customer.branches || []).map((branch, idx) => {
-        const cityCoords = getCityCoordinates(branch.city);
-        return {
-          id: `${customer.id}_${idx}`,
-          customer_id: customer.id,
-          customer_name: customer.name,
-          branch_name: branch.branch_name || `סניף ${idx + 1}`,
-          address: branch.address?.trim() || '',
-          city: branch.city?.trim() || '',
-          region: branch.region || customer.region || 'לא ידוע',
-          delivery_zone: branch.delivery_zone || '',
-          lat: cityCoords.lat + (Math.random() - 0.5) * 0.01,
-          lng: cityCoords.lng + (Math.random() - 0.5) * 0.01,
-        };
-      })
-    ).filter(b => b.branch_name); // רק סניפים עם שם (לא מחייבים כתובת ועיר)
+      (customer.branches || []).map((branch, idx) => ({
+        id: `${customer.id}_${idx}`,
+        customer_id: customer.id,
+        customer_name: customer.name,
+        branch_name: branch.branch_name || `סניף ${idx + 1}`,
+        address: branch.address?.trim() || '',
+        city: branch.city?.trim() || '',
+        region: branch.region || customer.region || 'לא ידוע',
+        delivery_zone: branch.delivery_zone || '',
+      }))
+    ).filter(b => b.branch_name);
   }, [customers]);
+
+  // Fetch precise locations
+  const { data: preciseLocations = {} } = useQuery({
+    queryKey: ['branchLocations', rawBranches.length],
+    queryFn: async () => {
+      if (rawBranches.length === 0) return {};
+      // Send simplified data to reduce payload
+      const toGeocode = rawBranches.map(b => ({
+        id: b.id,
+        address: b.address,
+        city: b.city
+      }));
+      
+      const response = await base44.functions.invoke('geocodeBranches', { branches: toGeocode });
+      return response.data.locations || {};
+    },
+    enabled: rawBranches.length > 0,
+    staleTime: 1000 * 60 * 60 * 24, // Cache for 24 hours
+  });
+
+  // Merge raw branches with precise locations
+  const allBranches = useMemo(() => {
+    return rawBranches.map(branch => {
+      const precise = preciseLocations[branch.id];
+      if (precise) {
+        return { ...branch, lat: precise.lat, lng: precise.lng, isPrecise: true };
+      }
+      
+      // Fallback to approximate city coordinates
+      const cityCoords = getCityCoordinates(branch.city);
+      return {
+        ...branch,
+        lat: cityCoords.lat + (Math.random() - 0.5) * 0.01,
+        lng: cityCoords.lng + (Math.random() - 0.5) * 0.01,
+        isPrecise: false
+      };
+    });
+  }, [rawBranches, preciseLocations]);
 
   // Group branches by different categories
   const networksWithBranches = useMemo(() => {
@@ -272,23 +305,55 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     return map;
   }, [orders]);
 
-  // Get origin coordinates
+  // Get origin coordinates with geocoding fallback
+  const { data: originGeocode } = useQuery({
+    queryKey: ['geocode', origin],
+    queryFn: async () => {
+      if (!origin) return null;
+      const response = await base44.functions.invoke('geocodeBranches', { 
+        branches: [{ id: 'origin', address: '', city: origin }] 
+      });
+      return response.data.locations?.['origin'];
+    },
+    enabled: !!origin && origin.length > 2,
+    staleTime: Infinity
+  });
+
   const originCoords = useMemo(() => {
+    if (originGeocode) {
+      return { lat: originGeocode.lat, lng: originGeocode.lng, name: origin };
+    }
     if (origin) {
       const coords = getCityCoordinates(origin);
       return { lat: coords.lat, lng: coords.lng, name: origin };
     }
     return null;
-  }, [origin]);
+  }, [origin, originGeocode]);
 
-  // Get destination coordinates
+  // Get destination coordinates with geocoding fallback
+  const { data: destGeocode } = useQuery({
+    queryKey: ['geocode', destination],
+    queryFn: async () => {
+      if (!destination) return null;
+      const response = await base44.functions.invoke('geocodeBranches', { 
+        branches: [{ id: 'dest', address: '', city: destination }] 
+      });
+      return response.data.locations?.['dest'];
+    },
+    enabled: !!destination && destination.length > 2,
+    staleTime: Infinity
+  });
+
   const destinationCoords = useMemo(() => {
+    if (destGeocode) {
+      return { lat: destGeocode.lat, lng: destGeocode.lng, name: destination };
+    }
     if (destination) {
       const coords = getCityCoordinates(destination);
       return { lat: coords.lat, lng: coords.lng, name: destination };
     }
     return null;
-  }, [destination]);
+  }, [destination, destGeocode]);
 
   // All map points
   const allMapPoints = useMemo(() => {
