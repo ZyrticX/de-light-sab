@@ -102,10 +102,37 @@ const createLoadingPointIcon = () => {
     `,
     iconSize: [40, 40],
     iconAnchor: [20, 20],
-  });
-};
+      });
+    };
 
-// Map Controller for Bounds and Centering
+    // User location icon
+    const createUserLocationIcon = () => {
+      return L.divIcon({
+        className: 'user-location-marker',
+        html: `
+          <div style="
+            background-color: #3b82f6;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.4), 0 2px 6px rgba(0,0,0,0.3);
+            animation: pulse 2s infinite;
+          "></div>
+          <style>
+            @keyframes pulse {
+              0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+              70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+              100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+            }
+          </style>
+        `,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10],
+      });
+    };
+
+    // Map Controller for Bounds and Centering
 function MapController({ points, centerTrigger, focusedPoint }) {
   const map = useMap();
   const [hasInitialFit, setHasInitialFit] = useState(false);
@@ -217,6 +244,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
   const [mapCenterTrigger, setMapCenterTrigger] = useState(0);
   const [routeStats, setRouteStats] = useState({ distance: 0, duration: 0 });
   const [isLocating, setIsLocating] = useState(false);
+  const [userLocation, setUserLocation] = useState(null);
 
   const queryClient = useQueryClient();
 
@@ -238,6 +266,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
 
           if (response.data && response.data.success) {
             setOrigin(response.data.address);
+            setUserLocation({ lat: latitude, lng: longitude });
             toast.success('המיקום אותר בהצלחה');
           } else {
             toast.error('לא הצלחנו לתרגם את המיקום לכתובת');
@@ -1318,9 +1347,24 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                   points={allMapPoints} 
                   centerTrigger={mapCenterTrigger}
                   focusedPoint={focusedBranch}
-                />
+                  />
 
-                {/* Origin Marker */}
+                  {/* User Location Marker */}
+                  {userLocation && (
+                  <Marker
+                    position={[userLocation.lat, userLocation.lng]}
+                    icon={createUserLocationIcon()}
+                    zIndexOffset={1000}
+                  >
+                    <Popup>
+                      <div className="text-center p-1">
+                        <strong className="text-blue-600">המיקום הנוכחי שלי</strong>
+                      </div>
+                    </Popup>
+                  </Marker>
+                  )}
+
+                  {/* Origin Marker */}
                 {originCoords && (
                   <Marker
                     position={[originCoords.lat, originCoords.lng]}
