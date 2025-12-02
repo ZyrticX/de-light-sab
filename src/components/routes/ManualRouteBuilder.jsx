@@ -12,7 +12,8 @@ import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from 'react-
 import L from 'leaflet';
 import { 
   MapPin, Truck, Route as RouteIcon, Check, X, RotateCcw, 
-  Loader2, Navigation, Package, Clock, Trash2, Search, List, ChevronDown, ChevronUp, Pencil, MousePointer2
+  Loader2, Navigation, Package, Clock, Trash2, Search, List, ChevronDown, ChevronUp, Pencil, MousePointer2,
+  Info, Target, Layers
 } from 'lucide-react';
 import { useMapEvents } from 'react-leaflet';
 import CityAutocomplete from '../common/CityAutocomplete';
@@ -104,20 +105,38 @@ const createLoadingPointIcon = () => {
   });
 };
 
-// Map bounds component - only fits on initial load to prevent jumping
-function FitBounds({ points }) {
+// Map Controller for Bounds and Centering
+function MapController({ points, centerTrigger, focusedPoint }) {
   const map = useMap();
-  const [hasFitted, setHasFitted] = useState(false);
+  const [hasInitialFit, setHasInitialFit] = useState(false);
   
+  // Initial Fit
   useEffect(() => {
-    if (points.length > 0 && !hasFitted) {
+    if (points.length > 0 && !hasInitialFit) {
       const bounds = L.latLngBounds(points.map(p => [p.lat, p.lng]));
       if (bounds.isValid()) {
         map.fitBounds(bounds, { padding: [50, 50] });
-        setHasFitted(true);
+        setHasInitialFit(true);
       }
     }
-  }, [points, map, hasFitted]);
+  }, [points, map, hasInitialFit]);
+
+  // Re-center Trigger
+  useEffect(() => {
+    if (centerTrigger > 0 && points.length > 0) {
+      const bounds = L.latLngBounds(points.map(p => [p.lat, p.lng]));
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [50, 50], animate: true, duration: 1 });
+      }
+    }
+  }, [centerTrigger, points, map]);
+
+  // Focus on specific point
+  useEffect(() => {
+    if (focusedPoint) {
+      map.flyTo([focusedPoint.lat, focusedPoint.lng], 15, { animate: true, duration: 1 });
+    }
+  }, [focusedPoint, map]);
   
   return null;
 }
@@ -195,6 +214,8 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
   const [expandedGroups, setExpandedGroups] = useState({});
   const [showOnlySelected, setShowOnlySelected] = useState(initialStops.length > 0);
   const [isDrawMode, setIsDrawMode] = useState(false);
+  const [focusedBranch, setFocusedBranch] = useState(null);
+  const [mapCenterTrigger, setMapCenterTrigger] = useState(0);
 
   const queryClient = useQueryClient();
 
@@ -409,24 +430,27 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     }));
   };
 
-  // Handle stop click - add/remove from route
-  const handleStopClick = (branch) => {
+  // Toggle stop selection
+  const toggleStopSelection = (branch) => {
     const isInRoute = routeStops.some(s => s.id === branch.id);
-    const order = ordersMap[branch.id];
-    
-    const stopData = {
-      ...branch,
-      boxes: order?.boxes_ordered || 0,
-      order_id: order?.id
-    };
     
     if (isInRoute) {
-      // If already in route, do nothing here - let the popup handle edits/removal
-      return; 
+      setRouteStops(prev => prev.filter(s => s.id !== branch.id));
     } else {
+      const order = ordersMap[branch.id];
+      const stopData = {
+        ...branch,
+        boxes: order?.boxes_ordered || 0,
+        order_id: order?.id
+      };
       setRouteStops(prev => [...prev, stopData]);
-      setPolyline(null);
     }
+    setPolyline(null);
+  };
+
+  // Handle map marker click
+  const handleMarkerClick = (branch) => {
+    setFocusedBranch(branch);
   };
 
   // Change stop order
@@ -599,6 +623,62 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
         <div className="flex-1 flex overflow-hidden">
           {/* Sidebar */}
           <div className="w-[450px] border-l bg-white shadow-xl z-10 p-6 overflow-y-auto flex flex-col gap-6">
+            {/* Focused Branch Details Panel */}
+            {focusedBranch && (
+              <div className="bg-blue-50 p-4 rounded-xl border border-blue-200 shadow-sm animate-in fade-in slide-in-from-top-2 mb-2">
+                <div className="flex justify-between items-start mb-2">
+                  <h3 className="font-bold text-blue-900 flex items-center gap-2">
+                    <Info className="w-4 h-4" />
+                    פרטי סניף נבחר
+                  </h3>
+                  <button onClick={() => setFocusedBranch(null)} className="text-blue-400 hover:text-blue-700">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                
+                <div className="space-y-2 text-sm">
+                  <div>
+                    <p className="font-semibold text-slate-800">{focusedBranch.customer_name}</p>
+                    <p className="text-slate-600">{focusedBranch.branch_name}</p>
+                  </div>
+                  
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <MapPin className="w-3 h-3" />
+                    {focusedBranch.address}, {focusedBranch.city}
+                  </div>
+
+                  {ordersMap[focusedBranch.id] && (
+                    <div className="bg-white p-2 rounded border border-blue-100 flex items-center gap-2">
+                      <Package className="w-4 h-4 text-blue-600" />
+                      <span className="font-medium">הזמנה להיום: {ordersMap[focusedBranch.id].boxes_ordered} קרטונים</span>
+                    </div>
+                  )}
+
+                  <Button 
+                    size="sm" 
+                    className={`w-full mt-2 ${
+                      routeStops.some(s => s.id === focusedBranch.id) 
+                        ? 'bg-red-100 text-red-700 hover:bg-red-200 border border-red-200' 
+                        : 'bg-blue-600 hover:bg-blue-700 text-white'
+                    }`}
+                    onClick={() => toggleStopSelection(focusedBranch)}
+                  >
+                    {routeStops.some(s => s.id === focusedBranch.id) ? (
+                      <>
+                        <Trash2 className="w-4 h-4 ml-2" />
+                        הסר מהמסלול
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-4 h-4 ml-2" />
+                        הוסף למסלול
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            )}
+
             {/* Route Settings */}
             <div className="space-y-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
               <div className="space-y-1">
@@ -1051,7 +1131,11 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                   attribution='&copy; OpenStreetMap contributors'
                 />
                 
-                <FitBounds points={allMapPoints} />
+                <MapController 
+                  points={allMapPoints} 
+                  centerTrigger={mapCenterTrigger}
+                  focusedPoint={focusedBranch}
+                />
 
                 {/* Origin Marker */}
                 {originCoords && (
@@ -1093,9 +1177,18 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                     <Marker
                       key={branch.id}
                       position={[branch.lat, branch.lng]}
-                      icon={createNumberedIcon(routeIndex + 1, false, isInRoute, branch.isPrecise, branch.isCityFallback)}
+                      icon={createNumberedIcon(
+                        routeIndex + 1, 
+                        focusedBranch?.id === branch.id, 
+                        isInRoute, 
+                        branch.isPrecise, 
+                        branch.isCityFallback
+                      )}
                       eventHandlers={{
-                        click: () => handleStopClick(branch)
+                        click: (e) => {
+                          // Prevent default behavior if needed or just handle logic
+                          handleMarkerClick(branch);
+                        }
                       }}
                     >
                       <Popup>
@@ -1146,7 +1239,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                                 size="sm" 
                                 variant="destructive" 
                                 className="w-full h-7 text-xs"
-                                onClick={() => removeStop(branch.id)}
+                                onClick={() => toggleStopSelection(branch)}
                               >
                                 <Trash2 className="w-3 h-3 ml-1" />
                                 הסר מהמסלול
@@ -1156,7 +1249,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                             <Button 
                               size="sm" 
                               className="w-full h-7 text-xs bg-blue-600 hover:bg-blue-700"
-                              onClick={() => handleStopClick(branch)}
+                              onClick={() => toggleStopSelection(branch)}
                             >
                               <Check className="w-3 h-3 ml-1" />
                               הוסף למסלול
@@ -1197,7 +1290,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                   isEnabled={isDrawMode} 
                   allBranches={allBranches} 
                   routeStops={routeStops}
-                  onAddStop={handleStopClick}
+                  onAddStop={toggleStopSelection}
                 />
               </MapContainer>
             )}
@@ -1258,7 +1351,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
               )}
 
               {/* Visibility Toggle */}
-              <div className="bg-white/95 backdrop-blur rounded-xl p-3 shadow-lg border border-slate-200">
+              <div className="bg-white/95 backdrop-blur rounded-xl p-3 shadow-lg border border-slate-200 space-y-2">
                 <div className="flex items-center gap-3">
                   <Checkbox 
                     id="showSelected" 
@@ -1269,6 +1362,16 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                     הצג רק תחנות במסלול
                   </Label>
                 </div>
+                
+                <Button 
+                  size="sm" 
+                  variant="outline" 
+                  className="w-full text-xs flex items-center justify-center gap-2"
+                  onClick={() => setMapCenterTrigger(prev => prev + 1)}
+                >
+                  <Target className="w-3 h-3" />
+                  מרכז מפה
+                </Button>
               </div>
             </div>
           </div>
