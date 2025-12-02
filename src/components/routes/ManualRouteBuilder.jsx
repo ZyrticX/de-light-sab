@@ -863,9 +863,13 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                                     className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-colors ${
                                       isSelected ? 'bg-green-50 text-green-900' : 'hover:bg-slate-50 text-slate-700'
                                     }`}
-                                    onClick={() => handleStopClick(branch)}
+                                    onClick={() => setFocusedBranch(branch)}
                                   >
-                                    <Checkbox checked={isSelected} className="pointer-events-none" />
+                                    <Checkbox 
+                                      checked={isSelected} 
+                                      onCheckedChange={() => toggleStopSelection(branch)}
+                                      onClick={(e) => e.stopPropagation()}
+                                    />
                                     <div className="flex-1 min-w-0">
                                       <p className="text-sm font-medium truncate">{branch.branch_name}</p>
                                       <p className="text-xs text-slate-500 truncate">{branch.city}</p>
@@ -922,10 +926,14 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                                     className={`p-2 rounded cursor-pointer text-xs ${
                                       isSelected ? 'bg-green-100' : 'hover:bg-gray-50'
                                     }`}
-                                    onClick={() => handleStopClick(branch)}
+                                    onClick={() => setFocusedBranch(branch)}
                                   >
                                     <div className="flex items-center gap-2">
-                                      <Checkbox checked={isSelected} className="pointer-events-none" />
+                                      <Checkbox 
+                                        checked={isSelected} 
+                                        onCheckedChange={() => toggleStopSelection(branch)}
+                                        onClick={(e) => e.stopPropagation()}
+                                      />
                                       <span className="flex-1 truncate">{branch.customer_name} - {branch.branch_name}</span>
                                       {order && <span className="text-blue-600 font-medium">{order.boxes_ordered}</span>}
                                     </div>
@@ -976,10 +984,14 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                                     className={`p-2 rounded cursor-pointer text-xs ${
                                       isSelected ? 'bg-green-100' : 'hover:bg-gray-50'
                                     }`}
-                                    onClick={() => handleStopClick(branch)}
+                                    onClick={() => setFocusedBranch(branch)}
                                   >
                                     <div className="flex items-center gap-2">
-                                      <Checkbox checked={isSelected} className="pointer-events-none" />
+                                      <Checkbox 
+                                        checked={isSelected} 
+                                        onCheckedChange={() => toggleStopSelection(branch)}
+                                        onClick={(e) => e.stopPropagation()}
+                                      />
                                       <span className="flex-1 truncate">{branch.customer_name} - {branch.branch_name}</span>
                                       {order && <span className="text-blue-600 font-medium">{order.boxes_ordered}</span>}
                                     </div>
@@ -1030,10 +1042,14 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                                     className={`p-2 rounded cursor-pointer text-xs ${
                                       isSelected ? 'bg-green-100' : 'hover:bg-gray-50'
                                     }`}
-                                    onClick={() => handleStopClick(branch)}
+                                    onClick={() => setFocusedBranch(branch)}
                                   >
                                     <div className="flex items-center gap-2">
-                                      <Checkbox checked={isSelected} className="pointer-events-none" />
+                                      <Checkbox 
+                                        checked={isSelected} 
+                                        onCheckedChange={() => toggleStopSelection(branch)}
+                                        onClick={(e) => e.stopPropagation()}
+                                      />
                                       <span className="flex-1 truncate">{branch.customer_name} - {branch.branch_name}</span>
                                       {order && <span className="text-blue-600 font-medium">{order.boxes_ordered}</span>}
                                     </div>
