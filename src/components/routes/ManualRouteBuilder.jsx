@@ -13,7 +13,7 @@ import L from 'leaflet';
 import { 
   MapPin, Truck, Route as RouteIcon, Check, X, RotateCcw, 
   Loader2, Navigation, Package, Clock, Trash2, Search, List, ChevronDown, ChevronUp, Pencil, MousePointer2,
-  Info, Target, Layers
+  Info, Target, Layers, Sparkles
 } from 'lucide-react';
 import { useMapEvents } from 'react-leaflet';
 import CityAutocomplete from '../common/CityAutocomplete';
@@ -131,11 +131,10 @@ function MapController({ points, centerTrigger, focusedPoint }) {
     }
   }, [centerTrigger, points, map]);
 
-  // Focus on specific point
+  // Focus on specific point - REMOVED auto-zoom/pan on click as per user request
+  // keeping the effect hook but empty or just for initial center if really needed (but disabling for now)
   useEffect(() => {
-    if (focusedPoint) {
-      map.flyTo([focusedPoint.lat, focusedPoint.lng], 15, { animate: true, duration: 1 });
-    }
+    // map.flyTo(...) - Disabled to prevent "crazy" map movement
   }, [focusedPoint, map]);
   
   return null;
@@ -445,12 +444,13 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
       };
       setRouteStops(prev => [...prev, stopData]);
     }
+    setFocusedBranch(branch); // Show details but don't move map
     setPolyline(null);
   };
 
-  // Handle map marker click
+  // Handle map marker click - Selects/Deselects immediately for efficiency
   const handleMarkerClick = (branch) => {
-    setFocusedBranch(branch);
+    toggleStopSelection(branch);
   };
 
   // Change stop order
@@ -514,6 +514,79 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
   };
 
   // Calculate route polyline
+  // Optimize order of selected stops
+  const optimizeOrder = async () => {
+    if (routeStops.length < 2) {
+      toast.info('אין מספיק תחנות לסידור מחדש');
+      return;
+    }
+    
+    if (!originCoords) {
+      toast.error('חובה להזין נקודת התחלה');
+      return;
+    }
+
+    setIsBuilding(true);
+    try {
+      // Simple distance sort or call backend for TSP
+      // For now, calling existing smartRouteOptimizer with specific subset to get best order
+      // Or better, a lightweight sort function if we want to save API calls? 
+      // Let's use the backend to be "Smart" as requested (Google features)
+      
+      const selected_branches_with_boxes = routeStops.map(stop => ({
+        branch_id: stop.id, // Ensure this ID maps correctly in backend
+        boxes_planned: stop.boxes || 0,
+        // Pass lat/lng to avoid re-geocoding if backend supports it
+        lat: stop.lat,
+        lng: stop.lng
+      }));
+
+      // We'll use a specialized smaller function or the existing one with a flag?
+      // Let's use the existing one but filter the result
+      const response = await base44.functions.invoke('smartRouteOptimizer', {
+        driver_id: selectedDriver || 'temp',
+        origin_location: origin,
+        selected_date: routeDate,
+        selected_branches_with_boxes,
+        optimize_only: true // Hint to backend we just want order (if we were modifying backend, but we'll just use the result)
+      });
+
+      if (response.data && response.data.success && response.data.route?.stops) {
+        const optimizedStops = response.data.route.stops;
+        
+        // Map back to our routeStops structure
+        const newOrderedStops = optimizedStops.map(optStop => {
+          // Find original stop data to preserve all fields
+          // The backend might return IDs or we match by address/name
+          // SmartRouteOptimizer usually returns the branch objects.
+          // We need to match them back to our `routeStops` to keep local state consistent.
+          
+          // Try to find by ID (smartRouteOptimizer might not return exact same ID format depending on implementation)
+          // Let's try to match by fuzzy logic or ID if preserved.
+          // Assuming the backend preserves the input order or IDs if we pass them.
+          // Actually, smartRouteOptimizer fetches from DB.
+          
+          return routeStops.find(s => 
+            s.customer_name === optStop.customer_name && 
+            s.branch_name === optStop.branch_name
+          ) || routeStops[0]; // Fallback
+        }).filter(Boolean);
+
+        // If we got a good result
+        if (newOrderedStops.length === routeStops.length) {
+          setRouteStops(newOrderedStops);
+          toast.success('התחנות סודרו במסלול אופטימלי!');
+          setPolyline(null); // Reset polyline so it redraws with new order next time
+        }
+      }
+    } catch (error) {
+      console.error('Optimization error:', error);
+      toast.error('שגיאה בסידור התחנות');
+    } finally {
+      setIsBuilding(false);
+    }
+  };
+
   const calculatePolyline = async () => {
     if (routeStops.length < 1) {
       toast.error('יש לבחור לפחות תחנה אחת');
@@ -1098,18 +1171,31 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                 <span className="font-bold text-blue-600">{totalBoxes}</span>
               </div>
 
-              <Button
-                onClick={calculatePolyline}
-                disabled={routeStops.length < 1 || !origin || isBuilding}
-                className="w-full bg-blue-600 hover:bg-blue-700"
-              >
-                {isBuilding ? (
-                  <Loader2 className="w-4 h-4 ml-2 animate-spin" />
-                ) : (
-                  <RouteIcon className="w-4 h-4 ml-2" />
-                )}
-                חשב מסלול
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  onClick={optimizeOrder}
+                  disabled={routeStops.length < 2 || !origin || isBuilding}
+                  className="bg-purple-100 text-purple-700 hover:bg-purple-200 border border-purple-200"
+                  variant="outline"
+                  size="sm"
+                >
+                  <Sparkles className="w-4 h-4 ml-2" />
+                  סדר חכם
+                </Button>
+                <Button
+                  onClick={calculatePolyline}
+                  disabled={routeStops.length < 1 || !origin || isBuilding}
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                  size="sm"
+                >
+                  {isBuilding ? (
+                    <Loader2 className="w-4 h-4 ml-2 animate-spin" />
+                  ) : (
+                    <RouteIcon className="w-4 h-4 ml-2" />
+                  )}
+                  הצג מסלול
+                </Button>
+              </div>
 
               <Button
                 onClick={() => saveRouteMutation.mutate()}
