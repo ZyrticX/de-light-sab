@@ -27,9 +27,10 @@ const regionIndex = r => {
 };
 
 // Custom marker icon with number
-const createNumberedIcon = (number, isSelected, isInRoute) => {
+const createNumberedIcon = (number, isSelected, isInRoute, isPrecise) => {
   const bgColor = isInRoute ? '#10b981' : isSelected ? '#3b82f6' : '#6b7280';
   const size = isInRoute ? 32 : 28;
+  const borderColor = isPrecise ? '#ffffff' : '#fcd34d'; // White for precise, yellow for approximate
   
   return L.divIcon({
     className: 'custom-marker',
@@ -45,11 +46,24 @@ const createNumberedIcon = (number, isSelected, isInRoute) => {
         justify-content: center;
         font-weight: bold;
         font-size: ${isInRoute ? '14px' : '12px'};
-        border: 3px solid white;
+        border: 3px solid ${borderColor};
         box-shadow: 0 2px 8px rgba(0,0,0,0.3);
         cursor: pointer;
+        position: relative;
       ">
         ${isInRoute ? number : ''}
+        ${isPrecise ? `
+          <div style="
+            position: absolute;
+            bottom: -2px;
+            right: -2px;
+            width: 10px;
+            height: 10px;
+            background: #22c55e;
+            border: 2px solid white;
+            border-radius: 50%;
+          "></div>
+        ` : ''}
       </div>
     `,
     iconSize: [size, size],
@@ -209,7 +223,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
 
   // Fetch precise locations
   const { data: preciseLocations = {} } = useQuery({
-    queryKey: ['branchLocations', rawBranches.length],
+    queryKey: ['branchLocations', rawBranches.map(b => b.id).join(',')], // More specific key
     queryFn: async () => {
       if (rawBranches.length === 0) return {};
       // Send simplified data to reduce payload
@@ -223,7 +237,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
       return response.data.locations || {};
     },
     enabled: rawBranches.length > 0,
-    staleTime: 1000 * 60 * 60 * 24, // Cache for 24 hours
+    staleTime: 1000 * 60 * 5, // 5 minutes cache
   });
 
   // Merge raw branches with precise locations
@@ -231,7 +245,13 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     return rawBranches.map(branch => {
       const precise = preciseLocations[branch.id];
       if (precise) {
-        return { ...branch, lat: precise.lat, lng: precise.lng, isPrecise: true };
+        return { 
+          ...branch, 
+          lat: precise.lat, 
+          lng: precise.lng, 
+          isPrecise: true,
+          googleAddress: precise.formatted_address 
+        };
       }
       
       // Fallback to approximate city coordinates
@@ -1057,7 +1077,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                     <Marker
                       key={branch.id}
                       position={[branch.lat, branch.lng]}
-                      icon={createNumberedIcon(routeIndex + 1, false, isInRoute)}
+                      icon={createNumberedIcon(routeIndex + 1, false, isInRoute, branch.isPrecise)}
                       eventHandlers={{
                         click: () => handleStopClick(branch)
                       }}
@@ -1068,6 +1088,18 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                             <strong className="block text-base">{branch.customer_name}</strong>
                             <p className="font-medium text-gray-700">{branch.branch_name}</p>
                             <p className="text-gray-500 text-xs">{branch.address}, {branch.city}</p>
+                            {branch.googleAddress && (
+                              <p className="text-[10px] text-green-600 mt-1 flex items-center gap-1">
+                                <Check className="w-3 h-3" />
+                                זוהה: {branch.googleAddress}
+                              </p>
+                            )}
+                            {!branch.isPrecise && (
+                              <p className="text-[10px] text-orange-600 mt-1 flex items-center gap-1">
+                                <MapPin className="w-3 h-3" />
+                                מיקום משוער (עיר)
+                              </p>
+                            )}
                             {order && <p className="text-blue-600 font-medium mt-1">{order.boxes_ordered} קרטונים</p>}
                           </div>
                           
