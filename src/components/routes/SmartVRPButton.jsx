@@ -19,34 +19,46 @@ import 'leaflet/dist/leaflet.css';
 // Helper: Decode Google polyline
 function decodePolyline(encoded) {
   if (!encoded) return [];
-  const poly = [];
-  let index = 0, len = encoded.length;
-  let lat = 0, lng = 0;
+  try {
+    const poly = [];
+    let index = 0, len = encoded.length;
+    let lat = 0, lng = 0;
 
-  while (index < len) {
-    let b, shift = 0, result = 0;
-    do {
-      b = encoded.charCodeAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20);
-    const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
-    lat += dlat;
+    while (index < len) {
+      let b, shift = 0, result = 0;
+      do {
+        b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
+      lat += dlat;
 
-    shift = 0;
-    result = 0;
-    do {
-      b = encoded.charCodeAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20);
-    const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
-    lng += dlng;
+      shift = 0;
+      result = 0;
+      do {
+        b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
+      lng += dlng;
 
-    poly.push([lat / 1e5, lng / 1e5]);
+      poly.push([lat / 1e5, lng / 1e5]);
+    }
+    return poly;
+  } catch (e) {
+    console.error('Failed to decode polyline:', e);
+    return [];
   }
-  return poly;
 }
+
+// Validate coordinates helper
+const isValidCoordinate = (lat, lng) => {
+  const numLat = Number(lat);
+  const numLng = Number(lng);
+  return !isNaN(numLat) && !isNaN(numLng) && Math.abs(numLat) <= 90 && Math.abs(numLng) <= 180 && (numLat !== 0 || numLng !== 0);
+};
 
 const createNumberIcon = (number) => {
   return L.divIcon({
@@ -60,7 +72,7 @@ const createNumberIcon = (number) => {
 function MapController({ center, zoom }) {
   const map = useMap();
   useEffect(() => {
-    if (center) {
+    if (center && isValidCoordinate(center[0], center[1])) {
       map.setView(center, zoom);
     }
   }, [center, zoom, map]);
@@ -702,52 +714,57 @@ export default function SmartVRPButton() {
 
                 {/* Map Side */}
                 <div className="w-2/3 rounded-lg overflow-hidden border border-slate-300 relative">
-                   <MapContainer 
-                     center={[32.0853, 34.7818]} 
-                     zoom={9} 
-                     style={{ height: '100%', width: '100%' }}
-                   >
-                     <TileLayer
-                       url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                       attribution='&copy; OpenStreetMap'
-                     />
-                     
-                     {/* Auto-center map when points change */}
-                     <MapController 
-                       center={result.stops && result.stops.length > 0 ? [result.stops[0].latitude, result.stops[0].longitude] : null} 
-                       zoom={10} 
-                     />
+                  <MapContainer 
+                    center={[32.0853, 34.7818]} 
+                    zoom={9} 
+                    style={{ height: '100%', width: '100%' }}
+                  >
+                    <TileLayer
+                      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                      attribution='&copy; OpenStreetMap'
+                    />
 
-                     {/* Polyline */}
-                     {result.polyline && (
-                       <Polyline 
-                         positions={decodePolyline(result.polyline)} 
-                         color="#3b82f6" 
-                         weight={4} 
-                         opacity={0.8} 
-                       />
-                     )}
+                    {/* Auto-center map when points change */}
+                    <MapController 
+                      center={(() => {
+                        const firstValid = result.stops?.find(s => isValidCoordinate(s.latitude, s.longitude));
+                        return firstValid 
+                          ? [Number(firstValid.latitude), Number(firstValid.longitude)] 
+                          : [32.0853, 34.7818];
+                      })()} 
+                      zoom={10} 
+                    />
 
-                     {/* Stop Markers */}
-                     {result.stops?.map((stop) => (
-                       <Marker
-                         key={stop._uid || `${stop.latitude}_${stop.longitude}_${stop.stop_number}`}
-                         position={[Number(stop.latitude), Number(stop.longitude)]}
-                         icon={createNumberIcon(stop.stop_number)}
-                       >
-                         <Popup>
-                           <div className="text-sm">
-                             <strong className="block mb-1">{stop.stop_number}. {stop.customer_name}</strong>
-                             <p className="text-gray-600">{stop.branch_name}</p>
-                             <p className="text-xs text-gray-500">{stop.address}</p>
-                             <p className="text-xs text-blue-600 font-bold mt-1">
-                               {stop.boxes_planned || 0} קרטונים
-                             </p>
-                           </div>
-                         </Popup>
-                       </Marker>
-                     ))}
-                   </MapContainer>
+                    {/* Polyline */}
+                    {result.polyline && (
+                      <Polyline 
+                        positions={decodePolyline(result.polyline)} 
+                        color="#3b82f6" 
+                        weight={4} 
+                        opacity={0.8} 
+                      />
+                    )}
+
+                    {/* Stop Markers - Only render valid coordinates */}
+                    {result.stops?.filter(stop => isValidCoordinate(stop.latitude, stop.longitude)).map((stop) => (
+                      <Marker
+                        key={stop._uid || `marker_${stop.stop_number}_${stop.customer_id}`}
+                        position={[Number(stop.latitude), Number(stop.longitude)]}
+                        icon={createNumberIcon(stop.stop_number)}
+                      >
+                        <Popup>
+                          <div className="text-sm">
+                            <strong className="block mb-1">{stop.stop_number}. {stop.customer_name}</strong>
+                            <p className="text-gray-600">{stop.branch_name}</p>
+                            <p className="text-xs text-gray-500">{stop.address}</p>
+                            <p className="text-xs text-blue-600 font-bold mt-1">
+                              {stop.boxes_planned || 0} קרטונים
+                            </p>
+                          </div>
+                        </Popup>
+                      </Marker>
+                    ))}
+                  </MapContainer>
                 </div>
               </div>
             </div>
