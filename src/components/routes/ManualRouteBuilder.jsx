@@ -13,7 +13,7 @@ import L from 'leaflet';
 import { 
   MapPin, Truck, Route as RouteIcon, Check, X, RotateCcw, 
   Loader2, Navigation, Package, Clock, Trash2, Search, List, ChevronDown, ChevronUp, Pencil, MousePointer2,
-  Info, Target, Layers, Sparkles
+  Info, Target, Layers, Sparkles, Crosshair
 } from 'lucide-react';
 import { useMapEvents } from 'react-leaflet';
 import CityAutocomplete from '../common/CityAutocomplete';
@@ -216,8 +216,46 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
   const [focusedBranch, setFocusedBranch] = useState(null);
   const [mapCenterTrigger, setMapCenterTrigger] = useState(0);
   const [routeStats, setRouteStats] = useState({ distance: 0, duration: 0 });
+  const [isLocating, setIsLocating] = useState(false);
 
   const queryClient = useQueryClient();
+
+  const handleLocateMe = () => {
+    if (!navigator.geolocation) {
+      toast.error('הדפדפן שלך לא תומך באיתור מיקום');
+      return;
+    }
+
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const { latitude, longitude } = position.coords;
+          const response = await base44.functions.invoke('reverseGeocode', { 
+            lat: latitude, 
+            lng: longitude 
+          });
+
+          if (response.data && response.data.success) {
+            setOrigin(response.data.address);
+            toast.success('המיקום אותר בהצלחה');
+          } else {
+            toast.error('לא הצלחנו לתרגם את המיקום לכתובת');
+          }
+        } catch (error) {
+          console.error('Reverse geocoding error:', error);
+          toast.error('שגיאה באיתור הכתובת');
+        } finally {
+          setIsLocating(false);
+        }
+      },
+      (error) => {
+        console.error('Geolocation error:', error);
+        toast.error('שגיאה בקבלת מיקום. וודא שנתת הרשאה.');
+        setIsLocating(false);
+      }
+    );
+  };
 
   const { data: drivers = [] } = useQuery({
     queryKey: ['drivers'],
@@ -794,12 +832,26 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
 
               <div className="space-y-1">
                 <Label className="text-xs">נקודת התחלה (יציאה)</Label>
-                <Input
-                  value={origin}
-                  onChange={(e) => setOrigin(e.target.value)}
-                  placeholder="הזן כתובת מלאה..."
-                  className="h-9 text-sm"
-                />
+                <div className="relative">
+                  <Input
+                    value={origin}
+                    onChange={(e) => setOrigin(e.target.value)}
+                    placeholder="הזן כתובת מלאה..."
+                    className="h-9 text-sm pl-8"
+                  />
+                  <button
+                    onClick={handleLocateMe}
+                    disabled={isLocating}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 disabled:opacity-50"
+                    title="השתמש במיקום הנוכחי שלי"
+                  >
+                    {isLocating ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Crosshair className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-1">
