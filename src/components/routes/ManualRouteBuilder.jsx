@@ -250,12 +250,37 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     };
     
     if (isInRoute) {
-      setRouteStops(prev => prev.filter(s => s.id !== branch.id));
-      setPolyline(null);
+      // If already in route, do nothing here - let the popup handle edits/removal
+      return; 
     } else {
       setRouteStops(prev => [...prev, stopData]);
       setPolyline(null);
     }
+  };
+
+  // Change stop order
+  const changeStopOrder = (stopId, newOrder) => {
+    const oldIndex = routeStops.findIndex(s => s.id === stopId);
+    if (oldIndex === -1) return;
+
+    const newIndex = parseInt(newOrder) - 1;
+    if (isNaN(newIndex) || newIndex < 0) return;
+    
+    // Clamp index
+    const validNewIndex = Math.min(newIndex, routeStops.length - 1);
+    
+    if (validNewIndex === oldIndex) return;
+
+    const newStops = [...routeStops];
+    const [moved] = newStops.splice(oldIndex, 1);
+    newStops.splice(validNewIndex, 0, moved);
+    setRouteStops(newStops);
+    setPolyline(null);
+  };
+
+  const removeStop = (stopId) => {
+    setRouteStops(prev => prev.filter(s => s.id !== stopId));
+    setPolyline(null);
   };
 
   // Select all in group
@@ -856,11 +881,47 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                       }}
                     >
                       <Popup>
-                        <div className="text-sm">
-                          <strong>{branch.customer_name}</strong>
-                          <p>{branch.branch_name}</p>
-                          <p className="text-gray-500">{branch.address}, {branch.city}</p>
-                          {order && <p className="text-blue-600 font-medium">{order.boxes_ordered} קרטונים</p>}
+                        <div className="text-sm p-1 min-w-[150px]">
+                          <div className="mb-2 border-b pb-2">
+                            <strong className="block text-base">{branch.customer_name}</strong>
+                            <p className="font-medium text-gray-700">{branch.branch_name}</p>
+                            <p className="text-gray-500 text-xs">{branch.address}, {branch.city}</p>
+                            {order && <p className="text-blue-600 font-medium mt-1">{order.boxes_ordered} קרטונים</p>}
+                          </div>
+                          
+                          {isInRoute ? (
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2">
+                                <Label className="text-xs whitespace-nowrap">מספר בתור:</Label>
+                                <Input 
+                                  type="number" 
+                                  min="1" 
+                                  max={routeStops.length}
+                                  value={routeIndex + 1}
+                                  onChange={(e) => changeStopOrder(branch.id, e.target.value)}
+                                  className="h-7 w-16 text-center text-sm"
+                                />
+                              </div>
+                              <Button 
+                                size="sm" 
+                                variant="destructive" 
+                                className="w-full h-7 text-xs"
+                                onClick={() => removeStop(branch.id)}
+                              >
+                                <Trash2 className="w-3 h-3 ml-1" />
+                                הסר מהמסלול
+                              </Button>
+                            </div>
+                          ) : (
+                            <Button 
+                              size="sm" 
+                              className="w-full h-7 text-xs bg-blue-600 hover:bg-blue-700"
+                              onClick={() => handleStopClick(branch)}
+                            >
+                              <Check className="w-3 h-3 ml-1" />
+                              הוסף למסלול
+                            </Button>
+                          )}
                         </div>
                       </Popup>
                     </Marker>
