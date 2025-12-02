@@ -107,6 +107,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('all'); // all, networks, cities, regions, zones
   const [expandedGroups, setExpandedGroups] = useState({});
+  const [showOnlySelected, setShowOnlySelected] = useState(initialStops.length > 0);
 
   const queryClient = useQueryClient();
 
@@ -866,7 +867,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                 )}
 
                 {/* Stop Markers */}
-                {allBranches.map((branch) => {
+                {allBranches.filter(b => !showOnlySelected || routeStops.some(s => s.id === b.id)).map((branch) => {
                   const routeIndex = routeStops.findIndex(s => s.id === branch.id);
                   const isInRoute = routeIndex !== -1;
                   const order = ordersMap[branch.id];
@@ -954,19 +955,35 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
               </MapContainer>
             )}
 
-            {/* Instructions Overlay */}
-            <div className="absolute top-4 right-4 bg-white/90 backdrop-blur rounded-lg p-3 shadow-lg max-w-xs">
-              <h4 className="font-semibold text-sm mb-2 flex items-center gap-2">
-                <Navigation className="w-4 h-4 text-blue-600" />
-                הוראות
-              </h4>
-              <ul className="text-xs text-gray-600 space-y-1">
-                <li>• בחר נקודת העמסה (משמאל)</li>
-                <li>• לחץ על נקודות במפה לפי סדר המסלול</li>
-                <li>• לחץ שוב על נקודה להסרה</li>
-                <li>• לחץ "חשב מסלול" לראות את הקו</li>
-                <li>• לחץ "שמור מסלול" לסיום</li>
-              </ul>
+            {/* Controls Overlay */}
+            <div className="absolute top-4 right-4 flex flex-col gap-2 z-[1000]">
+              {/* Instructions */}
+              <div className="bg-white/90 backdrop-blur rounded-lg p-3 shadow-lg max-w-xs">
+                <h4 className="font-semibold text-sm mb-2 flex items-center gap-2">
+                  <Navigation className="w-4 h-4 text-blue-600" />
+                  הוראות
+                </h4>
+                <ul className="text-xs text-gray-600 space-y-1">
+                  <li>• בחר נקודת העמסה (משמאל)</li>
+                  <li>• לחץ על נקודות במפה לפי סדר המסלול</li>
+                  <li>• לחץ על בועית לשינוי מספר / הסרה</li>
+                  <li>• השתמש ברשימה משמאל לחיפוש מהיר</li>
+                </ul>
+              </div>
+
+              {/* Visibility Toggle */}
+              <div className="bg-white/90 backdrop-blur rounded-lg p-3 shadow-lg">
+                <div className="flex items-center space-x-2 space-x-reverse">
+                  <Checkbox 
+                    id="showSelected" 
+                    checked={showOnlySelected}
+                    onCheckedChange={setShowOnlySelected}
+                  />
+                  <Label htmlFor="showSelected" className="text-sm cursor-pointer select-none">
+                    הצג רק תחנות במסלול
+                  </Label>
+                </div>
+              </div>
             </div>
           </div>
         </div>
