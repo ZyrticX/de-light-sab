@@ -237,6 +237,9 @@ export default function SmartVRPButton() {
   const handleStopOrderChange = (index, newOrder) => {
     if (!result || !result.stops) return;
     
+    const parsedOrder = parseInt(newOrder);
+    if (isNaN(parsedOrder)) return; // Don't update if empty or invalid
+
     const newStops = [...result.stops];
     const stopToMove = newStops[index];
     
@@ -244,7 +247,9 @@ export default function SmartVRPButton() {
     newStops.splice(index, 1);
     
     // Insert at new position (adjust for 0-based index)
-    const targetIndex = Math.min(Math.max(0, parseInt(newOrder) - 1), newStops.length);
+    // Clamp to array bounds
+    const targetIndex = Math.min(Math.max(0, parsedOrder - 1), newStops.length);
+    
     newStops.splice(targetIndex, 0, stopToMove);
     
     // Re-assign stop numbers
@@ -678,7 +683,8 @@ export default function SmartVRPButton() {
                           max={result.stops.length}
                           value={stop.stop_number}
                           onChange={(e) => handleStopOrderChange(index, e.target.value)}
-                          className="w-10 h-8 text-center px-1 font-bold text-blue-600 border-blue-200"
+                          onClick={(e) => e.stopPropagation()} // Prevent bubbling
+                          className="w-14 h-8 text-center px-1 font-bold text-blue-600 border-blue-200"
                         />
                         <div className="flex-1 min-w-0">
                           <p className="font-medium text-sm truncate">{stop.customer_name}</p>
@@ -726,7 +732,7 @@ export default function SmartVRPButton() {
                      {result.stops?.map((stop) => (
                        <Marker
                          key={stop._uid || `${stop.latitude}_${stop.longitude}_${stop.stop_number}`}
-                         position={[stop.latitude, stop.longitude]}
+                         position={[Number(stop.latitude), Number(stop.longitude)]}
                          icon={createNumberIcon(stop.stop_number)}
                        >
                          <Popup>
