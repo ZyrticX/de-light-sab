@@ -170,11 +170,7 @@ Deno.serve(async (req) => {
       destination = `${lastBranch.address}, ${lastBranch.city}`;
     }
 
-    // waypoints לפי סדר הממויין שלנו - עם אופטימיזציה של גוגל
-    const waypointsArr = waypointBranches.map(
-      (b) => `${b.address}, ${b.city}`,
-    );
-    const waypoints = "optimize:true|" + waypointsArr.map(encodeURIComponent).join("|");
+    // (Removed redundant waypoint calculation)
 
     // -------------------------
     //  Geocoding מדויק לכל הסניפים (יישור קו עם עריכה ידנית)
