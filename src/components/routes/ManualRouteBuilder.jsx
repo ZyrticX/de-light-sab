@@ -367,8 +367,9 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     queryKey: ['geocode', origin],
     queryFn: async () => {
       if (!origin) return null;
+      // Pass as address to ensure precise geocoding
       const response = await base44.functions.invoke('geocodeBranches', { 
-        branches: [{ id: 'origin', address: '', city: origin }] 
+        branches: [{ id: 'origin', address: origin, city: '' }] 
       });
       return response.data.locations?.['origin'];
     },
@@ -392,8 +393,9 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     queryKey: ['geocode', destination],
     queryFn: async () => {
       if (!destination) return null;
+      // Pass as address to ensure precise geocoding
       const response = await base44.functions.invoke('geocodeBranches', { 
-        branches: [{ id: 'dest', address: '', city: destination }] 
+        branches: [{ id: 'dest', address: destination, city: '' }] 
       });
       return response.data.locations?.['dest'];
     },
@@ -792,20 +794,20 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
 
               <div className="space-y-1">
                 <Label className="text-xs">נקודת התחלה (יציאה)</Label>
-                <CityAutocomplete
+                <Input
                   value={origin}
-                  onChange={setOrigin}
-                  placeholder="עיר/כתובת התחלה..."
+                  onChange={(e) => setOrigin(e.target.value)}
+                  placeholder="הזן כתובת מלאה..."
                   className="h-9 text-sm"
                 />
               </div>
 
               <div className="space-y-1">
                 <Label className="text-xs">נקודת סיום (חזרה)</Label>
-                <CityAutocomplete
+                <Input
                   value={destination}
-                  onChange={setDestination}
-                  placeholder="עיר/כתובת סיום (אופציונלי)..."
+                  onChange={(e) => setDestination(e.target.value)}
+                  placeholder="הזן כתובת מלאה (אופציונלי)..."
                   className="h-9 text-sm"
                 />
               </div>
