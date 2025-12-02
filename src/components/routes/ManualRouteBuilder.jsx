@@ -7,14 +7,22 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
 import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { 
   MapPin, Truck, Route as RouteIcon, Check, X, RotateCcw, 
-  Loader2, Navigation, Package, Clock, Trash2
+  Loader2, Navigation, Package, Clock, Trash2, Search, List, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { toast } from 'sonner';
 import 'leaflet/dist/leaflet.css';
+
+// Region order for sorting
+const REGION_ORDER = ["דרום","שפלה","מרכז","גוש דן","פתח תקווה","שרון","צפון","לא ידוע"];
+const regionIndex = r => {
+  const i = REGION_ORDER.indexOf(r?.trim());
+  return i >= 0 ? i : REGION_ORDER.length - 1;
+};
 
 // Custom marker icon with number
 const createNumberedIcon = (number, isSelected, isInRoute) => {
@@ -96,6 +104,9 @@ export default function ManualRouteBuilder({ onClose }) {
   const [routeStops, setRouteStops] = useState([]); // Ordered list of selected stops
   const [isBuilding, setIsBuilding] = useState(false);
   const [polyline, setPolyline] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState('all'); // all, networks, cities, regions, zones
+  const [expandedGroups, setExpandedGroups] = useState({});
 
   const queryClient = useQueryClient();
 
@@ -119,40 +130,86 @@ export default function ManualRouteBuilder({ onClose }) {
     queryFn: () => base44.entities.LoadingPoint.list(),
   });
 
-  // Build available stops from orders
-  const availableStops = useMemo(() => {
-    const stops = [];
-    
-    orders.forEach(order => {
-      const customer = customers.find(c => c.id === order.customer_id);
-      if (!customer) return;
-      
-      // Find the branch
-      const branchIndex = order.branch_id?.split('_')[1];
-      const branch = customer.branches?.[branchIndex];
-      
-      if (branch) {
-        // We need coordinates - use a default Israel center and offset based on city
-        // In production, you'd geocode addresses or store coordinates
+  // Build all branches from customers (not just from orders)
+  const allBranches = useMemo(() => {
+    return customers.flatMap(customer => 
+      (customer.branches || []).map((branch, idx) => {
         const cityCoords = getCityCoordinates(branch.city);
-        
-        stops.push({
-          id: order.id,
-          order_id: order.id,
-          customer_id: order.customer_id,
-          customer_name: order.customer_name,
-          branch_name: order.branch_name,
-          address: `${branch.address}, ${branch.city}`,
-          city: branch.city,
-          boxes: order.boxes_ordered || 0,
-          lat: cityCoords.lat + (Math.random() - 0.5) * 0.02,
-          lng: cityCoords.lng + (Math.random() - 0.5) * 0.02,
-        });
+        return {
+          id: `${customer.id}_${idx}`,
+          customer_id: customer.id,
+          customer_name: customer.name,
+          branch_name: branch.branch_name,
+          address: branch.address || '',
+          city: branch.city || '',
+          region: branch.region || customer.region || 'לא ידוע',
+          delivery_zone: branch.delivery_zone || '',
+          lat: cityCoords.lat + (Math.random() - 0.5) * 0.01,
+          lng: cityCoords.lng + (Math.random() - 0.5) * 0.01,
+        };
+      })
+    ).filter(b => b.address && b.city);
+  }, [customers]);
+
+  // Group branches by different categories
+  const networksWithBranches = useMemo(() => {
+    return allBranches.reduce((acc, branch) => {
+      const network = branch.customer_name;
+      if (!acc[network]) acc[network] = [];
+      acc[network].push(branch);
+      return acc;
+    }, {});
+  }, [allBranches]);
+
+  const citiesWithBranches = useMemo(() => {
+    return allBranches.reduce((acc, branch) => {
+      if (!branch.city) return acc;
+      if (!acc[branch.city]) acc[branch.city] = [];
+      acc[branch.city].push(branch);
+      return acc;
+    }, {});
+  }, [allBranches]);
+
+  const regionsWithBranches = useMemo(() => {
+    return allBranches.reduce((acc, branch) => {
+      if (!branch.region) return acc;
+      if (!acc[branch.region]) acc[branch.region] = [];
+      acc[branch.region].push(branch);
+      return acc;
+    }, {});
+  }, [allBranches]);
+
+  const zonesWithBranches = useMemo(() => {
+    return allBranches.reduce((acc, branch) => {
+      if (!branch.delivery_zone) return acc;
+      if (!acc[branch.delivery_zone]) acc[branch.delivery_zone] = [];
+      acc[branch.delivery_zone].push(branch);
+      return acc;
+    }, {});
+  }, [allBranches]);
+
+  // Filter branches based on search
+  const filteredBranches = useMemo(() => {
+    if (!searchQuery) return allBranches;
+    const query = searchQuery.toLowerCase();
+    return allBranches.filter(b => 
+      b.customer_name?.toLowerCase().includes(query) ||
+      b.branch_name?.toLowerCase().includes(query) ||
+      b.city?.toLowerCase().includes(query) ||
+      b.address?.toLowerCase().includes(query)
+    );
+  }, [allBranches, searchQuery]);
+
+  // Build available stops from orders (for showing order info)
+  const ordersMap = useMemo(() => {
+    const map = {};
+    orders.forEach(order => {
+      if (order.branch_id) {
+        map[order.branch_id] = order;
       }
     });
-    
-    return stops;
-  }, [orders, customers]);
+    return map;
+  }, [orders]);
 
   // Get loading point coordinates
   const loadingPointCoords = useMemo(() => {
@@ -166,26 +223,62 @@ export default function ManualRouteBuilder({ onClose }) {
 
   // All map points
   const allMapPoints = useMemo(() => {
-    const points = availableStops.map(s => ({ lat: s.lat, lng: s.lng }));
+    const points = allBranches.map(s => ({ lat: s.lat, lng: s.lng }));
     if (loadingPointCoords) {
       points.push({ lat: loadingPointCoords.lat, lng: loadingPointCoords.lng });
     }
     return points;
-  }, [availableStops, loadingPointCoords]);
+  }, [allBranches, loadingPointCoords]);
 
-  // Handle stop click
-  const handleStopClick = (stop) => {
-    const isInRoute = routeStops.some(s => s.id === stop.id);
+  // Toggle group expansion
+  const toggleGroup = (groupName) => {
+    setExpandedGroups(prev => ({
+      ...prev,
+      [groupName]: !prev[groupName]
+    }));
+  };
+
+  // Handle stop click - add/remove from route
+  const handleStopClick = (branch) => {
+    const isInRoute = routeStops.some(s => s.id === branch.id);
+    const order = ordersMap[branch.id];
+    
+    const stopData = {
+      ...branch,
+      boxes: order?.boxes_ordered || 0,
+      order_id: order?.id
+    };
     
     if (isInRoute) {
-      // Remove from route
-      setRouteStops(prev => prev.filter(s => s.id !== stop.id));
+      setRouteStops(prev => prev.filter(s => s.id !== branch.id));
       setPolyline(null);
     } else {
-      // Add to route
-      setRouteStops(prev => [...prev, stop]);
+      setRouteStops(prev => [...prev, stopData]);
       setPolyline(null);
     }
+  };
+
+  // Select all in group
+  const selectAllInGroup = (branches) => {
+    const newStops = branches.filter(b => !routeStops.some(s => s.id === b.id)).map(b => ({
+      ...b,
+      boxes: ordersMap[b.id]?.boxes_ordered || 0,
+      order_id: ordersMap[b.id]?.id
+    }));
+    setRouteStops(prev => [...prev, ...newStops]);
+    setPolyline(null);
+  };
+
+  // Deselect all in group
+  const deselectAllInGroup = (branches) => {
+    const branchIds = branches.map(b => b.id);
+    setRouteStops(prev => prev.filter(s => !branchIds.includes(s.id)));
+    setPolyline(null);
+  };
+
+  // Check if all in group are selected
+  const isGroupSelected = (branches) => {
+    return branches.every(b => routeStops.some(s => s.id === b.id));
   };
 
   // Remove stop from route
@@ -340,52 +433,323 @@ export default function ManualRouteBuilder({ onClose }) {
               </div>
             </div>
 
-            {/* Selected Stops */}
-            <div className="flex-1 overflow-y-auto">
-              <div className="flex items-center justify-between mb-2">
-                <h4 className="font-semibold text-sm flex items-center gap-1">
-                  <RouteIcon className="w-4 h-4" />
-                  תחנות במסלול ({routeStops.length})
-                </h4>
+            {/* Branch Selection */}
+            <div className="flex-1 overflow-y-auto flex flex-col">
+              {/* View Mode Tabs */}
+              <div className="flex flex-wrap gap-1 mb-2">
+                {[
+                  { key: 'all', label: 'הכל', icon: List },
+                  { key: 'networks', label: 'רשתות', icon: List },
+                  { key: 'cities', label: 'ערים', icon: MapPin },
+                  { key: 'regions', label: 'אזורים', icon: MapPin },
+                  { key: 'zones', label: 'חלוקה', icon: Truck },
+                ].map(({ key, label, icon: Icon }) => (
+                  <Button
+                    key={key}
+                    size="sm"
+                    variant={viewMode === key ? 'default' : 'outline'}
+                    className="text-xs px-2 py-1 h-7"
+                    onClick={() => setViewMode(key)}
+                  >
+                    <Icon className="w-3 h-3 ml-1" />
+                    {label}
+                  </Button>
+                ))}
+              </div>
+
+              {/* Search */}
+              <div className="relative mb-2">
+                <Search className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                <Input
+                  placeholder="חיפוש..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pr-8 h-8 text-sm"
+                />
+              </div>
+
+              {/* Selected Count */}
+              <div className="flex items-center justify-between mb-2 text-xs">
+                <span className="text-gray-600">{routeStops.length} תחנות נבחרו</span>
                 {routeStops.length > 0 && (
-                  <Button size="sm" variant="ghost" onClick={resetRoute}>
+                  <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={resetRoute}>
                     <RotateCcw className="w-3 h-3 ml-1" />
                     איפוס
                   </Button>
                 )}
               </div>
 
-              {routeStops.length === 0 ? (
-                <p className="text-sm text-gray-500 text-center py-4">
-                  לחץ על נקודות במפה כדי להוסיף תחנות
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {routeStops.map((stop, index) => (
-                    <Card key={stop.id} className="bg-white">
-                      <CardContent className="p-2 flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full bg-green-500 text-white flex items-center justify-center text-xs font-bold flex-shrink-0">
-                          {index + 1}
+              {/* Branch List */}
+              <div className="flex-1 overflow-y-auto border rounded-lg p-2 space-y-1">
+                {viewMode === 'all' && (
+                  filteredBranches.map(branch => {
+                    const isSelected = routeStops.some(s => s.id === branch.id);
+                    const order = ordersMap[branch.id];
+                    return (
+                      <div
+                        key={branch.id}
+                        className={`p-2 rounded-lg cursor-pointer transition-all text-xs ${
+                          isSelected ? 'bg-green-100 border border-green-300' : 'bg-white border border-gray-200 hover:bg-gray-50'
+                        }`}
+                        onClick={() => handleStopClick(branch)}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Checkbox checked={isSelected} className="pointer-events-none" />
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium truncate">{branch.customer_name}</p>
+                            <p className="text-gray-500 truncate">{branch.branch_name} - {branch.city}</p>
+                          </div>
+                          {order && (
+                            <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded text-xs font-medium">
+                              {order.boxes_ordered}
+                            </span>
+                          )}
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate">{stop.customer_name}</p>
-                          <p className="text-xs text-gray-500 truncate">{stop.branch_name}</p>
+                      </div>
+                    );
+                  })
+                )}
+
+                {viewMode === 'networks' && (
+                  Object.entries(networksWithBranches)
+                    .filter(([name]) => name.toLowerCase().includes(searchQuery.toLowerCase()))
+                    .sort((a, b) => a[0].localeCompare(b[0]))
+                    .map(([network, branches]) => {
+                      const isExpanded = expandedGroups[network];
+                      const selectedCount = branches.filter(b => routeStops.some(s => s.id === b.id)).length;
+                      return (
+                        <div key={network} className="border rounded-lg overflow-hidden">
+                          <div
+                            className="flex items-center gap-2 p-2 bg-purple-50 cursor-pointer hover:bg-purple-100"
+                            onClick={() => toggleGroup(network)}
+                          >
+                            <Checkbox
+                              checked={isGroupSelected(branches)}
+                              onClick={(e) => e.stopPropagation()}
+                              onCheckedChange={(checked) => {
+                                if (checked) selectAllInGroup(branches);
+                                else deselectAllInGroup(branches);
+                              }}
+                            />
+                            <List className="w-4 h-4 text-purple-600" />
+                            <span className="font-medium text-sm flex-1">{network}</span>
+                            <span className="text-xs text-gray-500">{selectedCount}/{branches.length}</span>
+                            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                          </div>
+                          {isExpanded && (
+                            <div className="p-2 space-y-1 bg-white">
+                              {branches.map(branch => {
+                                const isSelected = routeStops.some(s => s.id === branch.id);
+                                const order = ordersMap[branch.id];
+                                return (
+                                  <div
+                                    key={branch.id}
+                                    className={`p-2 rounded cursor-pointer text-xs ${
+                                      isSelected ? 'bg-green-100' : 'hover:bg-gray-50'
+                                    }`}
+                                    onClick={() => handleStopClick(branch)}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <Checkbox checked={isSelected} className="pointer-events-none" />
+                                      <span className="flex-1 truncate">{branch.branch_name} - {branch.city}</span>
+                                      {order && <span className="text-blue-600 font-medium">{order.boxes_ordered}</span>}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
-                        <div className="flex items-center gap-1 text-xs text-blue-600 flex-shrink-0">
-                          <Package className="w-3 h-3" />
-                          {stop.boxes}
+                      );
+                    })
+                )}
+
+                {viewMode === 'cities' && (
+                  Object.entries(citiesWithBranches)
+                    .filter(([name]) => name.toLowerCase().includes(searchQuery.toLowerCase()))
+                    .sort((a, b) => a[0].localeCompare(b[0]))
+                    .map(([city, branches]) => {
+                      const isExpanded = expandedGroups[city];
+                      const selectedCount = branches.filter(b => routeStops.some(s => s.id === b.id)).length;
+                      return (
+                        <div key={city} className="border rounded-lg overflow-hidden">
+                          <div
+                            className="flex items-center gap-2 p-2 bg-blue-50 cursor-pointer hover:bg-blue-100"
+                            onClick={() => toggleGroup(city)}
+                          >
+                            <Checkbox
+                              checked={isGroupSelected(branches)}
+                              onClick={(e) => e.stopPropagation()}
+                              onCheckedChange={(checked) => {
+                                if (checked) selectAllInGroup(branches);
+                                else deselectAllInGroup(branches);
+                              }}
+                            />
+                            <MapPin className="w-4 h-4 text-blue-600" />
+                            <span className="font-medium text-sm flex-1">{city}</span>
+                            <span className="text-xs text-gray-500">{selectedCount}/{branches.length}</span>
+                            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                          </div>
+                          {isExpanded && (
+                            <div className="p-2 space-y-1 bg-white">
+                              {branches.map(branch => {
+                                const isSelected = routeStops.some(s => s.id === branch.id);
+                                const order = ordersMap[branch.id];
+                                return (
+                                  <div
+                                    key={branch.id}
+                                    className={`p-2 rounded cursor-pointer text-xs ${
+                                      isSelected ? 'bg-green-100' : 'hover:bg-gray-50'
+                                    }`}
+                                    onClick={() => handleStopClick(branch)}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <Checkbox checked={isSelected} className="pointer-events-none" />
+                                      <span className="flex-1 truncate">{branch.customer_name} - {branch.branch_name}</span>
+                                      {order && <span className="text-blue-600 font-medium">{order.boxes_ordered}</span>}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 w-6 p-0"
+                      );
+                    })
+                )}
+
+                {viewMode === 'regions' && (
+                  Object.entries(regionsWithBranches)
+                    .filter(([name]) => name.toLowerCase().includes(searchQuery.toLowerCase()))
+                    .sort((a, b) => regionIndex(a[0]) - regionIndex(b[0]))
+                    .map(([region, branches]) => {
+                      const isExpanded = expandedGroups[region];
+                      const selectedCount = branches.filter(b => routeStops.some(s => s.id === b.id)).length;
+                      return (
+                        <div key={region} className="border rounded-lg overflow-hidden">
+                          <div
+                            className="flex items-center gap-2 p-2 bg-orange-50 cursor-pointer hover:bg-orange-100"
+                            onClick={() => toggleGroup(region)}
+                          >
+                            <Checkbox
+                              checked={isGroupSelected(branches)}
+                              onClick={(e) => e.stopPropagation()}
+                              onCheckedChange={(checked) => {
+                                if (checked) selectAllInGroup(branches);
+                                else deselectAllInGroup(branches);
+                              }}
+                            />
+                            <MapPin className="w-4 h-4 text-orange-600" />
+                            <span className="font-medium text-sm flex-1">{region}</span>
+                            <span className="text-xs text-gray-500">{selectedCount}/{branches.length}</span>
+                            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                          </div>
+                          {isExpanded && (
+                            <div className="p-2 space-y-1 bg-white">
+                              {branches.map(branch => {
+                                const isSelected = routeStops.some(s => s.id === branch.id);
+                                const order = ordersMap[branch.id];
+                                return (
+                                  <div
+                                    key={branch.id}
+                                    className={`p-2 rounded cursor-pointer text-xs ${
+                                      isSelected ? 'bg-green-100' : 'hover:bg-gray-50'
+                                    }`}
+                                    onClick={() => handleStopClick(branch)}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <Checkbox checked={isSelected} className="pointer-events-none" />
+                                      <span className="flex-1 truncate">{branch.customer_name} - {branch.branch_name}</span>
+                                      {order && <span className="text-blue-600 font-medium">{order.boxes_ordered}</span>}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                )}
+
+                {viewMode === 'zones' && (
+                  Object.entries(zonesWithBranches)
+                    .filter(([name]) => name.toLowerCase().includes(searchQuery.toLowerCase()))
+                    .sort((a, b) => a[0].localeCompare(b[0]))
+                    .map(([zone, branches]) => {
+                      const isExpanded = expandedGroups[zone];
+                      const selectedCount = branches.filter(b => routeStops.some(s => s.id === b.id)).length;
+                      return (
+                        <div key={zone} className="border rounded-lg overflow-hidden">
+                          <div
+                            className="flex items-center gap-2 p-2 bg-green-50 cursor-pointer hover:bg-green-100"
+                            onClick={() => toggleGroup(zone)}
+                          >
+                            <Checkbox
+                              checked={isGroupSelected(branches)}
+                              onClick={(e) => e.stopPropagation()}
+                              onCheckedChange={(checked) => {
+                                if (checked) selectAllInGroup(branches);
+                                else deselectAllInGroup(branches);
+                              }}
+                            />
+                            <Truck className="w-4 h-4 text-green-600" />
+                            <span className="font-medium text-sm flex-1">{zone}</span>
+                            <span className="text-xs text-gray-500">{selectedCount}/{branches.length}</span>
+                            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                          </div>
+                          {isExpanded && (
+                            <div className="p-2 space-y-1 bg-white">
+                              {branches.map(branch => {
+                                const isSelected = routeStops.some(s => s.id === branch.id);
+                                const order = ordersMap[branch.id];
+                                return (
+                                  <div
+                                    key={branch.id}
+                                    className={`p-2 rounded cursor-pointer text-xs ${
+                                      isSelected ? 'bg-green-100' : 'hover:bg-gray-50'
+                                    }`}
+                                    onClick={() => handleStopClick(branch)}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <Checkbox checked={isSelected} className="pointer-events-none" />
+                                      <span className="flex-1 truncate">{branch.customer_name} - {branch.branch_name}</span>
+                                      {order && <span className="text-blue-600 font-medium">{order.boxes_ordered}</span>}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                )}
+
+                {(viewMode === 'all' && filteredBranches.length === 0) && (
+                  <p className="text-center text-gray-500 py-4 text-sm">לא נמצאו סניפים</p>
+                )}
+              </div>
+
+              {/* Selected Stops Preview */}
+              {routeStops.length > 0 && (
+                <div className="mt-2 pt-2 border-t">
+                  <h4 className="text-xs font-medium mb-1">סדר התחנות ({routeStops.length}):</h4>
+                  <div className="flex flex-wrap gap-1">
+                    {routeStops.map((stop, index) => (
+                      <span
+                        key={stop.id}
+                        className="inline-flex items-center gap-1 bg-green-100 text-green-800 px-2 py-0.5 rounded text-xs"
+                      >
+                        <span className="font-bold">{index + 1}</span>
+                        <span className="truncate max-w-[80px]">{stop.branch_name}</span>
+                        <X
+                          className="w-3 h-3 cursor-pointer hover:text-red-600"
                           onClick={() => removeStopFromRoute(index)}
-                        >
-                          <X className="w-3 h-3 text-red-500" />
-                        </Button>
-                      </CardContent>
-                    </Card>
-                  ))}
+                        />
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -427,12 +791,12 @@ export default function ManualRouteBuilder({ onClose }) {
 
           {/* Map */}
           <div className="flex-1 relative">
-            {availableStops.length === 0 ? (
+            {allBranches.length === 0 ? (
               <div className="absolute inset-0 flex items-center justify-center bg-gray-100">
                 <div className="text-center">
                   <MapPin className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-                  <p className="text-gray-500">אין הזמנות לתאריך {routeDate}</p>
-                  <p className="text-sm text-gray-400">שנה את התאריך או הוסף הזמנות</p>
+                  <p className="text-gray-500">אין סניפים במערכת</p>
+                  <p className="text-sm text-gray-400">הוסף לקוחות וסניפים</p>
                 </div>
               </div>
             ) : (
@@ -464,25 +828,26 @@ export default function ManualRouteBuilder({ onClose }) {
                 )}
 
                 {/* Stop Markers */}
-                {availableStops.map((stop) => {
-                  const routeIndex = routeStops.findIndex(s => s.id === stop.id);
+                {allBranches.map((branch) => {
+                  const routeIndex = routeStops.findIndex(s => s.id === branch.id);
                   const isInRoute = routeIndex !== -1;
+                  const order = ordersMap[branch.id];
                   
                   return (
                     <Marker
-                      key={stop.id}
-                      position={[stop.lat, stop.lng]}
+                      key={branch.id}
+                      position={[branch.lat, branch.lng]}
                       icon={createNumberedIcon(routeIndex + 1, false, isInRoute)}
                       eventHandlers={{
-                        click: () => handleStopClick(stop)
+                        click: () => handleStopClick(branch)
                       }}
                     >
                       <Popup>
                         <div className="text-sm">
-                          <strong>{stop.customer_name}</strong>
-                          <p>{stop.branch_name}</p>
-                          <p className="text-gray-500">{stop.address}</p>
-                          <p className="text-blue-600 font-medium">{stop.boxes} קרטונים</p>
+                          <strong>{branch.customer_name}</strong>
+                          <p>{branch.branch_name}</p>
+                          <p className="text-gray-500">{branch.address}, {branch.city}</p>
+                          {order && <p className="text-blue-600 font-medium">{order.boxes_ordered} קרטונים</p>}
                         </div>
                       </Popup>
                     </Marker>
