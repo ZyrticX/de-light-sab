@@ -139,16 +139,16 @@ export default function ManualRouteBuilder({ onClose }) {
           id: `${customer.id}_${idx}`,
           customer_id: customer.id,
           customer_name: customer.name,
-          branch_name: branch.branch_name,
-          address: branch.address || '',
-          city: branch.city || '',
+          branch_name: branch.branch_name || `סניף ${idx + 1}`,
+          address: branch.address?.trim() || '',
+          city: branch.city?.trim() || '',
           region: branch.region || customer.region || 'לא ידוע',
           delivery_zone: branch.delivery_zone || '',
           lat: cityCoords.lat + (Math.random() - 0.5) * 0.01,
           lng: cityCoords.lng + (Math.random() - 0.5) * 0.01,
         };
       })
-    ).filter(b => b.address && b.city);
+    ).filter(b => b.branch_name); // רק סניפים עם שם (לא מחייבים כתובת ועיר)
   }, [customers]);
 
   // Group branches by different categories
