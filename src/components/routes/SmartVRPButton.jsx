@@ -730,62 +730,79 @@ export default function SmartVRPButton() {
 
                 {/* Map Side */}
                 <div className="w-2/3 rounded-lg overflow-hidden border border-slate-300 relative">
-                  <MapContainer 
-                    key={result._uid || 'map-default'}
-                    center={[32.0853, 34.7818]} 
-                    zoom={9} 
-                    style={{ height: '100%', width: '100%' }}
-                  >
-                    <TileLayer
-                      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                      attribution='&copy; OpenStreetMap'
-                    />
-
-                    {/* Auto-center map when points change */}
-                    <MapController 
-                      center={(() => {
-                        const firstValid = result.stops?.find(s => isValidCoordinate(s.latitude, s.longitude));
-                        return firstValid 
-                          ? [Number(firstValid.latitude), Number(firstValid.longitude)] 
-                          : [32.0853, 34.7818];
-                      })()} 
-                      zoom={10} 
-                    />
-
-                    {/* Polyline */}
-                    {result.polyline && (
-                      <Polyline 
-                        positions={decodePolyline(result.polyline)} 
-                        color="#3b82f6" 
-                        weight={4} 
-                        opacity={0.8} 
-                      />
-                    )}
-
-                    {/* Stop Markers - Only render valid coordinates */}
-                    {result.stops?.filter(stop => isValidCoordinate(stop.latitude, stop.longitude)).map((stop) => {
-                                      // Ensure we have a valid UID, fallback to generated one if needed (shouldn't happen if logic is correct)
-                                      const markerKey = stop._uid || `stop-${stop.customer_id}-${stop.stop_number}`;
-                                      return (
-                                        <Marker
-                                          key={markerKey}
-                                          position={[Number(stop.latitude), Number(stop.longitude)]}
-                                          icon={createNumberIcon(stop.stop_number)}
-                                        >
-                                          <Popup>
-                          <div className="text-sm">
-                            <strong className="block mb-1">{stop.stop_number}. {stop.customer_name}</strong>
-                            <p className="text-gray-600">{stop.branch_name}</p>
-                            <p className="text-xs text-gray-500">{stop.address}</p>
-                            <p className="text-xs text-blue-600 font-bold mt-1">
-                              {stop.boxes_planned || 0} קרטונים
-                            </p>
+                  {/* Check if we have valid stops before rendering MapContainer */}
+                  {(() => {
+                    const validStops = result.stops?.filter(s => isValidCoordinate(s.latitude, s.longitude)) || [];
+                    
+                    if (validStops.length === 0) {
+                      return (
+                        <div className="h-full flex items-center justify-center bg-slate-50">
+                          <div className="text-center text-gray-500">
+                            <MapPin className="w-12 h-12 mx-auto mb-2 text-gray-300" />
+                            <p>אין נתוני מפה תקינים להצגה</p>
                           </div>
-                          </Popup>
-                          </Marker>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <MapContainer 
+                        key={result._uid || 'map-default'}
+                        center={[32.0853, 34.7818]} 
+                        zoom={9} 
+                        style={{ height: '100%', width: '100%' }}
+                      >
+                        <TileLayer
+                          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                          attribution='&copy; OpenStreetMap'
+                        />
+
+                        {/* Auto-center map when points change */}
+                        <MapController 
+                          center={(() => {
+                            const firstValid = validStops[0];
+                            return firstValid 
+                              ? [Number(firstValid.latitude), Number(firstValid.longitude)] 
+                              : [32.0853, 34.7818];
+                          })()} 
+                          zoom={10} 
+                        />
+
+                        {/* Polyline */}
+                        {result.polyline && (
+                          <Polyline 
+                            positions={decodePolyline(result.polyline)} 
+                            color="#3b82f6" 
+                            weight={4} 
+                            opacity={0.8} 
+                          />
+                        )}
+
+                        {/* Stop Markers - Only render valid coordinates */}
+                        {validStops.map((stop) => {
+                          const markerKey = stop._uid || `stop-${stop.customer_id}-${stop.stop_number}`;
+                          return (
+                            <Marker
+                              key={markerKey}
+                              position={[Number(stop.latitude), Number(stop.longitude)]}
+                              icon={createNumberIcon(stop.stop_number)}
+                            >
+                              <Popup>
+                                <div className="text-sm">
+                                  <strong className="block mb-1">{stop.stop_number}. {stop.customer_name}</strong>
+                                  <p className="text-gray-600">{stop.branch_name}</p>
+                                  <p className="text-xs text-gray-500">{stop.address}</p>
+                                  <p className="text-xs text-blue-600 font-bold mt-1">
+                                    {stop.boxes_planned || 0} קרטונים
+                                  </p>
+                                </div>
+                              </Popup>
+                            </Marker>
                           );
-                          })}
-                  </MapContainer>
+                        })}
+                      </MapContainer>
+                    );
+                  })()}
                 </div>
               </div>
             </div>

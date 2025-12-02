@@ -181,14 +181,16 @@ export default function RouteMap({ route }) {
     );
   }
 
-  const validStops = (mapData?.stops || []).filter(s => 
+  // 1. Calculate stopsWithCoords: only stops with valid numeric lat/lng
+  const stopsWithCoords = (mapData?.stops || []).filter(s => 
     typeof s.latitude === 'number' && 
     typeof s.longitude === 'number' && 
     !Number.isNaN(s.latitude) && 
     !Number.isNaN(s.longitude)
   );
 
-  if (validStops.length === 0) {
+  // 2. If no valid stops, do not render MapContainer at all
+  if (stopsWithCoords.length === 0) {
     return (
       <Card>
         <CardHeader>
@@ -208,7 +210,7 @@ export default function RouteMap({ route }) {
                 </p>
               </div>
               <p className="text-sm text-gray-600">
-                אין נתוני מפה תקינים למסלול זה
+                אין נתוני מפה תקינים להצגה כרגע
               </p>
             </div>
           </div>
@@ -217,18 +219,30 @@ export default function RouteMap({ route }) {
     );
   }
 
-  let centerLat = mapData.center_lat;
-  let centerLng = mapData.center_lng;
+  // 4. Center calculation: prioritize first valid stop if center not provided/invalid
+  let centerLat = mapData?.center_lat;
+  let centerLng = mapData?.center_lng;
 
-  if (typeof centerLat !== 'number' || Number.isNaN(centerLat)) centerLat = validStops[0].latitude;
-  if (typeof centerLng !== 'number' || Number.isNaN(centerLng)) centerLng = validStops[0].longitude;
+  if (typeof centerLat !== 'number' || Number.isNaN(centerLat)) centerLat = stopsWithCoords[0].latitude;
+  if (typeof centerLng !== 'number' || Number.isNaN(centerLng)) centerLng = stopsWithCoords[0].longitude;
 
-  const center = [centerLat || 32.0853, centerLng || 34.7818];
-  const zoom = mapData.zoom_level || 11;
-  const polylineCoords = mapData.overview_polyline ? decodePolyline(mapData.overview_polyline) : [];
+  // Ensure center is valid, otherwise fallback to default (Tel Aviv)
+  const center = (typeof centerLat === 'number' && typeof centerLng === 'number') 
+    ? [centerLat, centerLng] 
+    : [32.0853, 34.7818];
+
+  const zoom = mapData?.zoom_level || 11;
   
-  // מזהים קטעים כפולים
-  const { uniqueSegments, overlappingSegments } = findOverlappingSegments(polylineCoords);
+  // Validate polyline coords as well to prevent crashes
+  const rawPolylineCoords = mapData?.overview_polyline ? decodePolyline(mapData.overview_polyline) : [];
+  const validPolylineCoords = rawPolylineCoords.filter(p => 
+    Array.isArray(p) && p.length === 2 && 
+    typeof p[0] === 'number' && !Number.isNaN(p[0]) &&
+    typeof p[1] === 'number' && !Number.isNaN(p[1])
+  );
+  
+  // Identify overlapping segments for polyline styling
+  const { uniqueSegments, overlappingSegments } = findOverlappingSegments(validPolylineCoords);
 
   return (
     <Card>
@@ -239,7 +253,7 @@ export default function RouteMap({ route }) {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {/* מקרא צבעים */}
+        {/* Legend */}
         {overlappingSegments.length > 0 && (
           <div className="flex gap-4 mb-3 p-2 bg-amber-50 border border-amber-200 rounded-lg text-sm">
             <div className="flex items-center gap-2">
@@ -252,6 +266,7 @@ export default function RouteMap({ route }) {
             </div>
           </div>
         )}
+        
         <div style={{ height: '500px', width: '100%', borderRadius: '8px', overflow: 'hidden' }}>
           <MapContainer center={center} zoom={zoom} style={{ height: '100%', width: '100%' }}>
             <TileLayer
@@ -260,20 +275,19 @@ export default function RouteMap({ route }) {
             />
             <MapCenter center={center} zoom={zoom} />
             
-            {/* קטעים שנסענו פעם אחת - כחול */}
+            {/* Render Polylines only from valid coords */}
             {uniqueSegments.map((segment, idx) => (
               <Polyline key={`unique-${idx}`} positions={segment} color="#2563eb" weight={4} opacity={0.8} />
             ))}
             
-            {/* קטעים כפולים (נסיעה הלוך וחזור) - כתום */}
             {overlappingSegments.map((segment, idx) => (
               <Polyline key={`overlap-${idx}`} positions={segment} color="#f97316" weight={6} opacity={0.9} />
             ))}
             
-            {/* דגל התחלה בנקודה הראשונה של המסלול */}
-            {polylineCoords.length > 0 && (
+            {/* Start Flag - only if we have valid polyline start */}
+            {validPolylineCoords.length > 0 && (
               <Marker
-                position={polylineCoords[0]}
+                position={validPolylineCoords[0]}
                 icon={createStartFlagIcon()}
               >
                 <Popup>
@@ -282,9 +296,10 @@ export default function RouteMap({ route }) {
               </Marker>
             )}
             
-            {validStops.map((stop) => (
+            {/* 3. Render Markers ONLY from stopsWithCoords */}
+            {stopsWithCoords.map((stop) => (
               <Marker
-                key={stop.stop_number}
+                key={stop.stop_number} // Ensure unique key
                 position={[stop.latitude, stop.longitude]}
                 icon={createNumberIcon(stop.stop_number)}
               >
