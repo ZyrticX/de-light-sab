@@ -15,7 +15,6 @@ const defaultMenuItems = [
   { name: 'לקוחות', icon: 'Users', page: 'Customers' },
   { name: 'הזמנות', icon: 'ShoppingCart', page: 'Orders' },
   { name: 'נהגים', icon: 'Truck', page: 'Drivers' },
-  { name: 'נקודות העמסה', icon: 'Package', page: 'LoadingPoints' },
   { name: 'מסלולים', icon: 'Menu', page: 'RoutePlanning' },
   { name: 'אפליקציית נהג', icon: 'Navigation', page: 'DriverApp' },
   { name: 'כרטיסי נהגים', icon: 'BarChart3', page: 'DriverPayments' },
