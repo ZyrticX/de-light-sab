@@ -12,8 +12,9 @@ import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from 'react-
 import L from 'leaflet';
 import { 
   MapPin, Truck, Route as RouteIcon, Check, X, RotateCcw, 
-  Loader2, Navigation, Package, Clock, Trash2, Search, List, ChevronDown, ChevronUp
+  Loader2, Navigation, Package, Clock, Trash2, Search, List, ChevronDown, ChevronUp, Pencil, MousePointer2
 } from 'lucide-react';
+import { useMapEvents } from 'react-leaflet';
 import CityAutocomplete from '../common/CityAutocomplete';
 import { toast } from 'sonner';
 import 'leaflet/dist/leaflet.css';
@@ -97,6 +98,65 @@ function FitBounds({ points }) {
   return null;
 }
 
+// Route Drawer Component
+function RouteDrawer({ isEnabled, allBranches, routeStops, onAddStop }) {
+  const map = useMap();
+  const [currentPath, setCurrentPath] = useState([]);
+  const [isDrawing, setIsDrawing] = useState(false);
+  
+  useEffect(() => {
+    if (isEnabled) {
+      map.dragging.disable();
+      map.getContainer().style.cursor = 'crosshair';
+    } else {
+      map.dragging.enable();
+      map.getContainer().style.cursor = '';
+    }
+    return () => {
+      map.dragging.enable();
+      map.getContainer().style.cursor = '';
+    };
+  }, [isEnabled, map]);
+
+  useMapEvents({
+    mousedown: (e) => {
+      if (!isEnabled) return;
+      setIsDrawing(true);
+      setCurrentPath([e.latlng]);
+    },
+    mousemove: (e) => {
+      if (!isEnabled || !isDrawing) return;
+      
+      const newPoint = e.latlng;
+      setCurrentPath(prev => [...prev, newPoint]);
+      
+      // Check collisions in pixel coordinates for better UX
+      const pointPoint = map.latLngToContainerPoint(newPoint);
+      
+      allBranches.forEach(branch => {
+        // Skip if already in route
+        if (routeStops.some(s => s.id === branch.id)) return;
+        
+        const branchPoint = map.latLngToContainerPoint([branch.lat, branch.lng]);
+        const dist = pointPoint.distanceTo(branchPoint);
+        
+        // 40 pixels radius sensitivity
+        if (dist < 40) { 
+           onAddStop(branch);
+        }
+      });
+    },
+    mouseup: () => {
+      setIsDrawing(false);
+      setCurrentPath([]);
+    }
+  });
+
+  return currentPath.length > 0 ? (
+    <Polyline positions={currentPath} color="#ef4444" weight={4} dashArray="10, 10" opacity={0.7} />
+  ) : null;
+}
+
 export default function ManualRouteBuilder({ onClose, initialStops = [], initialRouteName = '', initialDriverId = '', initialOrigin = '' }) {
   const [selectedDriver, setSelectedDriver] = useState(initialDriverId);
   const [routeName, setRouteName] = useState(initialRouteName);
@@ -110,6 +170,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
   const [viewMode, setViewMode] = useState('all'); // all, networks, cities, regions, zones
   const [expandedGroups, setExpandedGroups] = useState({});
   const [showOnlySelected, setShowOnlySelected] = useState(initialStops.length > 0);
+  const [isDrawMode, setIsDrawMode] = useState(false);
 
   const queryClient = useQueryClient();
 
@@ -438,9 +499,9 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
 
         <div className="flex-1 flex overflow-hidden">
           {/* Sidebar */}
-          <div className="w-80 border-l bg-gray-50 p-4 overflow-y-auto flex flex-col gap-4">
+          <div className="w-[450px] border-l bg-white shadow-xl z-10 p-6 overflow-y-auto flex flex-col gap-6">
             {/* Route Settings */}
-            <div className="space-y-3">
+            <div className="space-y-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
               <div className="space-y-1">
                 <Label className="text-xs">שם המסלול</Label>
                 <Input
@@ -541,7 +602,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
               </div>
 
               {/* Branch List */}
-              <div className="flex-1 overflow-y-auto border rounded-lg p-2 space-y-1">
+              <div className="flex-1 overflow-y-auto border rounded-xl p-3 space-y-2 bg-slate-50/50">
                 {viewMode === 'all' && (
                   filteredBranches.map(branch => {
                     const isSelected = routeStops.some(s => s.id === branch.id);
@@ -549,22 +610,31 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                     return (
                       <div
                         key={branch.id}
-                        className={`p-2 rounded-lg cursor-pointer transition-all text-xs ${
-                          isSelected ? 'bg-green-100 border border-green-300' : 'bg-white border border-gray-200 hover:bg-gray-50'
+                        className={`flex items-start gap-3 p-3 border rounded-xl transition-all cursor-pointer ${
+                          isSelected 
+                            ? 'bg-green-50 border-green-300 shadow-sm' 
+                            : 'bg-white border-slate-200 hover:border-blue-300 hover:shadow-md'
                         }`}
                         onClick={() => handleStopClick(branch)}
                       >
-                        <div className="flex items-center gap-2">
-                          <Checkbox checked={isSelected} className="pointer-events-none" />
-                          <div className="flex-1 min-w-0">
-                            <p className="font-medium truncate">{branch.customer_name}</p>
-                            <p className="text-gray-500 truncate">{branch.branch_name} - {branch.city}</p>
+                        <Checkbox checked={isSelected} className="mt-1 pointer-events-none" />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex justify-between items-start gap-2">
+                            <div>
+                              <p className="font-semibold text-sm text-slate-800">{branch.customer_name}</p>
+                              <p className="text-sm text-slate-600">{branch.branch_name}</p>
+                            </div>
+                            {order && (
+                              <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full font-bold flex-shrink-0">
+                                <Package className="w-3 h-3" />
+                                {order.boxes_ordered}
+                              </span>
+                            )}
                           </div>
-                          {order && (
-                            <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded text-xs font-medium">
-                              {order.boxes_ordered}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1 mt-1 text-xs text-slate-500">
+                            <MapPin className="w-3 h-3" />
+                            <span className="truncate">{branch.city} - {branch.address}</span>
+                          </div>
                         </div>
                       </div>
                     );
@@ -579,9 +649,9 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                       const isExpanded = expandedGroups[network];
                       const selectedCount = branches.filter(b => routeStops.some(s => s.id === b.id)).length;
                       return (
-                        <div key={network} className="border rounded-lg overflow-hidden">
+                        <div key={network} className="border border-slate-200 rounded-xl overflow-hidden shadow-sm bg-white">
                           <div
-                            className="flex items-center gap-2 p-2 bg-purple-50 cursor-pointer hover:bg-purple-100"
+                            className="flex items-center gap-3 p-3 bg-slate-50 cursor-pointer hover:bg-slate-100 transition-colors"
                             onClick={() => toggleGroup(network)}
                           >
                             <Checkbox
@@ -592,29 +662,38 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                                 else deselectAllInGroup(branches);
                               }}
                             />
-                            <List className="w-4 h-4 text-purple-600" />
-                            <span className="font-medium text-sm flex-1">{network}</span>
-                            <span className="text-xs text-gray-500">{selectedCount}/{branches.length}</span>
-                            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                            <div className="flex-1 flex items-center gap-2">
+                              <List className="w-4 h-4 text-purple-600" />
+                              <span className="font-semibold text-sm text-slate-800">{network}</span>
+                            </div>
+                            <span className="bg-slate-200 text-slate-600 text-xs font-medium px-2 py-0.5 rounded-full">
+                              {selectedCount}/{branches.length}
+                            </span>
+                            {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
                           </div>
                           {isExpanded && (
-                            <div className="p-2 space-y-1 bg-white">
+                            <div className="p-2 space-y-2 bg-white border-t border-slate-100">
                               {branches.map(branch => {
                                 const isSelected = routeStops.some(s => s.id === branch.id);
                                 const order = ordersMap[branch.id];
                                 return (
                                   <div
                                     key={branch.id}
-                                    className={`p-2 rounded cursor-pointer text-xs ${
-                                      isSelected ? 'bg-green-100' : 'hover:bg-gray-50'
+                                    className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-colors ${
+                                      isSelected ? 'bg-green-50 text-green-900' : 'hover:bg-slate-50 text-slate-700'
                                     }`}
                                     onClick={() => handleStopClick(branch)}
                                   >
-                                    <div className="flex items-center gap-2">
-                                      <Checkbox checked={isSelected} className="pointer-events-none" />
-                                      <span className="flex-1 truncate">{branch.branch_name} - {branch.city}</span>
-                                      {order && <span className="text-blue-600 font-medium">{order.boxes_ordered}</span>}
+                                    <Checkbox checked={isSelected} className="pointer-events-none" />
+                                    <div className="flex-1 min-w-0">
+                                      <p className="text-sm font-medium truncate">{branch.branch_name}</p>
+                                      <p className="text-xs text-slate-500 truncate">{branch.city}</p>
                                     </div>
+                                    {order && (
+                                      <span className="text-xs font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">
+                                        {order.boxes_ordered}
+                                      </span>
+                                    )}
                                   </div>
                                 );
                               })}
@@ -989,34 +1068,81 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                     opacity={0.6}
                   />
                 )}
+
+                {/* Route Painter */}
+                <RouteDrawer 
+                  isEnabled={isDrawMode} 
+                  allBranches={allBranches} 
+                  routeStops={routeStops}
+                  onAddStop={handleStopClick}
+                />
               </MapContainer>
             )}
 
             {/* Controls Overlay */}
             <div className="absolute top-4 right-4 flex flex-col gap-2 z-[1000]">
-              {/* Instructions */}
-              <div className="bg-white/90 backdrop-blur rounded-lg p-3 shadow-lg max-w-xs">
-                <h4 className="font-semibold text-sm mb-2 flex items-center gap-2">
-                  <Navigation className="w-4 h-4 text-blue-600" />
-                  הוראות
-                </h4>
-                <ul className="text-xs text-gray-600 space-y-1">
-                  <li>• הזן נקודת התחלה (משמאל)</li>
-                  <li>• לחץ על נקודות במפה לפי סדר המסלול</li>
-                  <li>• לחץ על בועית לשינוי מספר / הסרה</li>
-                  <li>• השתמש ברשימה משמאל לחיפוש מהיר</li>
-                </ul>
+              {/* Draw Mode Toggle */}
+              <div className="bg-white rounded-xl shadow-lg overflow-hidden border border-slate-200">
+                <button
+                  onClick={() => setIsDrawMode(!isDrawMode)}
+                  className={`flex items-center gap-2 px-4 py-3 w-full transition-all font-medium text-sm ${
+                    isDrawMode 
+                      ? 'bg-red-50 text-red-600' 
+                      : 'bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {isDrawMode ? (
+                    <>
+                      <MousePointer2 className="w-4 h-4" />
+                      מצב רגיל
+                    </>
+                  ) : (
+                    <>
+                      <Pencil className="w-4 h-4" />
+                      מצב ציור מסלול
+                    </>
+                  )}
+                </button>
+                {isDrawMode && (
+                  <div className="px-4 py-2 bg-red-50 border-t border-red-100 text-xs text-red-600">
+                    גרור את העכבר על המפה כדי לאסוף נקודות
+                  </div>
+                )}
               </div>
 
+              {/* Instructions */}
+              {!isDrawMode && (
+                <div className="bg-white/95 backdrop-blur rounded-xl p-4 shadow-lg max-w-xs border border-slate-200">
+                  <h4 className="font-bold text-sm mb-2 flex items-center gap-2 text-slate-800">
+                    <Navigation className="w-4 h-4 text-blue-600" />
+                    הוראות בנייה
+                  </h4>
+                  <ul className="text-xs text-slate-600 space-y-2 leading-relaxed">
+                    <li className="flex gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 mt-1.5 flex-shrink-0"/>
+                      לחץ על נקודות במפה לפי הסדר הרצוי
+                    </li>
+                    <li className="flex gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 mt-1.5 flex-shrink-0"/>
+                      או השתמש ב"מצב ציור" כדי לסמן ברצף
+                    </li>
+                    <li className="flex gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 mt-1.5 flex-shrink-0"/>
+                      השתמש ברשימה מימין לחיפוש וסינון
+                    </li>
+                  </ul>
+                </div>
+              )}
+
               {/* Visibility Toggle */}
-              <div className="bg-white/90 backdrop-blur rounded-lg p-3 shadow-lg">
-                <div className="flex items-center space-x-2 space-x-reverse">
+              <div className="bg-white/95 backdrop-blur rounded-xl p-3 shadow-lg border border-slate-200">
+                <div className="flex items-center gap-3">
                   <Checkbox 
                     id="showSelected" 
                     checked={showOnlySelected}
                     onCheckedChange={setShowOnlySelected}
                   />
-                  <Label htmlFor="showSelected" className="text-sm cursor-pointer select-none">
+                  <Label htmlFor="showSelected" className="text-sm cursor-pointer select-none font-medium text-slate-700">
                     הצג רק תחנות במסלול
                   </Label>
                 </div>
