@@ -188,7 +188,8 @@ export default function SmartVRPButton() {
       if (data.success) {
         setResult({
           ...data.summary,
-          stops: (data.route?.stops || []).map(s => ({ ...s, _uid: Math.random().toString(36).substr(2, 9) }))
+          stops: (data.route?.stops || []).map(s => ({ ...s, _uid: Math.random().toString(36).substr(2, 9) })),
+          _uid: Math.random().toString(36).substr(2, 9) // Unique ID for the result to force map remount
         });
         setOpen(false);
         toast.success('המסלול החכם נוצר בהצלחה!');
@@ -717,6 +718,7 @@ export default function SmartVRPButton() {
                 {/* Map Side */}
                 <div className="w-2/3 rounded-lg overflow-hidden border border-slate-300 relative">
                   <MapContainer 
+                    key={result._uid || 'map-default'}
                     center={[32.0853, 34.7818]} 
                     zoom={9} 
                     style={{ height: '100%', width: '100%' }}

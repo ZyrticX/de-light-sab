@@ -173,7 +173,7 @@ Deno.serve(async (req) => {
     // (Removed redundant waypoint calculation)
 
     // -------------------------
-    //  Geocoding מדויק לכל הסניפים (יישור קו עם עריכה ידנית)
+    //  Geocoding מדויק לכל הסניפים
     // -------------------------
     let locationsMap = {};
     try {
