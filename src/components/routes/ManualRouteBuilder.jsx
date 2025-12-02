@@ -102,6 +102,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
   const [routeName, setRouteName] = useState(initialRouteName);
   const [routeDate, setRouteDate] = useState(new Date().toISOString().split('T')[0]);
   const [origin, setOrigin] = useState(initialOrigin);
+  const [destination, setDestination] = useState('');
   const [routeStops, setRouteStops] = useState(initialStops); // Ordered list of selected stops
   const [isBuilding, setIsBuilding] = useState(false);
   const [polyline, setPolyline] = useState(null);
@@ -219,14 +220,26 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     return null;
   }, [origin]);
 
+  // Get destination coordinates
+  const destinationCoords = useMemo(() => {
+    if (destination) {
+      const coords = getCityCoordinates(destination);
+      return { lat: coords.lat, lng: coords.lng, name: destination };
+    }
+    return null;
+  }, [destination]);
+
   // All map points
   const allMapPoints = useMemo(() => {
     const points = allBranches.map(s => ({ lat: s.lat, lng: s.lng }));
     if (originCoords) {
       points.push({ lat: originCoords.lat, lng: originCoords.lng });
     }
+    if (destinationCoords) {
+      points.push({ lat: destinationCoords.lat, lng: destinationCoords.lng });
+    }
     return points;
-  }, [allBranches, originCoords]);
+  }, [allBranches, originCoords, destinationCoords]);
 
   // Toggle group expansion
   const toggleGroup = (groupName) => {
@@ -343,6 +356,13 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
       }));
 
       const stopsForApi = [originPos, ...stops];
+      
+      if (destinationCoords) {
+        stopsForApi.push({
+          latitude: Number(destinationCoords.lat),
+          longitude: Number(destinationCoords.lng)
+        });
+      }
 
       const response = await base44.functions.invoke('getRoutePolyline', {
         stops: stopsForApi
@@ -459,6 +479,16 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                   value={origin}
                   onChange={setOrigin}
                   placeholder="עיר/כתובת התחלה..."
+                  className="h-9 text-sm"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs">נקודת סיום (חזרה)</Label>
+                <CityAutocomplete
+                  value={destination}
+                  onChange={setDestination}
+                  placeholder="עיר/כתובת סיום (אופציונלי)..."
                   className="h-9 text-sm"
                 />
               </div>
