@@ -873,16 +873,31 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                 
                 <FitBounds points={allMapPoints} />
 
-                {/* Loading Point Marker */}
-                {loadingPointCoords && (
+                {/* Origin Marker */}
+                {originCoords && (
                   <Marker
-                    position={[loadingPointCoords.lat, loadingPointCoords.lng]}
+                    position={[originCoords.lat, originCoords.lng]}
                     icon={createLoadingPointIcon()}
                   >
                     <Popup>
                       <div className="text-center">
-                        <strong>נקודת העמסה</strong>
-                        <p>{loadingPointCoords.name}</p>
+                        <strong>נקודת התחלה</strong>
+                        <p>{originCoords.name}</p>
+                      </div>
+                    </Popup>
+                  </Marker>
+                )}
+
+                {/* Destination Marker */}
+                {destinationCoords && (
+                  <Marker
+                    position={[destinationCoords.lat, destinationCoords.lng]}
+                    icon={createLoadingPointIcon()}
+                  >
+                    <Popup>
+                      <div className="text-center">
+                        <strong>נקודת סיום</strong>
+                        <p>{destinationCoords.name}</p>
                       </div>
                     </Popup>
                   </Marker>
