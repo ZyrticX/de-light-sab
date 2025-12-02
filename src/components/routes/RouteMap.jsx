@@ -267,53 +267,12 @@ export default function RouteMap({ route }) {
           </div>
         )}
         
-        <div style={{ height: '500px', width: '100%', borderRadius: '8px', overflow: 'hidden' }}>
-          <MapContainer center={center} zoom={zoom} style={{ height: '100%', width: '100%' }}>
-            <TileLayer
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            />
-            <MapCenter center={center} zoom={zoom} />
-            
-            {/* Render Polylines only from valid coords */}
-            {uniqueSegments.map((segment, idx) => (
-              <Polyline key={`unique-${idx}`} positions={segment} color="#2563eb" weight={4} opacity={0.8} />
-            ))}
-            
-            {overlappingSegments.map((segment, idx) => (
-              <Polyline key={`overlap-${idx}`} positions={segment} color="#f97316" weight={6} opacity={0.9} />
-            ))}
-            
-            {/* Start Flag - only if we have valid polyline start */}
-            {validPolylineCoords.length > 0 && (
-              <Marker
-                position={validPolylineCoords[0]}
-                icon={createStartFlagIcon()}
-              >
-                <Popup>
-                  <div className="text-sm font-bold text-green-700">🚩 נקודת התחלה</div>
-                </Popup>
-              </Marker>
-            )}
-            
-            {/* 3. Render Markers ONLY from stopsWithCoords */}
-            {stopsWithCoords.map((stop) => (
-              <Marker
-                key={stop.stop_number} // Ensure unique key
-                position={[stop.latitude, stop.longitude]}
-                icon={createNumberIcon(stop.stop_number)}
-              >
-                <Popup>
-                  <div className="text-sm">
-                    <p className="font-bold text-base">תחנה {stop.stop_number}</p>
-                    <p className="font-medium mt-1">{stop.customer_name}</p>
-                    <p className="text-gray-600">{stop.branch_name}</p>
-                    <p className="text-xs text-gray-500 mt-1">{stop.address}</p>
-                  </div>
-                </Popup>
-              </Marker>
-            ))}
-          </MapContainer>
+        <div style={{ height: '500px', width: '100%', borderRadius: '8px', overflow: 'hidden', backgroundColor: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div className="text-center text-gray-500">
+            <MapPin className="w-12 h-12 mx-auto mb-2 text-gray-400" />
+            <p className="font-medium">מפה תוחזר בהמשך</p>
+            <p className="text-sm text-gray-400">זמנית המפה מבוטלת למניעת שגיאות</p>
+          </div>
         </div>
       </CardContent>
     </Card>
