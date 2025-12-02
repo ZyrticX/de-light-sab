@@ -289,12 +289,14 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
       
       // Fallback to approximate city coordinates (only if API failed completely)
       const cityCoords = getCityCoordinates(branch.city);
+      // If we really don't know the city, we flag it.
+      // We use FIXED coordinates so it doesn't jump around.
       return {
         ...branch,
-        lat: cityCoords.lat, // No random jitter!
-        lng: cityCoords.lng, // No random jitter!
+        lat: cityCoords.lat,
+        lng: cityCoords.lng,
         isPrecise: false,
-        isCityFallback: false, // Not a Google city fallback, but a hardcoded one
+        isCityFallback: false,
         isUnmapped: true // Mark as unmapped/hardcoded fallback
       };
     });
@@ -1586,6 +1588,6 @@ function getCityCoordinates(city) {
     }
   }
   
-  // Default: center of Israel
-  return { lat: 31.5 + (Math.random() - 0.5) * 0.5, lng: 34.8 + (Math.random() - 0.5) * 0.5 };
-}
+  // Default: center of Israel (Fixed point, no random jitter)
+  return { lat: 32.0853, lng: 34.7818 }; // Default to Tel Aviv if unknown, to avoid floating
+  }
