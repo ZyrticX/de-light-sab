@@ -725,7 +725,7 @@ export default function SmartVRPButton() {
                      {/* Stop Markers */}
                      {result.stops?.map((stop) => (
                        <Marker
-                         key={`${stop.customer_id}_${stop.branch_id}_${stop.stop_number}`} // Key includes stop_number to force re-render on reorder
+                         key={`${stop.customer_id}_${stop.branch_id}` || `${stop.latitude}_${stop.longitude}`} // Stable key to prevent leaflet errors
                          position={[stop.latitude, stop.longitude]}
                          icon={createNumberIcon(stop.stop_number)}
                        >
