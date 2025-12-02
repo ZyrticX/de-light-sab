@@ -26,6 +26,8 @@ export default function SmartVRPButton() {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('branches');
   const [result, setResult] = useState(null);
+  const [showManualBuilder, setShowManualBuilder] = useState(false);
+  const [manualBuilderData, setManualBuilderData] = useState(null);
 
   const { occupiedBranches, isLoading: occupiedLoading } = useOccupiedBranches();
 
@@ -552,20 +554,65 @@ export default function SmartVRPButton() {
                 </div>
               </div>
 
-              <Button
-                onClick={() => {
-                  setResult(null);
-                  setOpen(false);
-                  window.location.reload();
-                }}
-                className="w-full"
-              >
-                סגור וחזור למסלולים
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  onClick={() => {
+                    // פתיחה בבנייה ידנית עם התחנות שנוצרו
+                    const stopsForManual = result.stops?.map(stop => ({
+                      id: stop.branch_id || `${stop.customer_id}_${stop.stop_number}`,
+                      customer_id: stop.customer_id,
+                      customer_name: stop.customer_name,
+                      branch_name: stop.branch_name,
+                      address: stop.address,
+                      city: stop.city || '',
+                      boxes: stop.boxes_planned || 0,
+                      order_id: stop.order_id,
+                      lat: 31.5 + Math.random() * 0.5,
+                      lng: 34.8 + Math.random() * 0.5,
+                    })) || [];
+                    
+                    setManualBuilderData({
+                      stops: stopsForManual,
+                      routeName: `מסלול ${selectedDate}`,
+                      driverId: driverId,
+                    });
+                    setOpen(false);
+                    setShowManualBuilder(true);
+                  }}
+                  variant="outline"
+                  className="flex-1"
+                >
+                  ערוך בבנייה ידנית
+                </Button>
+                <Button
+                  onClick={() => {
+                    setResult(null);
+                    setOpen(false);
+                    window.location.reload();
+                  }}
+                  className="flex-1"
+                >
+                  סגור וחזור למסלולים
+                </Button>
+              </div>
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      {showManualBuilder && manualBuilderData && (
+        <ManualRouteBuilder
+          onClose={() => {
+            setShowManualBuilder(false);
+            setManualBuilderData(null);
+            setResult(null);
+            window.location.reload();
+          }}
+          initialStops={manualBuilderData.stops}
+          initialRouteName={manualBuilderData.routeName}
+          initialDriverId={manualBuilderData.driverId}
+        />
+      )}
     </>
   );
 }
