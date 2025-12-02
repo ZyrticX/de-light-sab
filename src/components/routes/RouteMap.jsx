@@ -181,7 +181,14 @@ export default function RouteMap({ route }) {
     );
   }
 
-  if (!mapData || !mapData.stops || mapData.stops.length === 0) {
+  const validStops = (mapData?.stops || []).filter(s => 
+    typeof s.latitude === 'number' && 
+    typeof s.longitude === 'number' && 
+    !Number.isNaN(s.latitude) && 
+    !Number.isNaN(s.longitude)
+  );
+
+  if (validStops.length === 0) {
     return (
       <Card>
         <CardHeader>
@@ -201,7 +208,7 @@ export default function RouteMap({ route }) {
                 </p>
               </div>
               <p className="text-sm text-gray-600">
-                אין נתוני מפה זמינים למסלול זה
+                אין נתוני מפה תקינים למסלול זה
               </p>
             </div>
           </div>
@@ -210,7 +217,13 @@ export default function RouteMap({ route }) {
     );
   }
 
-  const center = [mapData.center_lat || 32.0853, mapData.center_lng || 34.7818];
+  let centerLat = mapData.center_lat;
+  let centerLng = mapData.center_lng;
+
+  if (typeof centerLat !== 'number' || Number.isNaN(centerLat)) centerLat = validStops[0].latitude;
+  if (typeof centerLng !== 'number' || Number.isNaN(centerLng)) centerLng = validStops[0].longitude;
+
+  const center = [centerLat || 32.0853, centerLng || 34.7818];
   const zoom = mapData.zoom_level || 11;
   const polylineCoords = mapData.overview_polyline ? decodePolyline(mapData.overview_polyline) : [];
   
@@ -269,7 +282,7 @@ export default function RouteMap({ route }) {
               </Marker>
             )}
             
-            {mapData.stops.map((stop) => (
+            {validStops.map((stop) => (
               <Marker
                 key={stop.stop_number}
                 position={[stop.latitude, stop.longitude]}
