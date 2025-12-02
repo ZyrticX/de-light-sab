@@ -38,10 +38,7 @@ export default function RoutePlanning() {
     queryFn: () => base44.entities.Customer.list(),
   });
 
-  const { data: loadingPoints = [] } = useQuery({
-    queryKey: ['loadingPoints'],
-    queryFn: () => base44.entities.LoadingPoint.list(),
-  });
+
 
   const visibleRoutes = routes.filter(r => r.status !== 'הושלם' && r.status !== 'אושר');
 
@@ -270,9 +267,6 @@ export default function RoutePlanning() {
                     onClick={(e) => {
                       e.stopPropagation();
                       
-                      // מציאת נקודת ההעמסה
-                      const lp = loadingPoints.find(l => l.name === route.loading_point);
-                      
                       // המרת התחנות לפורמט של בנייה ידנית
                       const mappedStops = (route.stops || []).map(stop => {
                         // נסיון למצוא קואורדינטות אם חסרות
@@ -313,7 +307,7 @@ export default function RoutePlanning() {
                         stops: mappedStops,
                         routeName: route.route_name,
                         driverId: route.driver_id,
-                        loadingPoint: lp ? lp.id : ''
+                        loadingPoint: route.loading_point || ''
                       });
                       setShowManualBuilder(true);
                     }}
@@ -377,7 +371,7 @@ export default function RoutePlanning() {
             initialStops={manualBuilderInitialData?.stops || []}
             initialRouteName={manualBuilderInitialData?.routeName || ''}
             initialDriverId={manualBuilderInitialData?.driverId || ''}
-            initialLoadingPoint={manualBuilderInitialData?.loadingPoint || ''}
+            initialOrigin={manualBuilderInitialData?.loadingPoint || ''}
           />
         )}
 

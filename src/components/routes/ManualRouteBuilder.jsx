@@ -14,6 +14,7 @@ import {
   MapPin, Truck, Route as RouteIcon, Check, X, RotateCcw, 
   Loader2, Navigation, Package, Clock, Trash2, Search, List, ChevronDown, ChevronUp
 } from 'lucide-react';
+import CityAutocomplete from '../common/CityAutocomplete';
 import { toast } from 'sonner';
 import 'leaflet/dist/leaflet.css';
 
@@ -96,11 +97,11 @@ function FitBounds({ points }) {
   return null;
 }
 
-export default function ManualRouteBuilder({ onClose, initialStops = [], initialRouteName = '', initialDriverId = '', initialLoadingPoint = '' }) {
+export default function ManualRouteBuilder({ onClose, initialStops = [], initialRouteName = '', initialDriverId = '', initialOrigin = '' }) {
   const [selectedDriver, setSelectedDriver] = useState(initialDriverId);
   const [routeName, setRouteName] = useState(initialRouteName);
   const [routeDate, setRouteDate] = useState(new Date().toISOString().split('T')[0]);
-  const [selectedLoadingPoint, setSelectedLoadingPoint] = useState(initialLoadingPoint);
+  const [origin, setOrigin] = useState(initialOrigin);
   const [routeStops, setRouteStops] = useState(initialStops); // Ordered list of selected stops
   const [isBuilding, setIsBuilding] = useState(false);
   const [polyline, setPolyline] = useState(null);
@@ -126,10 +127,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     queryFn: () => base44.entities.Order.filter({ delivery_date: routeDate }),
   });
 
-  const { data: loadingPoints = [] } = useQuery({
-    queryKey: ['loadingPoints'],
-    queryFn: () => base44.entities.LoadingPoint.list(),
-  });
+
 
   // Build all branches from customers (not just from orders)
   const allBranches = useMemo(() => {
@@ -212,24 +210,23 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     return map;
   }, [orders]);
 
-  // Get loading point coordinates
-  const loadingPointCoords = useMemo(() => {
-    const lp = loadingPoints.find(l => l.id === selectedLoadingPoint);
-    if (lp) {
-      const coords = getCityCoordinates(lp.location || lp.name);
-      return { lat: coords.lat, lng: coords.lng, name: lp.name };
+  // Get origin coordinates
+  const originCoords = useMemo(() => {
+    if (origin) {
+      const coords = getCityCoordinates(origin);
+      return { lat: coords.lat, lng: coords.lng, name: origin };
     }
     return null;
-  }, [selectedLoadingPoint, loadingPoints]);
+  }, [origin]);
 
   // All map points
   const allMapPoints = useMemo(() => {
     const points = allBranches.map(s => ({ lat: s.lat, lng: s.lng }));
-    if (loadingPointCoords) {
-      points.push({ lat: loadingPointCoords.lat, lng: loadingPointCoords.lng });
+    if (originCoords) {
+      points.push({ lat: originCoords.lat, lng: originCoords.lng });
     }
     return points;
-  }, [allBranches, loadingPointCoords]);
+  }, [allBranches, originCoords]);
 
   // Toggle group expansion
   const toggleGroup = (groupName) => {
@@ -326,8 +323,8 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
       return;
     }
     
-    if (!loadingPointCoords) {
-      toast.error('חובה לבחור נקודת העמסה לפני חישוב מסלול');
+    if (!originCoords) {
+      toast.error('חובה להזין נקודת התחלה לפני חישוב מסלול');
       return;
     }
 
@@ -335,9 +332,9 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
     
     try {
       // Ensure coordinates are valid numbers
-      const origin = { 
-        latitude: Number(loadingPointCoords.lat), 
-        longitude: Number(loadingPointCoords.lng) 
+      const originPos = { 
+        latitude: Number(originCoords.lat), 
+        longitude: Number(originCoords.lng) 
       };
       
       const stops = routeStops.map(s => ({ 
@@ -345,7 +342,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
         longitude: Number(s.lng) 
       }));
 
-      const stopsForApi = [origin, ...stops];
+      const stopsForApi = [originPos, ...stops];
 
       const response = await base44.functions.invoke('getRoutePolyline', {
         stops: stopsForApi
@@ -374,14 +371,13 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
   const saveRouteMutation = useMutation({
     mutationFn: async () => {
       const driver = drivers.find(d => d.id === selectedDriver);
-      const lp = loadingPoints.find(l => l.id === selectedLoadingPoint);
       
       const routeData = {
         route_name: routeName || `מסלול ${routeDate}`,
         route_date: routeDate,
         driver_id: selectedDriver,
         driver_name: driver?.name || '',
-        loading_point: lp?.name || '',
+        loading_point: origin, // Using origin text as loading_point/start_point
         status: 'מתוכנן',
         boxes_loaded: routeStops.reduce((sum, s) => sum + (s.boxes || 0), 0),
         stops: routeStops.map((stop, index) => ({
@@ -458,17 +454,13 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs">נקודת העמסה</Label>
-                <Select value={selectedLoadingPoint} onValueChange={setSelectedLoadingPoint}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="בחר נקודת העמסה" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {loadingPoints.map(lp => (
-                      <SelectItem key={lp.id} value={lp.id}>{lp.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs">נקודת התחלה (יציאה)</Label>
+                <CityAutocomplete
+                  value={origin}
+                  onChange={setOrigin}
+                  placeholder="עיר/כתובת התחלה..."
+                  className="h-9 text-sm"
+                />
               </div>
             </div>
 
@@ -802,7 +794,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
 
               <Button
                 onClick={calculatePolyline}
-                disabled={routeStops.length < 1 || !selectedLoadingPoint || isBuilding}
+                disabled={routeStops.length < 1 || !origin || isBuilding}
                 className="w-full bg-blue-600 hover:bg-blue-700"
               >
                 {isBuilding ? (
@@ -940,10 +932,10 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                 )}
 
                 {/* Simple line connecting selected stops */}
-                {!polyline && routeStops.length > 0 && loadingPointCoords && (
+                {!polyline && routeStops.length > 0 && originCoords && (
                   <Polyline
                     positions={[
-                      [loadingPointCoords.lat, loadingPointCoords.lng],
+                      [originCoords.lat, originCoords.lng],
                       ...routeStops.map(s => [s.lat, s.lng])
                     ]}
                     color="#9ca3af"
@@ -964,7 +956,7 @@ export default function ManualRouteBuilder({ onClose, initialStops = [], initial
                   הוראות
                 </h4>
                 <ul className="text-xs text-gray-600 space-y-1">
-                  <li>• בחר נקודת העמסה (משמאל)</li>
+                  <li>• הזן נקודת התחלה (משמאל)</li>
                   <li>• לחץ על נקודות במפה לפי סדר המסלול</li>
                   <li>• לחץ על בועית לשינוי מספר / הסרה</li>
                   <li>• השתמש ברשימה משמאל לחיפוש מהיר</li>
