@@ -6,18 +6,20 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
   MapPin, Truck, Clock, Route as RouteIcon, Zap, 
-  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2
+  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2, Hand
 } from 'lucide-react';
 import { toast } from 'sonner';
 import RouteMap from '../components/routes/RouteMap';
 import DynamicOptimizeButton from '../components/routes/DynamicOptimizeButton';
 import SmartVRPButton from '../components/routes/SmartVRPButton';
 import RouteForm from '../components/routes/RouteForm';
+import ManualRouteBuilder from '../components/routes/ManualRouteBuilder';
 
 export default function RoutePlanning() {
   const [selectedRoute, setSelectedRoute] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingRoute, setEditingRoute] = useState(null);
+  const [showManualBuilder, setShowManualBuilder] = useState(false);
   const queryClient = useQueryClient();
 
   const { data: routes = [], isLoading } = useQuery({
@@ -103,7 +105,15 @@ export default function RoutePlanning() {
           <h1 className="text-3xl font-bold text-gray-900">תכנון מסלולים</h1>
           <p className="text-gray-500 mt-1">{routes.length} מסלולים במערכת</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
+              <Button
+                onClick={() => setShowManualBuilder(true)}
+                variant="outline"
+                className="border-purple-600 text-purple-600 hover:bg-purple-50"
+              >
+                <Hand className="w-4 h-4 ml-2" />
+                בנייה ידנית
+              </Button>
               <DynamicOptimizeButton />
               <SmartVRPButton />
             </div>
@@ -300,6 +310,10 @@ export default function RoutePlanning() {
             }}
             drivers={drivers}
           />
+        )}
+
+        {showManualBuilder && (
+          <ManualRouteBuilder onClose={() => setShowManualBuilder(false)} />
         )}
 
         {/* Route Details */}
