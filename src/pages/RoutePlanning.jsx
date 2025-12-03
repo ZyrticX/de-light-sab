@@ -12,11 +12,30 @@ import { toast } from 'sonner';
 import RouteMap from '../components/routes/RouteMap';
 import SmartVRPButton from '../components/routes/SmartVRPButton';
 import RouteForm from '../components/routes/RouteForm';
+import CityAutocomplete from '../components/common/CityAutocomplete';
+import { useOccupiedBranches, isBranchOccupied } from '../components/routes/useOccupiedBranches';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Search, List, Package, AlertCircle } from 'lucide-react';
 
 export default function RoutePlanning() {
   const [selectedRoute, setSelectedRoute] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingRoute, setEditingRoute] = useState(null);
+  
+  // Shared State for Route Building
+  const [driverId, setDriverId] = useState('');
+  const [originLocation, setOriginLocation] = useState('');
+  const [destinationLocation, setDestinationLocation] = useState('');
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedBranches, setSelectedBranches] = useState([]);
+  const [branchBoxQuantities, setBranchBoxQuantities] = useState({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState('branches');
+
+  const { occupiedBranches } = useOccupiedBranches();
   const queryClient = useQueryClient();
 
   const { data: routes = [], isLoading } = useQuery({
@@ -34,7 +53,80 @@ export default function RoutePlanning() {
     queryFn: () => base44.entities.Customer.list(),
   });
 
+  const { data: dailyOrders = [] } = useQuery({
+    queryKey: ['orders', selectedDate],
+    queryFn: () => base44.entities.Order.filter({ order_date: selectedDate }),
+    enabled: !!selectedDate
+  });
 
+  // Effect to populate box quantities from orders
+  React.useEffect(() => {
+    if (dailyOrders && dailyOrders.length > 0) {
+      const orderQuantities = {};
+      dailyOrders.forEach(order => {
+        if (order.branch_id && order.boxes_ordered) {
+          orderQuantities[order.branch_id] = order.boxes_ordered;
+        }
+      });
+      setBranchBoxQuantities(prev => ({ ...prev, ...orderQuantities }));
+    }
+  }, [dailyOrders]);
+
+  // Derived Data
+  const ordersMap = React.useMemo(() => {
+    const map = {};
+    dailyOrders.forEach(order => {
+      if (order.branch_id) map[order.branch_id] = order;
+    });
+    return map;
+  }, [dailyOrders]);
+
+  const allBranches = customers.flatMap(customer => 
+    (customer.branches || []).map((branch, idx) => ({
+      id: `${customer.id}_${idx}`,
+      customer_name: customer.name,
+      branch_name: branch.branch_name,
+      address: branch.address,
+      city: branch.city,
+      region: branch.region || customer.region || "לא ידוע",
+      isOccupied: isBranchOccupied(occupiedBranches, `${customer.id}_${idx}`, customer.name, branch.branch_name)
+    }))
+  ).filter(b => b.address && b.city);
+
+  const citiesWithBranches = allBranches.reduce((acc, branch) => {
+    if (!branch.city) return acc;
+    if (!acc[branch.city]) acc[branch.city] = [];
+    acc[branch.city].push(branch);
+    return acc;
+  }, {});
+  
+  const cities = Object.keys(citiesWithBranches).sort();
+
+  // Helper Functions
+  const toggleBranch = (branchId, isOccupied) => {
+    if (isOccupied) {
+      toast.error('סניף זה כבר משויך למסלול פעיל');
+      return;
+    }
+    setSelectedBranches(prev =>
+      prev.includes(branchId) ? prev.filter(id => id !== branchId) : [...prev, branchId]
+    );
+  };
+
+  const selectAllInCity = (cityName) => {
+    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
+    setSelectedBranches(prev => [...new Set([...prev, ...cityBranchIds])]);
+  };
+
+  const deselectAllInCity = (cityName) => {
+    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
+    setSelectedBranches(prev => prev.filter(id => !cityBranchIds.includes(id)));
+  };
+
+  const isCitySelected = (cityName) => {
+    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
+    return cityBranchIds.every(id => selectedBranches.includes(id));
+  };
 
   const visibleRoutes = routes.filter(r => r.status !== 'הושלם' && r.status !== 'אושר');
 
@@ -109,10 +201,239 @@ export default function RoutePlanning() {
           <h1 className="text-3xl font-bold text-gray-900">תכנון מסלולים</h1>
           <p className="text-gray-500 mt-1">{routes.length} מסלולים במערכת</p>
         </div>
-        <div className="flex gap-2 flex-wrap">
-              <SmartVRPButton />
-            </div>
       </div>
+
+      {/* Route Builder Form */}
+      <Card className="bg-white border-blue-100 shadow-sm">
+        <CardHeader className="pb-3 border-b border-blue-50 bg-blue-50/30">
+          <CardTitle className="flex items-center gap-2 text-blue-700 text-lg">
+            <RouteIcon className="w-5 h-5" />
+            בניית מסלול חדש
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-6 space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="space-y-2">
+              <Label>נהג *</Label>
+              <Select value={driverId} onValueChange={setDriverId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="בחר נהג" />
+                </SelectTrigger>
+                <SelectContent>
+                  {drivers.filter(d => d.status === 'פעיל').map(d => (
+                    <SelectItem key={d.id} value={d.id}>
+                      {d.name} - {d.vehicle_type?.replace(/_/g, ' ')}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>תאריך</Label>
+              <Input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>נקודת התחלה *</Label>
+              <CityAutocomplete
+                value={originLocation}
+                onChange={setOriginLocation}
+                placeholder="הקלד עיר התחלה..."
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>נקודת סיום</Label>
+              <CityAutocomplete
+                value={destinationLocation}
+                onChange={setDestinationLocation}
+                placeholder="עיר סיום (ברירת מחדל: התחלה)"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 border rounded-xl p-4 bg-slate-50/50">
+            <div className="flex justify-between items-center flex-wrap gap-2">
+              <Label className="text-base font-semibold">בחירת סניפים למסלול ({selectedBranches.length} נבחרו)</Label>
+              <div className="flex gap-2 flex-wrap">
+                <div className="relative w-64">
+                  <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                  <Input
+                    placeholder="חיפוש סניף, לקוח או עיר..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pr-10 h-9"
+                  />
+                </div>
+                <div className="flex border rounded-lg bg-white p-1 gap-1">
+                  <Button
+                    type="button"
+                    variant={viewMode === 'branches' ? 'secondary' : 'ghost'}
+                    size="sm"
+                    onClick={() => setViewMode('branches')}
+                    className="h-7"
+                  >
+                    <List className="w-3 h-3 ml-1" />
+                    סניפים
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={viewMode === 'cities' ? 'secondary' : 'ghost'}
+                    size="sm"
+                    onClick={() => setViewMode('cities')}
+                    className="h-7"
+                  >
+                    <MapPin className="w-3 h-3 ml-1" />
+                    ערים
+                  </Button>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedBranches([]);
+                    setBranchBoxQuantities({});
+                  }}
+                  className="h-9"
+                >
+                  נקה הכל
+                </Button>
+              </div>
+            </div>
+
+            <div className="h-64 overflow-y-auto border rounded-lg bg-white p-2">
+              {viewMode === 'branches' ? (
+                 <div className="space-y-1">
+                   {allBranches.filter(branch => 
+                     branch.customer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                     branch.branch_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                     branch.city?.toLowerCase().includes(searchQuery.toLowerCase())
+                   ).map(branch => (
+                     <div
+                       key={branch.id}
+                       className={`flex items-center gap-3 p-2 rounded-md transition-colors ${
+                         branch.isOccupied 
+                           ? 'bg-red-50 opacity-60' 
+                           : 'hover:bg-slate-50'
+                       }`}
+                     >
+                       <Checkbox
+                         checked={selectedBranches.includes(branch.id)}
+                         onCheckedChange={() => toggleBranch(branch.id, branch.isOccupied)}
+                         disabled={branch.isOccupied}
+                       />
+                       <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2 items-center cursor-pointer"
+                            onClick={() => !branch.isOccupied && toggleBranch(branch.id, branch.isOccupied)}>
+                         <div className="font-medium text-sm">
+                           {branch.customer_name}
+                           <span className="text-slate-400 mx-1">-</span>
+                           {branch.branch_name}
+                         </div>
+                         <div className="text-sm text-slate-500 flex items-center gap-1">
+                           <MapPin className="w-3 h-3" />
+                           {branch.city}, {branch.address}
+                         </div>
+                         <div className="flex items-center gap-2 justify-end">
+                           {ordersMap[branch.id] && (
+                             <Badge variant="secondary" className="bg-green-100 text-green-800 hover:bg-green-100">
+                               <Package className="w-3 h-3 ml-1" />
+                               הזמנה: {ordersMap[branch.id].boxes_ordered}
+                             </Badge>
+                           )}
+                           {branch.isOccupied && (
+                             <Badge variant="outline" className="border-red-200 text-red-600 bg-red-50">
+                               <AlertCircle className="w-3 h-3 ml-1" />
+                               במסלול
+                             </Badge>
+                           )}
+                         </div>
+                       </div>
+                       {selectedBranches.includes(branch.id) && !branch.isOccupied && (
+                         <div className="w-24 flex items-center gap-1">
+                            <span className="text-xs text-slate-500">קרטונים:</span>
+                            <Input
+                              type="number"
+                              min="0"
+                              className="h-8 text-center"
+                              value={branchBoxQuantities[branch.id] || ''}
+                              onChange={(e) => setBranchBoxQuantities({
+                                ...branchBoxQuantities,
+                                [branch.id]: parseInt(e.target.value) || 0
+                              })}
+                              onClick={e => e.stopPropagation()}
+                            />
+                         </div>
+                       )}
+                     </div>
+                   ))}
+                 </div>
+              ) : (
+                <div className="space-y-4">
+                  {cities.filter(city => city.toLowerCase().includes(searchQuery.toLowerCase())).map(city => {
+                    const cityBranches = citiesWithBranches[city];
+                    const selectedCount = cityBranches.filter(b => selectedBranches.includes(b.id)).length;
+                    return (
+                      <div key={city} className="space-y-2">
+                        <div className="flex items-center gap-2 sticky top-0 bg-slate-50 p-2 rounded border z-10">
+                          <Checkbox
+                            checked={isCitySelected(city)}
+                            onCheckedChange={(checked) => checked ? selectAllInCity(city) : deselectAllInCity(city)}
+                          />
+                          <span className="font-bold text-slate-700">{city}</span>
+                          <Badge variant="outline" className="bg-white">
+                            {selectedCount} / {cityBranches.length}
+                          </Badge>
+                        </div>
+                        <div className="pr-6 space-y-1">
+                          {cityBranches.map(branch => (
+                             <div key={branch.id} className="flex items-center gap-2 p-1.5 text-sm hover:bg-slate-50 rounded">
+                               <Checkbox
+                                 checked={selectedBranches.includes(branch.id)}
+                                 onCheckedChange={() => toggleBranch(branch.id, branch.isOccupied)}
+                                 disabled={branch.isOccupied}
+                               />
+                               <span className={branch.isOccupied ? 'text-slate-400' : ''}>
+                                 {branch.customer_name} - {branch.branch_name}
+                               </span>
+                             </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex gap-4 pt-4 border-t">
+            <Button
+               variant="outline"
+               className="flex-1 border-slate-300 text-slate-700 hover:bg-slate-50"
+               onClick={() => toast.info('אופטימיזציה דינמית (רגילה) - הפונקציונליות תשוחזר בקרוב')}
+            >
+               אופטימיזציה דינמית
+            </Button>
+            
+            <div className="flex-1">
+              <SmartVRPButton 
+                driverId={driverId}
+                originLocation={originLocation}
+                destinationLocation={destinationLocation}
+                selectedDate={selectedDate}
+                selectedBranches={selectedBranches}
+                branchBoxQuantities={branchBoxQuantities}
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Statistics */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
