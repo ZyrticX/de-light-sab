@@ -1,5 +1,16 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.4";
 
+// --- Helper: Normalize Strings for Comparison ---
+function normalizeString(str) {
+  if (!str) return "";
+  return str
+    .toString()
+    .trim()
+    .toLowerCase()
+    .replace(/['"״׳]/g, "") // Remove quotes
+    .replace(/\s+/g, " "); // Normalize spaces
+}
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
@@ -11,28 +22,27 @@ Deno.serve(async (req) => {
     const {
       driver_id,
       origin_location,
-      destination_location,
+      destination_location, // Ignored for this logic (Start=End=Origin as requested)
       selected_date,
       selected_branches_with_boxes,
     } = await req.json();
 
-    const apiKey = Deno.env.get("GOOGLE_DIRECTIONS_API_KEY") || Deno.env.get("GOOGLE_ROUTE_OPTIMIZATION_API_KEY");
-    if (!apiKey) {
-      return new Response(JSON.stringify({ error: "חסר מפתח API של גוגל" }), { status: 500 });
-    }
+    // --- Configuration & Secrets ---
+    const apiKey = Deno.env.get("GOOGLE_ROUTE_OPTIMIZATION_API_KEY") || Deno.env.get("GOOGLE_DIRECTIONS_API_KEY");
+    const projectId = Deno.env.get("GOOGLE_CLOUD_PROJECT_ID");
 
-    if (!driver_id) {
-      return new Response(JSON.stringify({ error: "לא נבחר נהג" }), { status: 400 });
-    }
+    if (!apiKey) return new Response(JSON.stringify({ error: "חסר מפתח API (GOOGLE_ROUTE_OPTIMIZATION_API_KEY)" }), { status: 500 });
+    if (!projectId) return new Response(JSON.stringify({ error: "חסר מזהה פרויקט (GOOGLE_CLOUD_PROJECT_ID)" }), { status: 500 });
 
+    if (!driver_id) return new Response(JSON.stringify({ error: "לא נבחר נהג" }), { status: 400 });
     if (!selected_branches_with_boxes || selected_branches_with_boxes.length < 2) {
       return new Response(JSON.stringify({ error: "יש לבחור לפחות 2 סניפים" }), { status: 400 });
     }
 
-    console.log("Received branches count:", selected_branches_with_boxes.length);
+    console.log(`Starting Smart VRP for ${selected_branches_with_boxes.length} branches. Driver: ${driver_id}`);
 
-    // 1. Fetch Driver Name
-    let driverName = "";
+    // --- 1. Fetch Data (Driver & Customer Details) ---
+    let driverName = "General Driver";
     try {
       const drivers = await base44.entities.Driver.filter({ id: driver_id });
       if (drivers.length > 0) driverName = drivers[0].name;
@@ -40,20 +50,18 @@ Deno.serve(async (req) => {
       console.error("Driver fetch error", e);
     }
 
-    // 2. Prepare Branches Data
     const branchesData = [];
     for (const item of selected_branches_with_boxes) {
       const [customerId, idxStr] = String(item.branch_id).split("_");
       const idx = parseInt(idxStr);
-      
       if (!customerId || isNaN(idx)) continue;
 
       const customers = await base44.entities.Customer.filter({ id: customerId });
       if (customers.length === 0) continue;
-      
+
       const customer = customers[0];
       const branch = customer.branches?.[idx];
-      
+
       if (branch) {
         branchesData.push({
           ...item,
@@ -69,20 +77,22 @@ Deno.serve(async (req) => {
       }
     }
 
-    // 3. Strict Geocoding with City Validation
+    // --- 2. Strict Geocoding Function ---
     const geocodeAddressStrict = async (query, expectedCity, id) => {
-      if (!query) return null;
+      if (!query) return { id, status: 'FAILED', error: 'Empty query' };
+      
       try {
-        // Use Text Search for better fuzzy matching with establishment names
         const textSearchUrl = `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(query)}&region=IL&language=he&key=${apiKey}`;
         const res = await fetch(textSearchUrl);
         const data = await res.json();
 
         if (data.status === 'OK' && data.results?.length > 0) {
-          // Filter results to find one that matches the city
+          // Find best match
           const validResult = data.results.find(place => {
-            if (!expectedCity) return true; // No city validation needed for arbitrary locations
-            return place.formatted_address.includes(expectedCity);
+            if (!expectedCity) return true; // No city check for arbitrary locations like origin
+            const addr = normalizeString(place.formatted_address);
+            const city = normalizeString(expectedCity);
+            return addr.includes(city);
           });
 
           if (validResult) {
@@ -95,226 +105,197 @@ Deno.serve(async (req) => {
               status: 'VALID'
             };
           } else {
-            console.warn(`Geocode rejected for ${id}: Expected city ${expectedCity} not found in results`);
-            return { id, status: 'REJECTED_CITY_MISMATCH' };
+            console.warn(`Geocode mismatch for ${id}: Expected ${expectedCity}, got ${data.results[0].formatted_address}`);
+            return { id, status: 'CITY_MISMATCH', error: `לא תואם לעיר המצופה (${expectedCity})` };
           }
         }
+        return { id, status: 'NO_RESULTS', error: data.status };
       } catch (e) {
-        console.error(`Geocoding error for ${id || query}:`, e);
+        console.error(`Geocoding exception for ${id}:`, e);
+        return { id, status: 'ERROR', error: e.message };
       }
-      return { id, status: 'FAILED' };
     };
 
-    // Simple geocode for Origin/Dest (no strict city check unless part of query)
-    const geocodeSimple = async (query, id) => {
-       return geocodeAddressStrict(query, null, id);
-    };
-
-    // 4. Run Geocoding
+    // --- 3. Execute Batch Geocoding ---
+    // Origin
     const originStr = origin_location || "תל אביב";
-    const destStr = destination_location; 
+    const originGeocodePromise = geocodeAddressStrict(originStr, null, "ORIGIN");
 
-    const tasks = [];
-    
-    // Geocode Origin
-    tasks.push(geocodeSimple(originStr, "ORIGIN").then(res => ({ type: "ORIGIN", res })));
-    
-    // Geocode Destination if exists
-    if (destStr) {
-      tasks.push(geocodeSimple(destStr, "DESTINATION").then(res => ({ type: "DESTINATION", res })));
-    }
-
-    // Geocode Branches - STRICT
-    branchesData.forEach(b => {
-      // Query format: Name + Address + City + Israel
+    // Branches
+    const branchGeocodePromises = branchesData.map(b => {
       const queryParts = [b.branch_name, b.address, b.city, "Israel"].filter(Boolean).join(", ");
-      tasks.push(geocodeAddressStrict(queryParts, b.city, b.original_id).then(res => ({ type: "BRANCH", res, branch: b })));
+      return geocodeAddressStrict(queryParts, b.city, b.original_id).then(res => ({ ...res, branch: b }));
     });
 
-    const results = await Promise.all(tasks);
-    
-    let originCoords = null;
-    let destCoords = null;
-    const validBranches = [];
-    const locationsMap = {};
-    const rejectedBranches = [];
+    const [originRes, ...branchResults] = await Promise.all([originGeocodePromise, ...branchGeocodePromises]);
 
-    results.forEach(item => {
-      const res = item.res;
-      if (!res || res.status !== 'VALID') {
-        if (item.type === "BRANCH") {
-          rejectedBranches.push(item.branch.branch_name);
-        }
-        return;
-      }
-
-      if (item.type === "ORIGIN") originCoords = res;
-      if (item.type === "DESTINATION") destCoords = res;
-      if (item.type === "BRANCH") {
-        validBranches.push(item.branch);
-        locationsMap[item.branch.original_id] = res;
-      }
-    });
-
-    console.log(`Geocoding Summary: Total=${branchesData.length}, Valid=${validBranches.length}, Rejected=${rejectedBranches.length}`);
-    if (rejectedBranches.length > 0) console.log("Rejected branches:", rejectedBranches);
-
-    if (!originCoords) {
-      originCoords = { lat: 32.0853, lng: 34.7818 }; // Tel Aviv fallback
-    }
-
-    if (validBranches.length < 1) {
-       return new Response(JSON.stringify({ 
-         error: "לא נמצאו סניפים עם כתובת תקינה לאחר אימות",
-         details: `נכשלו: ${rejectedBranches.join(", ")}`
-       }), { status: 400 });
-    }
-
-    // 5. Determine Waypoints and Destination
-    let intermediateWaypoints = [];
-    let finalDestination = null;
-    let finalDestinationBranch = null;
-
-    if (destCoords) {
-      intermediateWaypoints = [...validBranches];
-      finalDestination = destCoords;
-    } else {
-      finalDestinationBranch = validBranches[validBranches.length - 1];
-      finalDestination = locationsMap[finalDestinationBranch.original_id];
-      intermediateWaypoints = validBranches.slice(0, -1);
-    }
-
-    if (intermediateWaypoints.length > 23) {
-       return new Response(JSON.stringify({ error: "מספר הנקודות חורג מהמגבלה של גוגל (25 נקודות)" }), { status: 400 });
-    }
-
-    // 6. Build Directions URL (ONLY COORDINATES)
-    const originParam = `${originCoords.lat},${originCoords.lng}`;
-    const destParam = `${finalDestination.lat},${finalDestination.lng}`;
-    
-    const waypointsParams = intermediateWaypoints.map(b => {
-      const loc = locationsMap[b.original_id];
-      return `${loc.lat},${loc.lng}`;
-    });
-
-    const googleUrl = `https://maps.googleapis.com/maps/api/directions/json?origin=${originParam}&destination=${destParam}&waypoints=optimize:true|${waypointsParams.join('|')}&mode=driving&language=he&key=${apiKey}`;
-
-    // 7. Call Google API
-    const googleRes = await fetch(googleUrl);
-    const googleData = await googleRes.json();
-
-    if (googleData.status !== "OK") {
+    // Validate Origin
+    if (originRes.status !== 'VALID') {
       return new Response(JSON.stringify({ 
-        error: "Google Maps API Error", 
-        details: googleData.error_message || googleData.status 
+        error: "שגיאה בזיהוי נקודת מוצא", 
+        details: `הכתובת '${originStr}' לא נמצאה או לא תקינה.` 
       }), { status: 400 });
     }
 
-    const route = googleData.routes[0];
-    const legs = route.legs;
-    const waypointOrder = route.waypoint_order; // Optimized order of intermediate waypoints
+    // Validate Branches
+    const validBranches = [];
+    const failedBranches = [];
+    const locationMap = {}; // id -> { lat, lng }
 
-    console.log("Optimized Waypoint Order:", waypointOrder);
+    branchResults.forEach(res => {
+      if (res.status === 'VALID') {
+        validBranches.push(res.branch);
+        locationMap[res.branch.original_id] = { lat: res.lat, lng: res.lng };
+      } else {
+        failedBranches.push(`${res.branch.customer_name} - ${res.branch.branch_name} (${res.error || 'לא נמצא'})`);
+      }
+    });
 
-    // 8. Reconstruct Optimized Stops
-    const optimizedStops = [];
-    let totalDistance = 0;
-    let totalDuration = 0;
-    let totalBoxes = 0;
-    const mapStops = [];
+    if (failedBranches.length > 0) {
+      return new Response(JSON.stringify({ 
+        error: "חלק מהכתובות לא זוהו בצורה תקינה", 
+        details: `נכשל עבור: ${failedBranches.join(", ")}` 
+      }), { status: 400 });
+    }
 
-    // The legs array corresponds to the sequence: Origin -> Waypoint[order[0]] -> Waypoint[order[1]] ... -> Dest
-    // Google Directions returns legs count = waypoints + 1
+    console.log(`Geocoding success. Origin OK. Valid Branches: ${validBranches.length}`);
+
+    // --- 4. Prepare Fleet Routing Request ---
     
-    // Map intermediate waypoints
-    for (let i = 0; i < waypointOrder.length; i++) {
-      const originalIndex = waypointOrder[i];
-      const branch = intermediateWaypoints[originalIndex];
-      const leg = legs[i]; // Leg from previous point to this waypoint
+    // Define Vehicle
+    const vehicle = {
+      startLocation: {
+        latitude: originRes.lat,
+        longitude: originRes.lng
+      },
+      endLocation: {
+        latitude: originRes.lat,
+        longitude: originRes.lng
+      },
+      travelDurationLimit: "50400s", // 14 hours
+      costPerKilometer: 1.0,
+      loadLimits: {
+        "boxes": { "maxLoad": "200" } // Load limit constraint
+      }
+    };
 
-      const distVal = (leg.distance?.value || 0) / 1000;
-      const durVal = (leg.duration?.value || 0) / 60;
+    // Define Shipments
+    const shipments = validBranches.map(b => {
+      const loc = locationMap[b.original_id];
+      return {
+        label: b.original_id, // Use original ID as label to map back
+        deliveries: [{
+          arrivalLocation: {
+            latitude: loc.lat,
+            longitude: loc.lng
+          },
+          duration: "300s", // 5 minutes service time
+          tags: [b.original_id] // Tag for identification
+        }],
+        loadDemands: {
+          "boxes": { "amount": String(b.boxes_planned || 0) }
+        }
+      };
+    });
 
-      totalDistance += distVal;
-      totalDuration += durVal;
-      totalBoxes += (branch.boxes_planned || 0);
+    const payload = {
+      parent: `projects/${projectId}`,
+      model: {
+        shipments: shipments,
+        vehicles: [vehicle],
+        globalStartTime: new Date().toISOString(), // Starts now/today
+        globalEndTime: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() // +24h
+      },
+      populatePolylines: true, // We want the route line
+      searchMode: "CONSUME_ALL_AVAILABLE_TIME" // Or RETURN_FAST
+    };
 
-      const loc = locationsMap[branch.original_id];
+    // --- 5. Call optimizeTours API ---
+    const fleetUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours?key=${apiKey}`;
+    
+    console.log("Calling Google Fleet Routing...");
+    const fleetRes = await fetch(fleetUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
 
-      optimizedStops.push({
+    const fleetData = await fleetRes.json();
+
+    if (!fleetRes.ok || fleetData.error) {
+      console.error("Fleet Routing Error:", fleetData);
+      return new Response(JSON.stringify({ 
+        error: "שגיאה בביצוע אופטימיזציה (Fleet Routing)", 
+        details: fleetData.error?.message || "Unknown error from Google" 
+      }), { status: 400 });
+    }
+
+    const routeResult = fleetData.routes?.[0];
+    if (!routeResult || !routeResult.visits || routeResult.visits.length === 0) {
+      return new Response(JSON.stringify({ error: "לא נמצא מסלול חוקי עבור הסניפים שנבחרו (אולי עומס יתר או מגבלות זמן)" }), { status: 400 });
+    }
+
+    console.log(`Fleet Routing success. Visits: ${routeResult.visits.length}. Distance: ${routeResult.metrics?.travelDistanceMeters}m`);
+
+    // --- 6. Process Response & Build Route ---
+    
+    const optimizedStops = [];
+    const mapStops = [];
+    let totalBoxes = 0;
+
+    // visits are ordered by sequence
+    for (let i = 0; i < routeResult.visits.length; i++) {
+      const visit = routeResult.visits[i];
+      const shipmentIndex = visit.shipmentIndex; // Index in our shipments array
+      
+      if (typeof shipmentIndex !== 'number') continue; // Should not happen for deliveries
+
+      const branch = validBranches[shipmentIndex];
+      const loc = locationMap[branch.original_id];
+      
+      // Metrics accumulate
+      // Fleet API metrics are per route, but per visit we can infer somewhat or just take the final order.
+      // We don't get per-leg distance easily in the main response structure without parsing the polylines/transitions manually.
+      // However, simply sequencing them is the main goal.
+      
+      const boxes = branch.boxes_planned || 0;
+      totalBoxes += boxes;
+
+      const stopData = {
         stop_number: i + 1,
         customer_id: branch.customer_id,
         branch_id: branch.branch_id,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
-        address: leg.end_address, 
+        address: branch.address, // Use our known formatted address or from geocode
+        city: branch.city,
+        region: branch.region,
+        phone: branch.phone,
         latitude: loc.lat,
         longitude: loc.lng,
-        distance_km: Math.round(distVal * 10) / 10,
-        duration_traffic_minutes: Math.round(durVal),
+        boxes_planned: boxes,
         status: "ממתין",
-        phone: branch.phone,
-        region: branch.region,
-        city: branch.city,
-        boxes_planned: branch.boxes_planned,
+        estimated_arrival: visit.startTime ? new Date(visit.startTime).toLocaleTimeString('he-IL', {hour: '2-digit', minute:'2-digit'}) : "",
         _uid: Math.random().toString(36).substr(2, 9)
-      });
+      };
+
+      optimizedStops.push(stopData);
 
       mapStops.push({
         stop_number: i + 1,
         latitude: loc.lat,
         longitude: loc.lng,
-        address: leg.end_address,
+        address: branch.address,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name
       });
     }
 
-    // Map Destination
-    const lastLeg = legs[legs.length - 1];
-    const lastDist = (lastLeg.distance?.value || 0) / 1000;
-    const lastDur = (lastLeg.duration?.value || 0) / 60;
+    // --- 7. Save Entities ---
+    const routeName = `מסלול חכם (Fleet) - ${driverName} - ${selected_date || new Date().toISOString().split('T')[0]}`;
+    const totalDistKm = (routeResult.metrics?.travelDistanceMeters || 0) / 1000;
+    const totalDurMin = (routeResult.metrics?.travelDuration?.replace('s','') || 0) / 60; // Approx
 
-    totalDistance += lastDist;
-    totalDuration += lastDur;
-
-    if (finalDestinationBranch) {
-      totalBoxes += (finalDestinationBranch.boxes_planned || 0);
-      const loc = locationsMap[finalDestinationBranch.original_id];
-      const stopNum = optimizedStops.length + 1;
-
-      optimizedStops.push({
-        stop_number: stopNum,
-        customer_id: finalDestinationBranch.customer_id,
-        branch_id: finalDestinationBranch.branch_id,
-        customer_name: finalDestinationBranch.customer_name,
-        branch_name: finalDestinationBranch.branch_name,
-        address: lastLeg.end_address,
-        latitude: loc.lat,
-        longitude: loc.lng,
-        distance_km: Math.round(lastDist * 10) / 10,
-        duration_traffic_minutes: Math.round(lastDur),
-        status: "ממתין",
-        phone: finalDestinationBranch.phone,
-        region: finalDestinationBranch.region,
-        city: finalDestinationBranch.city,
-        boxes_planned: finalDestinationBranch.boxes_planned,
-        _uid: Math.random().toString(36).substr(2, 9)
-      });
-
-      mapStops.push({
-        stop_number: stopNum,
-        latitude: loc.lat,
-        longitude: loc.lng,
-        address: lastLeg.end_address,
-        customer_name: finalDestinationBranch.customer_name,
-        branch_name: finalDestinationBranch.branch_name
-      });
-    }
-
-    // 9. Save Route
-    const routeName = `מסלול חכם - ${driverName} - ${selected_date || new Date().toISOString().split('T')[0]}`;
-    
     const newRoute = await base44.asServiceRole.entities.Route.create({
       route_name: routeName,
       route_date: selected_date || new Date().toISOString().split('T')[0],
@@ -323,31 +304,32 @@ Deno.serve(async (req) => {
       loading_point: origin_location || "תל אביב",
       stops: optimizedStops,
       boxes_loaded: totalBoxes,
-      total_distance: Math.round(totalDistance * 10) / 10,
-      estimated_duration: Math.round(totalDuration),
+      total_distance: Math.round(totalDistKm * 10) / 10,
+      estimated_duration: Math.round(totalDurMin),
       status: "מתוכנן",
-      optimization_score: 100,
+      optimization_score: 100, // Fleet optimized
       created_date: new Date().toISOString()
     });
 
-    // 10. Save Map Data
     await base44.asServiceRole.entities.RouteMapData.create({
       route_id: newRoute.id,
-      overview_polyline: route.overview_polyline?.points || "",
+      overview_polyline: routeResult.routePolyline?.points || "", // Fleet Routing Polyline
       stops: mapStops,
-      center_lat: mapStops.length > 0 ? mapStops[0].latitude : originCoords.lat,
-      center_lng: mapStops.length > 0 ? mapStops[0].longitude : originCoords.lng,
+      center_lat: originRes.lat,
+      center_lng: originRes.lng,
       zoom_level: 10
     });
+
+    console.log("Route saved successfully:", newRoute.id);
 
     return new Response(JSON.stringify({
       success: true,
       summary: {
-        total_distance_km: Math.round(totalDistance * 10) / 10,
-        total_duration_minutes: Math.round(totalDuration),
+        total_distance_km: Math.round(totalDistKm * 10) / 10,
+        total_duration_minutes: Math.round(totalDurMin),
         stops_count: optimizedStops.length,
         total_boxes: totalBoxes,
-        polyline: route.overview_polyline?.points || ""
+        polyline: routeResult.routePolyline?.points || ""
       },
       route: {
         id: newRoute.id,
@@ -358,7 +340,7 @@ Deno.serve(async (req) => {
     });
 
   } catch (error) {
-    console.error("Optimization error:", error);
-    return new Response(JSON.stringify({ error: error.message || "Unknown error" }), { status: 500 });
+    console.error("Critical Optimizer Error:", error);
+    return new Response(JSON.stringify({ error: error.message || "Internal Server Error" }), { status: 500 });
   }
 });
