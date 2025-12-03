@@ -93,8 +93,6 @@ export default function SmartVRPButton({
   });
 
   const handleOptimize = () => {
-    console.log('Handling optimization...');
-    
     // Validate inputs
     if (!driverId) {
       toast.error('יש לבחור נהג');
@@ -109,7 +107,7 @@ export default function SmartVRPButton({
       return;
     }
 
-    const selected_branches_with_boxes = selectedBranches.map(branchId => ({
+    const selectedBranchesWithBoxes = selectedBranches.map(branchId => ({
       branch_id: branchId,
       boxes_planned: (branchBoxQuantities && branchBoxQuantities[branchId]) || 0
     }));
@@ -119,10 +117,10 @@ export default function SmartVRPButton({
       origin_location: originLocation,
       destination_location: destinationLocation,
       selected_date: selectedDate,
-      selected_branches_with_boxes
+      selected_branches_with_boxes: selectedBranchesWithBoxes
     };
 
-    console.log('Sending optimization request:', payload);
+    console.log("Handling optimization...", payload);
 
     const toastId = toast.loading('מתחיל אופטימיזציה...');
 
