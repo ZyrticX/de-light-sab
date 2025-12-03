@@ -46,7 +46,6 @@ Deno.serve(async (req) => {
     const branchesData = [];
     
     for (const item of selected_branches_with_boxes) {
-      // item.branch_id is usually "customerId_branchIndex"
       const [customerId, idxStr] = String(item.branch_id).split("_");
       const idx = parseInt(idxStr);
       
@@ -60,7 +59,7 @@ Deno.serve(async (req) => {
       
       if (branch) {
         branchesData.push({
-          ...item, // contains branch_id, boxes_planned
+          ...item,
           customer_id: customer.id,
           customer_name: customer.name,
           branch_name: branch.branch_name,
@@ -83,12 +82,12 @@ Deno.serve(async (req) => {
     let destinationBranch = null;
 
     if (!destination) {
-      // לוקחים את האחרון ברשימה המקורית להיות היעד
+      // לוקחים את האחרון ברשימה המקורית להיות היעד (זמנית, לפני אופטימיזציה)
       destinationBranch = waypointsList.pop();
-      destination = `${destinationBranch.address}, ${destinationBranch.city}`;
+      // נעדכן את היעד לאחר הגיאוקודינג
     }
 
-    // 4. גיאוקודינג (Geocoding) לשיפור דיוק הכתובות
+    // 4. גיאוקודינג (Batch Geocoding)
     const pointsToGeocode = waypointsList.map(b => ({
       id: b.branch_id,
       address: b.address,
@@ -103,28 +102,81 @@ Deno.serve(async (req) => {
       });
     }
 
-    let locationsMap = {};
-    try {
-      const geoRes = await base44.asServiceRole.functions.invoke('geocodeBranches', { 
-        branches: pointsToGeocode 
-      });
-      if (geoRes.data && geoRes.data.success) {
-        locationsMap = geoRes.data.locations || {};
+    // Helper for geocoding (logic from geocodeBranches)
+    const geocodeAddress = async (point) => {
+      const cleanAddress = (point.address || '').trim();
+      const cleanCity = (point.city || '').trim();
+      
+      let searchQuery = '';
+      if (cleanAddress && cleanCity) {
+        searchQuery = `${cleanAddress}, ${cleanCity}`;
+      } else if (cleanAddress) {
+        searchQuery = cleanAddress;
+      } else if (cleanCity) {
+        searchQuery = cleanCity;
+      } else {
+        return null;
       }
-    } catch (e) {
-      console.error("Geocoding service error:", e);
+
+      try {
+        const geoUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(searchQuery + ', Israel')}&key=${apiKey}&language=he`;
+        const geoRes = await fetch(geoUrl);
+        const geoData = await geoRes.json();
+
+        if (geoData.status === 'OK' && geoData.results?.length > 0) {
+          const res = geoData.results[0];
+          const isPrecise = ['ROOFTOP', 'RANGE_INTERPOLATED', 'GEOMETRIC_CENTER'].includes(res.geometry.location_type);
+          
+          if (isPrecise || (cleanCity && res.formatted_address.includes(cleanCity))) {
+             return {
+               id: point.id,
+               lat: res.geometry.location.lat,
+               lng: res.geometry.location.lng
+             };
+          }
+        }
+        
+        // Text search fallback
+        if (cleanAddress) {
+          const placesUrl = `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(searchQuery)}&region=IL&language=he&key=${apiKey}`;
+          const placesRes = await fetch(placesUrl);
+          const placesData = await placesRes.json();
+          if (placesData.status === 'OK' && placesData.results?.length > 0) {
+            const place = placesData.results[0];
+            return {
+              id: point.id,
+              lat: place.geometry.location.lat,
+              lng: place.geometry.location.lng
+            };
+          }
+        }
+      } catch (e) {
+        console.error(`Geocoding error for ${point.id}:`, e);
+      }
+      return null;
+    };
+
+    // Run geocoding in parallel batches
+    const locationsMap = {};
+    const BATCH_SIZE = 5;
+    for (let i = 0; i < pointsToGeocode.length; i += BATCH_SIZE) {
+      const batch = pointsToGeocode.slice(i, i + BATCH_SIZE);
+      const results = await Promise.all(batch.map(geocodeAddress));
+      results.forEach(res => {
+        if (res) locationsMap[res.id] = res;
+      });
     }
 
-    // פונקציית עזר לפרמטר המיקום
+    // 5. בניית ה-URL לגוגל עם קואורדינטות
     const getLocParam = (branch) => {
       const loc = locationsMap[branch.branch_id];
       if (loc && loc.lat && loc.lng) {
         return `${loc.lat},${loc.lng}`;
       }
+      // Fallback if geocoding failed completely
       return `${branch.address}, ${branch.city}`;
     };
 
-    // 5. בניית ה-URL לגוגל
     const waypointsParams = waypointsList.map(b => getLocParam(b));
     
     let destParam = destination;
@@ -156,16 +208,18 @@ Deno.serve(async (req) => {
     let totalBoxes = 0;
     const mapStops = [];
 
+    // Add waypoints in optimized order
     for (let i = 0; i < waypointOrder.length; i++) {
       const originalIndex = waypointOrder[i];
       const branch = waypointsList[originalIndex];
-      const leg = legs[i]; 
+      const leg = legs[i]; // Leg i goes to waypoint i+1 (in optimized order)
 
       totalDistance += (leg.distance?.value || 0) / 1000;
       totalDuration += (leg.duration?.value || 0) / 60;
       totalBoxes += (branch.boxes_planned || 0);
 
       const loc = locationsMap[branch.branch_id];
+      // Use Google's end_location if our geocoding missing, or verify
       const lat = loc ? loc.lat : leg.end_location.lat;
       const lng = loc ? loc.lng : leg.end_location.lng;
 
@@ -175,7 +229,7 @@ Deno.serve(async (req) => {
         branch_id: branch.branch_id,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
-        address: leg.end_address,
+        address: leg.end_address, // Use address from Google for consistency
         latitude: lat,
         longitude: lng,
         distance_km: Math.round((leg.distance?.value || 0) / 1000 * 10) / 10,
@@ -198,6 +252,7 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Add Destination
     if (destinationBranch) {
       const lastLeg = legs[legs.length - 1];
       totalDistance += (lastLeg.distance?.value || 0) / 1000;
@@ -238,6 +293,7 @@ Deno.serve(async (req) => {
         branch_name: destinationBranch.branch_name
       });
     } else {
+      // If destination was just a string location, we add the last leg stats
       const lastLeg = legs[legs.length - 1];
       totalDistance += (lastLeg.distance?.value || 0) / 1000;
       totalDuration += (lastLeg.duration?.value || 0) / 60;
