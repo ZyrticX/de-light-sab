@@ -582,6 +582,18 @@ export default function RoutePlanning() {
                   </Button>
                   <Button
                     size="sm"
+                    variant="outline"
+                    className="bg-blue-50 text-blue-600 hover:bg-blue-100 border-blue-200"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingRoute(route);
+                      setShowForm(true);
+                    }}
+                  >
+                    <Edit className="w-3 h-3" />
+                  </Button>
+                  <Button
+                    size="sm"
                     variant="destructive"
                     onClick={(e) => {
                       e.stopPropagation();
