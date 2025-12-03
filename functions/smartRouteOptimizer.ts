@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
 
     const apiKey = Deno.env.get("GOOGLE_DIRECTIONS_API_KEY") || Deno.env.get("GOOGLE_ROUTE_OPTIMIZATION_API_KEY");
     if (!apiKey) {
-      return new Response(JSON.stringify({ error: "חסר מפתח API של גוגל (GOOGLE_DIRECTIONS_API_KEY)" }), { status: 500 });
+      return new Response(JSON.stringify({ error: "חסר מפתח API של גוגל" }), { status: 500 });
     }
 
     if (!driver_id) {
@@ -69,43 +69,66 @@ Deno.serve(async (req) => {
       }
     }
 
-    // 3. Geocoding Helper
-    const geocodeAddress = async (query, id) => {
+    // 3. Strict Geocoding with City Validation
+    const geocodeAddressStrict = async (query, expectedCity, id) => {
       if (!query) return null;
       try {
-        const geoUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query + ', Israel')}&key=${apiKey}&language=he`;
-        const geoRes = await fetch(geoUrl);
-        const geoData = await geoRes.json();
+        // Use Text Search for better fuzzy matching with establishment names
+        const textSearchUrl = `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(query)}&region=IL&language=he&key=${apiKey}`;
+        const res = await fetch(textSearchUrl);
+        const data = await res.json();
 
-        if (geoData.status === 'OK' && geoData.results?.length > 0) {
-          const loc = geoData.results[0].geometry.location;
-          return { id, lat: loc.lat, lng: loc.lng, formatted: geoData.results[0].formatted_address };
+        if (data.status === 'OK' && data.results?.length > 0) {
+          // Filter results to find one that matches the city
+          const validResult = data.results.find(place => {
+            if (!expectedCity) return true; // No city validation needed for arbitrary locations
+            return place.formatted_address.includes(expectedCity);
+          });
+
+          if (validResult) {
+            const loc = validResult.geometry.location;
+            return { 
+              id, 
+              lat: loc.lat, 
+              lng: loc.lng, 
+              formatted: validResult.formatted_address,
+              status: 'VALID'
+            };
+          } else {
+            console.warn(`Geocode rejected for ${id}: Expected city ${expectedCity} not found in results`);
+            return { id, status: 'REJECTED_CITY_MISMATCH' };
+          }
         }
       } catch (e) {
         console.error(`Geocoding error for ${id || query}:`, e);
       }
-      return null;
+      return { id, status: 'FAILED' };
     };
 
-    // 4. Run Geocoding (Origin, Destination, Branches)
+    // Simple geocode for Origin/Dest (no strict city check unless part of query)
+    const geocodeSimple = async (query, id) => {
+       return geocodeAddressStrict(query, null, id);
+    };
+
+    // 4. Run Geocoding
     const originStr = origin_location || "תל אביב";
-    // If no destination provided, we'll pick the last branch later. If provided, geocode it.
     const destStr = destination_location; 
 
     const tasks = [];
     
     // Geocode Origin
-    tasks.push(geocodeAddress(originStr, "ORIGIN").then(res => ({ type: "ORIGIN", res })));
+    tasks.push(geocodeSimple(originStr, "ORIGIN").then(res => ({ type: "ORIGIN", res })));
     
     // Geocode Destination if exists
     if (destStr) {
-      tasks.push(geocodeAddress(destStr, "DESTINATION").then(res => ({ type: "DESTINATION", res })));
+      tasks.push(geocodeSimple(destStr, "DESTINATION").then(res => ({ type: "DESTINATION", res })));
     }
 
-    // Geocode Branches
+    // Geocode Branches - STRICT
     branchesData.forEach(b => {
-      const query = b.address && b.city ? `${b.address}, ${b.city}` : (b.address || b.city);
-      tasks.push(geocodeAddress(query, b.original_id).then(res => ({ type: "BRANCH", res, branch: b })));
+      // Query format: Name + Address + City + Israel
+      const queryParts = [b.branch_name, b.address, b.city, "Israel"].filter(Boolean).join(", ");
+      tasks.push(geocodeAddressStrict(queryParts, b.city, b.original_id).then(res => ({ type: "BRANCH", res, branch: b })));
     });
 
     const results = await Promise.all(tasks);
@@ -114,34 +137,37 @@ Deno.serve(async (req) => {
     let destCoords = null;
     const validBranches = [];
     const locationsMap = {};
+    const rejectedBranches = [];
 
     results.forEach(item => {
-      if (!item.res) {
+      const res = item.res;
+      if (!res || res.status !== 'VALID') {
         if (item.type === "BRANCH") {
-          console.warn(`Skipping branch ${item.branch.original_id} - Geocoding failed`);
+          rejectedBranches.push(item.branch.branch_name);
         }
         return;
       }
 
-      if (item.type === "ORIGIN") originCoords = item.res;
-      if (item.type === "DESTINATION") destCoords = item.res;
+      if (item.type === "ORIGIN") originCoords = res;
+      if (item.type === "DESTINATION") destCoords = res;
       if (item.type === "BRANCH") {
         validBranches.push(item.branch);
-        locationsMap[item.branch.original_id] = item.res;
+        locationsMap[item.branch.original_id] = res;
       }
     });
 
-    console.log("Successfully geocoded count:", validBranches.length);
+    console.log(`Geocoding Summary: Total=${branchesData.length}, Valid=${validBranches.length}, Rejected=${rejectedBranches.length}`);
+    if (rejectedBranches.length > 0) console.log("Rejected branches:", rejectedBranches);
 
     if (!originCoords) {
-      // Fallback if origin geocode failed - try to use string directly or fail? 
-      // User demanded "using ONLY lat/lng". If origin fails, we can't guarantee that.
-      // But we can default to "Tel Aviv" coords if original string was just "Tel Aviv"
       originCoords = { lat: 32.0853, lng: 34.7818 }; // Tel Aviv fallback
     }
 
     if (validBranches.length < 1) {
-       return new Response(JSON.stringify({ error: "לא הצלחנו לזהות מיקומים עבור הסניפים שנבחרו" }), { status: 400 });
+       return new Response(JSON.stringify({ 
+         error: "לא נמצאו סניפים עם כתובת תקינה לאחר אימות",
+         details: `נכשלו: ${rejectedBranches.join(", ")}`
+       }), { status: 400 });
     }
 
     // 5. Determine Waypoints and Destination
@@ -150,25 +176,22 @@ Deno.serve(async (req) => {
     let finalDestinationBranch = null;
 
     if (destCoords) {
-      // Explicit destination provided
       intermediateWaypoints = [...validBranches];
       finalDestination = destCoords;
     } else {
-      // Take last branch as destination
       finalDestinationBranch = validBranches[validBranches.length - 1];
       finalDestination = locationsMap[finalDestinationBranch.original_id];
       intermediateWaypoints = validBranches.slice(0, -1);
     }
 
-    if (intermediateWaypoints.length > 23) { // Google limit is 25 total points (Origin + Dest + 23 Waypoints)
+    if (intermediateWaypoints.length > 23) {
        return new Response(JSON.stringify({ error: "מספר הנקודות חורג מהמגבלה של גוגל (25 נקודות)" }), { status: 400 });
     }
 
-    // 6. Build Directions URL
+    // 6. Build Directions URL (ONLY COORDINATES)
     const originParam = `${originCoords.lat},${originCoords.lng}`;
     const destParam = `${finalDestination.lat},${finalDestination.lng}`;
     
-    // Ensure waypoints are just "lat,lng"
     const waypointsParams = intermediateWaypoints.map(b => {
       const loc = locationsMap[b.original_id];
       return `${loc.lat},${loc.lng}`;
@@ -181,7 +204,6 @@ Deno.serve(async (req) => {
     const googleData = await googleRes.json();
 
     if (googleData.status !== "OK") {
-      console.error("Google API Error:", googleData);
       return new Response(JSON.stringify({ 
         error: "Google Maps API Error", 
         details: googleData.error_message || googleData.status 
@@ -190,9 +212,9 @@ Deno.serve(async (req) => {
 
     const route = googleData.routes[0];
     const legs = route.legs;
-    const waypointOrder = route.waypoint_order;
+    const waypointOrder = route.waypoint_order; // Optimized order of intermediate waypoints
 
-    console.log("Waypoint order:", waypointOrder);
+    console.log("Optimized Waypoint Order:", waypointOrder);
 
     // 8. Reconstruct Optimized Stops
     const optimizedStops = [];
@@ -201,11 +223,14 @@ Deno.serve(async (req) => {
     let totalBoxes = 0;
     const mapStops = [];
 
-    // Process intermediate waypoints based on waypoint_order
+    // The legs array corresponds to the sequence: Origin -> Waypoint[order[0]] -> Waypoint[order[1]] ... -> Dest
+    // Google Directions returns legs count = waypoints + 1
+    
+    // Map intermediate waypoints
     for (let i = 0; i < waypointOrder.length; i++) {
       const originalIndex = waypointOrder[i];
       const branch = intermediateWaypoints[originalIndex];
-      const leg = legs[i]; // leg[i] goes FROM previous point TO this waypoint
+      const leg = legs[i]; // Leg from previous point to this waypoint
 
       const distVal = (leg.distance?.value || 0) / 1000;
       const durVal = (leg.duration?.value || 0) / 60;
@@ -214,7 +239,6 @@ Deno.serve(async (req) => {
       totalDuration += durVal;
       totalBoxes += (branch.boxes_planned || 0);
 
-      // The leg ends at this waypoint
       const loc = locationsMap[branch.original_id];
 
       optimizedStops.push({
@@ -223,7 +247,7 @@ Deno.serve(async (req) => {
         branch_id: branch.branch_id,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
-        address: leg.end_address, // Google's formatted address
+        address: leg.end_address, 
         latitude: loc.lat,
         longitude: loc.lng,
         distance_km: Math.round(distVal * 10) / 10,
@@ -246,8 +270,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Process Destination
-    // The last leg goes from the last waypoint (or origin) to the destination
+    // Map Destination
     const lastLeg = legs[legs.length - 1];
     const lastDist = (lastLeg.distance?.value || 0) / 1000;
     const lastDur = (lastLeg.duration?.value || 0) / 60;
@@ -256,7 +279,6 @@ Deno.serve(async (req) => {
     totalDuration += lastDur;
 
     if (finalDestinationBranch) {
-      // Destination is a customer stop
       totalBoxes += (finalDestinationBranch.boxes_planned || 0);
       const loc = locationsMap[finalDestinationBranch.original_id];
       const stopNum = optimizedStops.length + 1;
@@ -288,9 +310,6 @@ Deno.serve(async (req) => {
         customer_name: finalDestinationBranch.customer_name,
         branch_name: finalDestinationBranch.branch_name
       });
-    } else {
-      // Destination is just a location (e.g. "End at Tel Aviv"), not a delivery stop
-      // We don't add it to "optimizedStops" as a delivery, but stats are counted.
     }
 
     // 9. Save Route
@@ -316,8 +335,8 @@ Deno.serve(async (req) => {
       route_id: newRoute.id,
       overview_polyline: route.overview_polyline?.points || "",
       stops: mapStops,
-      center_lat: mapStops.length > 0 ? mapStops[0].latitude : (originCoords.lat),
-      center_lng: mapStops.length > 0 ? mapStops[0].longitude : (originCoords.lng),
+      center_lat: mapStops.length > 0 ? mapStops[0].latitude : originCoords.lat,
+      center_lng: mapStops.length > 0 ? mapStops[0].longitude : originCoords.lng,
       zoom_level: 10
     });
 
