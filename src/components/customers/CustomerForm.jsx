@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { X, Plus, Trash2, Search } from 'lucide-react';
+import CityAutocomplete from '../common/CityAutocomplete';
 
 export default function CustomerForm({ customer, onClose }) {
   const [formData, setFormData] = useState(customer || {
@@ -167,9 +168,10 @@ export default function CustomerForm({ customer, onClose }) {
 
               <div className="space-y-2">
                 <Label>עיר</Label>
-                <Input
+                <CityAutocomplete
                   value={formData.city}
-                  onChange={(e) => setFormData({...formData, city: e.target.value})}
+                  onChange={(value) => setFormData({...formData, city: value})}
+                  placeholder="הקלד שם עיר..."
                 />
               </div>
 
@@ -295,9 +297,10 @@ export default function CustomerForm({ customer, onClose }) {
 
                         <div className="space-y-2">
                           <Label className="text-sm">עיר</Label>
-                          <Input
+                          <CityAutocomplete
                             value={branch.city}
-                            onChange={(e) => updateBranch(index, 'city', e.target.value)}
+                            onChange={(value) => updateBranch(index, 'city', value)}
+                            placeholder="הקלד שם עיר..."
                           />
                         </div>
 
