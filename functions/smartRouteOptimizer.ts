@@ -72,7 +72,9 @@ Deno.serve(async (req) => {
           city: branch.city,
           phone: branch.phone || customer.phone,
           region: branch.region || customer.region || "לא ידוע",
-          original_id: item.branch_id
+          original_id: item.branch_id,
+          items: item.items || [],
+          order_id: item.order_id
         });
       }
     }
@@ -274,6 +276,8 @@ Deno.serve(async (req) => {
         latitude: loc.lat,
         longitude: loc.lng,
         boxes_planned: boxes,
+        items: branch.items || [],
+        order_id: branch.order_id,
         status: "ממתין",
         estimated_arrival: visit.startTime ? new Date(visit.startTime).toLocaleTimeString('he-IL', {hour: '2-digit', minute:'2-digit'}) : "",
         _uid: Math.random().toString(36).substr(2, 9)

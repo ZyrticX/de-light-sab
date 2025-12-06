@@ -15,7 +15,8 @@ export default function SmartVRPButton({
   destinationLocation,
   selectedDate,
   selectedBranches,
-  branchBoxQuantities
+  branchBoxQuantities,
+  ordersData = {}
 }) {
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState(null);
@@ -70,7 +71,9 @@ export default function SmartVRPButton({
 
     const selectedBranchesWithBoxes = selectedBranches.map(branchId => ({
       branch_id: branchId,
-      boxes_planned: (branchBoxQuantities && branchBoxQuantities[branchId]) || 0
+      boxes_planned: (branchBoxQuantities && branchBoxQuantities[branchId]) || 0,
+      items: ordersData[branchId]?.items || [],
+      order_id: ordersData[branchId]?.order_id
     }));
 
     const payload = {
