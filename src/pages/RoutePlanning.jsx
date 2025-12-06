@@ -463,7 +463,6 @@ export default function RoutePlanning() {
                 selectedDate={selectedDate}
                 selectedBranches={selectedBranches}
                 branchBoxQuantities={branchBoxQuantities}
-                ordersData={ordersData}
               />
             </div>
           </div>
