@@ -388,12 +388,13 @@ export default function RoutePlanning() {
                          </div>
                        </div>
                        {selectedBranches.includes(branch.id) && !branch.isOccupied && (
-                         <div className="w-24 flex items-center gap-1">
+                         <div className="w-28 flex items-center gap-1">
                             <span className="text-xs text-slate-500">קרטונים:</span>
                             <Input
                               type="number"
                               min="0"
-                              className="h-8 text-center"
+                              max="9999"
+                              className="h-8 text-center w-16"
                               value={branchBoxQuantities[branch.id] || ''}
                               onChange={(e) => setBranchBoxQuantities({
                                 ...branchBoxQuantities,
