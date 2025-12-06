@@ -460,7 +460,24 @@ export default function Reports() {
                                               <span className="text-gray-500 text-xs mr-1">({stop.branch_name})</span>
                                             </td>
                                             <td className="p-2 text-gray-600">{stop.address}</td>
-                                            <td className="p-2 text-center font-bold">{stop.boxes_planned}</td>
+                                            <td className="p-2">
+                                              {stop.items && stop.items.length > 0 ? (
+                                                <div className="text-xs space-y-1">
+                                                  {stop.items.map((item, idx) => (
+                                                    <div key={idx} className="flex justify-between gap-2">
+                                                      <span className="text-gray-600">{item.product_name}:</span>
+                                                      <span className="font-medium">{item.quantity} {item.unit}</span>
+                                                    </div>
+                                                  ))}
+                                                  <div className="pt-1 border-t border-orange-100 flex justify-between font-bold">
+                                                    <span>סה״כ:</span>
+                                                    <span>{stop.boxes_planned}</span>
+                                                  </div>
+                                                </div>
+                                              ) : (
+                                                <div className="text-center font-bold">{stop.boxes_planned}</div>
+                                              )}
+                                            </td>
                                             <td className="p-2 text-center">
                                               <span className={`px-2 py-0.5 rounded-full text-xs ${
                                                 stop.status === 'נמסר' ? 'bg-green-100 text-green-700' :
