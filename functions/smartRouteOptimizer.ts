@@ -72,7 +72,9 @@ Deno.serve(async (req) => {
           city: branch.city,
           phone: branch.phone || customer.phone,
           region: branch.region || customer.region || "לא ידוע",
-          original_id: item.branch_id
+          original_id: item.branch_id,
+          items: item.items || [],
+          order_id: item.order_id
         });
       }
     }
