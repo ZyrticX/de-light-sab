@@ -72,9 +72,7 @@ Deno.serve(async (req) => {
           city: branch.city,
           phone: branch.phone || customer.phone,
           region: branch.region || customer.region || "לא ידוע",
-          original_id: item.branch_id,
-          items: item.items || [],
-          order_id: item.order_id
+          original_id: item.branch_id
         });
       }
     }
@@ -269,15 +267,13 @@ Deno.serve(async (req) => {
         branch_id: branch.branch_id,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
-        address: branch.address,
+        address: branch.address, // Use our known formatted address or from geocode
         city: branch.city,
         region: branch.region,
         phone: branch.phone,
         latitude: loc.lat,
         longitude: loc.lng,
         boxes_planned: boxes,
-        items: branch.items || [],
-        order_id: branch.order_id,
         status: "ממתין",
         estimated_arrival: visit.startTime ? new Date(visit.startTime).toLocaleTimeString('he-IL', {hour: '2-digit', minute:'2-digit'}) : "",
         _uid: Math.random().toString(36).substr(2, 9)

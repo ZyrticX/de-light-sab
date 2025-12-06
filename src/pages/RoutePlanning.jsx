@@ -59,27 +59,16 @@ export default function RoutePlanning() {
     enabled: !!selectedDate
   });
 
-  const [ordersData, setOrdersData] = useState({});
-
-  // Effect to populate box quantities and items from orders
+  // Effect to populate box quantities from orders
   React.useEffect(() => {
     if (dailyOrders && dailyOrders.length > 0) {
       const orderQuantities = {};
-      const orderData = {};
       dailyOrders.forEach(order => {
-        if (order.branch_id) {
-          if (order.boxes_ordered) {
-            orderQuantities[order.branch_id] = order.boxes_ordered;
-          }
-          orderData[order.branch_id] = {
-            items: order.items || [],
-            boxes_ordered: order.boxes_ordered || 0,
-            order_id: order.id
-          };
+        if (order.branch_id && order.boxes_ordered) {
+          orderQuantities[order.branch_id] = order.boxes_ordered;
         }
       });
       setBranchBoxQuantities(prev => ({ ...prev, ...orderQuantities }));
-      setOrdersData(orderData);
     }
   }, [dailyOrders]);
 
@@ -119,20 +108,8 @@ export default function RoutePlanning() {
       toast.error('סניף זה כבר משויך למסלול פעיל');
       return;
     }
-    
-    const isCurrentlySelected = selectedBranches.includes(branchId);
-    
-    if (!isCurrentlySelected && ordersData[branchId]) {
-      // אם יש הזמנה קיימת, הזן אותה אוטומטית
-      setBranchBoxQuantities(prev => ({
-        ...prev,
-        [branchId]: ordersData[branchId].boxes_ordered
-      }));
-      toast.success('הזמנה קיימת הוזנה למסלול', { duration: 2000 });
-    }
-    
     setSelectedBranches(prev =>
-      isCurrentlySelected ? prev.filter(id => id !== branchId) : [...prev, branchId]
+      prev.includes(branchId) ? prev.filter(id => id !== branchId) : [...prev, branchId]
     );
   };
 
@@ -388,13 +365,12 @@ export default function RoutePlanning() {
                          </div>
                        </div>
                        {selectedBranches.includes(branch.id) && !branch.isOccupied && (
-                         <div className="w-28 flex items-center gap-1">
+                         <div className="w-24 flex items-center gap-1">
                             <span className="text-xs text-slate-500">קרטונים:</span>
                             <Input
                               type="number"
                               min="0"
-                              max="9999"
-                              className="h-8 text-center w-16"
+                              className="h-8 text-center"
                               value={branchBoxQuantities[branch.id] || ''}
                               onChange={(e) => setBranchBoxQuantities({
                                 ...branchBoxQuantities,
@@ -463,7 +439,6 @@ export default function RoutePlanning() {
                 selectedDate={selectedDate}
                 selectedBranches={selectedBranches}
                 branchBoxQuantities={branchBoxQuantities}
-                ordersData={ordersData}
               />
             </div>
           </div>
@@ -698,35 +673,9 @@ export default function RoutePlanning() {
                           </div>
                           <div className="flex-1">
                             <div className="flex justify-between items-start">
-                              <div className="flex-1">
+                              <div>
                                 <p className="font-medium">{stop.customer_name}</p>
                                 <p className="text-sm text-gray-500">{stop.address}</p>
-
-                                {/* פירוט מוצרים */}
-                                {stop.items && stop.items.length > 0 && (
-                                  <div className="mt-2 p-2 bg-blue-50 rounded border border-blue-100">
-                                    <p className="text-xs font-semibold text-blue-700 mb-1">פירוט מוצרים:</p>
-                                    <div className="space-y-1">
-                                      {stop.items.map((item, idx) => (
-                                        <div key={idx} className="flex justify-between text-xs">
-                                          <span className="text-gray-700">{item.product_name}</span>
-                                          <span className="font-medium">{item.quantity} {item.unit}</span>
-                                        </div>
-                                      ))}
-                                      <div className="pt-1 border-t border-blue-200 flex justify-between text-xs font-bold text-blue-900">
-                                        <span>סה״כ קרטונים:</span>
-                                        <span>{stop.boxes_planned}</span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                )}
-
-                                {(!stop.items || stop.items.length === 0) && stop.boxes_planned && (
-                                  <p className="text-xs text-gray-400 mt-1">
-                                    📦 {stop.boxes_planned} קרטונים
-                                  </p>
-                                )}
-
                                 {stop.estimated_arrival && (
                                   <p className="text-xs text-gray-400 mt-1">
                                     <Clock className="w-3 h-3 inline ml-1" />
