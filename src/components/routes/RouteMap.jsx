@@ -267,13 +267,64 @@ export default function RouteMap({ route }) {
           </div>
         )}
         
-        <div style={{ height: '500px', width: '100%', borderRadius: '8px', overflow: 'hidden', backgroundColor: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div className="text-center text-gray-500">
-            <MapPin className="w-12 h-12 mx-auto mb-2 text-gray-400" />
-            <p className="font-medium">מפה תוחזר בהמשך</p>
-            <p className="text-sm text-gray-400">זמנית המפה מבוטלת למניעת שגיאות</p>
-          </div>
-        </div>
+        <MapContainer
+          center={center}
+          zoom={zoom}
+          style={{ height: '500px', width: '100%', borderRadius: '8px', overflow: 'hidden' }}
+        >
+          <MapCenter center={center} zoom={zoom} />
+          <TileLayer
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          />
+
+          {/* Start Flag */}
+          {stopsWithCoords.length > 0 && (
+            <Marker position={[stopsWithCoords[0].latitude, stopsWithCoords[0].longitude]} icon={createStartFlagIcon()}>
+              <Popup>
+                <strong>נקודת יציאה</strong><br />
+                {route.loading_point || 'התחלה'}
+              </Popup>
+            </Marker>
+          )}
+
+          {/* Stop Markers */}
+          {stopsWithCoords.map((stop, idx) => (
+            <Marker 
+              key={idx} 
+              position={[stop.latitude, stop.longitude]}
+              icon={createNumberIcon(stop.stop_number)}
+            >
+              <Popup>
+                <strong>תחנה {stop.stop_number}</strong><br />
+                {stop.customer_name} - {stop.branch_name}<br />
+                {stop.address}
+                {stop.boxes_planned && <><br />📦 {stop.boxes_planned} קרטונים</>}
+              </Popup>
+            </Marker>
+          ))}
+
+          {/* Route Lines */}
+          {uniqueSegments.length > 0 && uniqueSegments.map((segment, i) => (
+            <Polyline 
+              key={`unique-${i}`}
+              positions={segment}
+              color="#2563eb"
+              weight={4}
+              opacity={0.7}
+            />
+          ))}
+
+          {overlappingSegments.length > 0 && overlappingSegments.map((segment, i) => (
+            <Polyline 
+              key={`overlap-${i}`}
+              positions={segment}
+              color="#f97316"
+              weight={5}
+              opacity={0.85}
+            />
+          ))}
+        </MapContainer>
       </CardContent>
     </Card>
   );
