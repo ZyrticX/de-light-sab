@@ -123,13 +123,15 @@ export default function OrderForm({ order, onClose }) {
     }
     
     const totalAmount = newItems.reduce((sum, item) => sum + (item.total || 0), 0);
-    setFormData({ ...formData, items: newItems, total_amount: totalAmount });
+    const totalBoxes = newItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+    setFormData({ ...formData, items: newItems, total_amount: totalAmount, boxes_ordered: totalBoxes });
   };
 
   const removeItem = (index) => {
     const newItems = formData.items.filter((_, i) => i !== index);
     const totalAmount = newItems.reduce((sum, item) => sum + (item.total || 0), 0);
-    setFormData({ ...formData, items: newItems, total_amount: totalAmount });
+    const totalBoxes = newItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+    setFormData({ ...formData, items: newItems, total_amount: totalAmount, boxes_ordered: totalBoxes });
   };
 
   const handleSubmit = (e) => {
@@ -231,14 +233,13 @@ export default function OrderForm({ order, onClose }) {
               </div>
 
               <div className="space-y-2">
-                <Label>כמות קרטונים *</Label>
+                <Label>סה״כ קרטונים (מחושב אוטומטית)</Label>
                 <Input
                   type="number"
-                  required
-                  min="1"
                   value={formData.boxes_ordered}
-                  onChange={(e) => setFormData({...formData, boxes_ordered: parseFloat(e.target.value) || 0})}
-                  placeholder="הזן כמות קרטונים"
+                  disabled
+                  className="bg-gray-100 font-bold text-green-700"
+                  placeholder="0"
                 />
               </div>
 
