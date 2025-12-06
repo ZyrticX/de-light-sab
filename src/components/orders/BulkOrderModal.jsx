@@ -199,10 +199,8 @@ export default function BulkOrderModal({ onClose }) {
       }
       
       const totalAmount = items.reduce((sum, item) => sum + (item.total || 0), 0);
-      const totalBoxes = items.reduce((sum, item) => sum + (item.quantity || 0), 0);
       newOrders[orderIndex].items = items;
       newOrders[orderIndex].total_amount = totalAmount;
-      newOrders[orderIndex].boxes_ordered = totalBoxes;
       return newOrders;
     });
   };
@@ -212,10 +210,8 @@ export default function BulkOrderModal({ onClose }) {
       const newOrders = [...prev];
       const items = (newOrders[orderIndex].items || []).filter((_, i) => i !== itemIndex);
       const totalAmount = items.reduce((sum, item) => sum + (item.total || 0), 0);
-      const totalBoxes = items.reduce((sum, item) => sum + (item.quantity || 0), 0);
       newOrders[orderIndex].items = items;
       newOrders[orderIndex].total_amount = totalAmount;
-      newOrders[orderIndex].boxes_ordered = totalBoxes;
       return newOrders;
     });
   };
@@ -468,12 +464,14 @@ export default function BulkOrderModal({ onClose }) {
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-xs">סה״כ קרטונים (אוטומטי)</Label>
+                        <Label className="text-xs">כמות קרטונים *</Label>
                         <Input
                           type="number"
-                          value={order.boxes_ordered || 0}
-                          disabled
-                          className="bg-gray-100 font-bold text-green-700"
+                          min="0"
+                          value={order.boxes_ordered || ''}
+                          onChange={(e) => updateOrder(index, 'boxes_ordered', parseFloat(e.target.value) || 0)}
+                          placeholder="0"
+                          className={order.boxes_ordered > 0 ? 'border-green-300 bg-green-50' : ''}
                         />
                       </div>
                       <div className="space-y-1">

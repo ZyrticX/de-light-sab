@@ -152,6 +152,7 @@ export default function RoutePlanning() {
       return;
     }
 
+    // Sort stops by stop_number if available, otherwise use array order
     const sortedStops = [...route.stops].sort((a, b) => 
       (a.stop_number || 0) - (b.stop_number || 0)
     );
@@ -159,7 +160,7 @@ export default function RoutePlanning() {
     let message = `🚚 *סידור קו - ${route.route_name}*\n\n`;
     message += `📍 *נקודת יציאה:* ${route.loading_point?.replace(/_/g, ' ')}\n`;
     message += `⏰ *שעת יציאה:* ${route.start_time}\n`;
-    message += `📦 *סה״כ קרטונים:* ${route.boxes_loaded || 0}\n\n`;
+    message += `📦 *קרטונים:* ${route.boxes_loaded || 0}\n\n`;
     message += `*תחנות (${sortedStops.length}):*\n\n`;
     
     sortedStops.forEach((stop, index) => {
@@ -167,18 +168,7 @@ export default function RoutePlanning() {
       if (stop.branch_name) message += `   סניף: ${stop.branch_name}\n`;
       message += `   📍 ${stop.address}\n`;
       if (stop.phone) message += `   📞 ${stop.phone}\n`;
-      
-      // פירוט מוצרים אם קיימים
-      if (stop.items && stop.items.length > 0) {
-        message += `   📦 *פירוט מוצרים:*\n`;
-        stop.items.forEach(item => {
-          message += `      • ${item.product_name}: ${item.quantity} ${item.unit}\n`;
-        });
-        message += `   📦 *סה״כ קרטונים:* ${stop.boxes_planned}\n`;
-      } else if (stop.boxes_planned) {
-        message += `   📦 ${stop.boxes_planned} קרטונים\n`;
-      }
-      
+      if (stop.boxes_planned) message += `   📦 ${stop.boxes_planned} קרטונים\n`;
       if (stop.estimated_arrival) message += `   ⏰ ${stop.estimated_arrival}\n`;
       message += `\n`;
     });
