@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { ChevronDown, ChevronUp, Package, Store, Search, X, Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Package, Store, Search, X, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function BulkOrderModal({ onClose }) {
@@ -26,6 +26,11 @@ export default function BulkOrderModal({ onClose }) {
   const { data: customers = [] } = useQuery({
     queryKey: ['customers'],
     queryFn: () => base44.entities.Customer.list(),
+  });
+
+  const { data: products = [] } = useQuery({
+    queryKey: ['products'],
+    queryFn: () => base44.entities.Product.list(),
   });
 
   const { data: existingOrders = [] } = useQuery({
@@ -126,6 +131,7 @@ export default function BulkOrderModal({ onClose }) {
       branch_city: branch.branch_city,
       order_date: selectedDate,
       delivery_date: lastDate,
+      items: [],
       boxes_ordered: 0,
       box_weight: '3',
       total_amount: 0,
@@ -161,6 +167,55 @@ export default function BulkOrderModal({ onClose }) {
     setOrders(prev => prev.filter((_, i) => i !== index));
   };
 
+  const addItemToOrder = (orderIndex) => {
+    setOrders(prev => {
+      const newOrders = [...prev];
+      newOrders[orderIndex].items = [
+        ...(newOrders[orderIndex].items || []),
+        { product_id: '', product_name: '', quantity: 0, unit: 'קג', price: 0, total: 0 }
+      ];
+      return newOrders;
+    });
+  };
+
+  const updateOrderItem = (orderIndex, itemIndex, field, value) => {
+    setOrders(prev => {
+      const newOrders = [...prev];
+      const items = [...(newOrders[orderIndex].items || [])];
+      items[itemIndex][field] = value;
+      
+      if (field === 'product_id') {
+        const product = products.find(p => p.id === value);
+        if (product) {
+          items[itemIndex].product_name = product.name;
+          items[itemIndex].unit = product.unit;
+          items[itemIndex].price = product.price_per_unit;
+          items[itemIndex].total = (items[itemIndex].quantity || 0) * product.price_per_unit;
+        }
+      }
+      
+      if (field === 'quantity' || field === 'price') {
+        items[itemIndex].total = (items[itemIndex].quantity || 0) * (items[itemIndex].price || 0);
+      }
+      
+      const totalAmount = items.reduce((sum, item) => sum + (item.total || 0), 0);
+      newOrders[orderIndex].items = items;
+      newOrders[orderIndex].total_amount = totalAmount;
+      return newOrders;
+    });
+  };
+
+  const removeOrderItem = (orderIndex, itemIndex) => {
+    setOrders(prev => {
+      const newOrders = [...prev];
+      const items = (newOrders[orderIndex].items || []).filter((_, i) => i !== itemIndex);
+      const totalAmount = items.reduce((sum, item) => sum + (item.total || 0), 0);
+      newOrders[orderIndex].items = items;
+      newOrders[orderIndex].total_amount = totalAmount;
+      return newOrders;
+    });
+  };
+
   const bulkCreateMutation = useMutation({
     mutationFn: async (ordersData) => {
       // סינון הזמנות עם כמות > 0
@@ -170,19 +225,20 @@ export default function BulkOrderModal({ onClose }) {
       }
       
       return base44.entities.Order.bulkCreate(validOrders.map(o => ({
-        customer_id: o.customer_id,
-        customer_name: o.customer_name,
-        branch_id: o.branch_id,
-        branch_name: o.branch_name,
-        branch_address: o.branch_address,
-        branch_city: o.branch_city,
-        order_date: o.order_date,
-        delivery_date: o.delivery_date,
-        boxes_ordered: o.boxes_ordered,
-        box_weight: o.box_weight,
-        total_amount: o.total_amount,
-        status: o.status,
-        notes: o.notes
+      customer_id: o.customer_id,
+      customer_name: o.customer_name,
+      branch_id: o.branch_id,
+      branch_name: o.branch_name,
+      branch_address: o.branch_address,
+      branch_city: o.branch_city,
+      order_date: o.order_date,
+      delivery_date: o.delivery_date,
+      items: o.items || [],
+      boxes_ordered: o.boxes_ordered,
+      box_weight: o.box_weight,
+      total_amount: o.total_amount,
+      status: o.status,
+      notes: o.notes
       })));
     },
     onSuccess: (data) => {
@@ -398,7 +454,7 @@ export default function BulkOrderModal({ onClose }) {
                       </Button>
                     </div>
 
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
                       <div className="space-y-1">
                         <Label className="text-xs">תאריך משלוח</Label>
                         <Input
@@ -441,6 +497,91 @@ export default function BulkOrderModal({ onClose }) {
                           placeholder="הערות..."
                         />
                       </div>
+                    </div>
+
+                    {/* פריטים בהזמנה */}
+                    <div className="border-t pt-3 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <Label className="text-xs font-semibold">פריטים</Label>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => addItemToOrder(index)}
+                          className="h-7 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                        >
+                          <Plus className="w-3 h-3 ml-1" />
+                          הוסף מוצר
+                        </Button>
+                      </div>
+
+                      {order.items?.map((item, itemIdx) => (
+                        <div key={itemIdx} className="grid grid-cols-12 gap-1 items-end bg-white p-2 rounded border">
+                          <div className="col-span-4">
+                            <Select
+                              value={item.product_id}
+                              onValueChange={(value) => updateOrderItem(index, itemIdx, 'product_id', value)}
+                            >
+                              <SelectTrigger className="h-8 text-xs">
+                                <SelectValue placeholder="מוצר" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {products.map(p => (
+                                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="col-span-2">
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.1"
+                              className="h-8 text-xs"
+                              placeholder="כמות"
+                              value={item.quantity}
+                              onChange={(e) => updateOrderItem(index, itemIdx, 'quantity', parseFloat(e.target.value) || 0)}
+                            />
+                          </div>
+                          <div className="col-span-2">
+                            <Input className="h-8 text-xs bg-gray-50" value={item.unit} disabled />
+                          </div>
+                          <div className="col-span-2">
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.1"
+                              className="h-8 text-xs"
+                              placeholder="מחיר"
+                              value={item.price}
+                              onChange={(e) => updateOrderItem(index, itemIdx, 'price', parseFloat(e.target.value) || 0)}
+                            />
+                          </div>
+                          <div className="col-span-1 text-center text-xs font-bold">
+                            ₪{item.total?.toFixed(0) || '0'}
+                          </div>
+                          <div className="col-span-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 w-8 p-0 text-red-600 hover:bg-red-50"
+                              onClick={() => removeOrderItem(index, itemIdx)}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+
+                      {order.items?.length > 0 && (
+                        <div className="flex justify-end pt-2 border-t">
+                          <div className="text-left">
+                            <div className="text-xs text-gray-500">סה״כ:</div>
+                            <div className="text-lg font-bold text-green-600">₪{order.total_amount?.toFixed(2) || '0.00'}</div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
