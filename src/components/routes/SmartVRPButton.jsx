@@ -53,7 +53,7 @@ export default function SmartVRPButton({
     }
   });
 
-  const handleOptimize = () => {
+  const handleOptimize = async () => {
     // Validate inputs
     if (!driverId) {
       toast.error('יש לבחור נהג');
@@ -81,13 +81,36 @@ export default function SmartVRPButton({
       selected_branches_with_boxes: selectedBranchesWithBoxes
     };
 
-    console.log("Handling optimization...", payload);
+    console.log("🚀 Calling smartRouteOptimizer with payload:", payload);
 
     const toastId = toast.loading('מתחיל אופטימיזציה...');
 
-    optimizeMutation.mutate(payload, {
-      onSettled: () => toast.dismiss(toastId)
-    });
+    try {
+      const response = await base44.functions.invoke('smartRouteOptimizer', payload);
+      toast.dismiss(toastId);
+
+      const data = response.data;
+      console.log("✅ Smart VRP Response:", data);
+
+      if (data.success) {
+        setResult({
+          ...data.summary,
+          stops: (data.route?.stops || []).map(s => ({ ...s, _uid: Math.random().toString(36).substr(2, 9) })),
+          _uid: Math.random().toString(36).substr(2, 9)
+        });
+        setOpen(true);
+        toast.success('המסלול החכם נוצר בהצלחה!');
+      } else {
+        const errorMsg = data.details || data.error || 'שגיאה באופטימיזציה';
+        console.error('❌ Smart VRP Error Response:', data);
+        toast.error('שגיאה: ' + errorMsg, { duration: 10000 });
+      }
+    } catch (error) {
+      toast.dismiss(toastId);
+      const errorDetails = error.response?.data?.details || error.response?.data?.error || error.message;
+      console.error('❌ Smart VRP Error:', error.response?.data || error);
+      toast.error('שגיאה: ' + errorDetails, { duration: 10000 });
+    }
   };
 
   const handleStopOrderChange = (index, newOrder) => {
@@ -147,20 +170,10 @@ export default function SmartVRPButton({
     <>
       <Button
         onClick={handleOptimize}
-        disabled={optimizeMutation.isPending}
         className="w-full bg-gradient-to-r from-green-600 to-teal-600 hover:from-green-700 hover:to-teal-700 text-white font-bold shadow-md"
       >
-        {optimizeMutation.isPending ? (
-          <>
-            <Loader2 className="w-5 h-5 ml-2 animate-spin" />
-            מעבד אופטימיזציה...
-          </>
-        ) : (
-          <>
-            <Brain className="w-5 h-5 ml-2" />
-            אופטימיזציה חכמה (Smart VRP)
-          </>
-        )}
+        <Brain className="w-5 h-5 ml-2" />
+        אופטימיזציה חכמה (Smart VRP)
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
