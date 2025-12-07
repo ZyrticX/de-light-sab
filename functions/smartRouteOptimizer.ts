@@ -28,11 +28,51 @@ Deno.serve(async (req) => {
     } = await req.json();
 
     // --- Configuration & Secrets ---
+    const serviceAccountKey = Deno.env.get("GOOGLE_CLOUD_SERVICE_ACCOUNT_KEY");
     const apiKey = Deno.env.get("GOOGLE_ROUTE_OPTIMIZATION_API_KEY") || Deno.env.get("GOOGLE_DIRECTIONS_API_KEY");
     const projectId = Deno.env.get("GOOGLE_CLOUD_PROJECT_ID");
 
+    if (!serviceAccountKey) return new Response(JSON.stringify({ error: "חסר Service Account Key" }), { status: 500 });
     if (!apiKey) return new Response(JSON.stringify({ error: "חסר מפתח API (GOOGLE_ROUTE_OPTIMIZATION_API_KEY)" }), { status: 500 });
     if (!projectId) return new Response(JSON.stringify({ error: "חסר מזהה פרויקט (GOOGLE_CLOUD_PROJECT_ID)" }), { status: 500 });
+
+    // --- Get OAuth2 Access Token ---
+    let accessToken;
+    try {
+      const serviceAccount = JSON.parse(serviceAccountKey);
+      const jwtHeader = btoa(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+      const now = Math.floor(Date.now() / 1000);
+      const jwtPayload = btoa(JSON.stringify({
+        iss: serviceAccount.client_email,
+        scope: "https://www.googleapis.com/auth/cloud-platform",
+        aud: "https://oauth2.googleapis.com/token",
+        exp: now + 3600,
+        iat: now
+      }));
+
+      const signatureInput = `${jwtHeader}.${jwtPayload}`;
+      const privateKey = await crypto.subtle.importKey(
+        "pkcs8",
+        new TextEncoder().encode(serviceAccount.private_key),
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+      const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, new TextEncoder().encode(signatureInput));
+      const jwt = `${signatureInput}.${btoa(String.fromCharCode(...new Uint8Array(signature)))}`;
+
+      const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`
+      });
+      const tokenData = await tokenRes.json();
+      if (!tokenData.access_token) throw new Error("Failed to get access token");
+      accessToken = tokenData.access_token;
+    } catch (e) {
+      console.error("OAuth Error:", e);
+      return new Response(JSON.stringify({ error: "שגיאה ב-OAuth authentication", details: e.message }), { status: 500 });
+    }
 
     if (!driver_id) return new Response(JSON.stringify({ error: "לא נבחר נהג" }), { status: 400 });
     if (!selected_branches_with_boxes || selected_branches_with_boxes.length < 2) {
@@ -211,12 +251,15 @@ Deno.serve(async (req) => {
     };
 
     // --- 5. Call optimizeTours API ---
-    const fleetUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours?key=${apiKey}`;
+    const fleetUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours`;
     
     console.log("Calling Google Fleet Routing...");
     const fleetRes = await fetch(fleetUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { 
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${accessToken}`
+      },
       body: JSON.stringify(payload)
     });
 
