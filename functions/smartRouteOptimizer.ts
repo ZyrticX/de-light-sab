@@ -288,11 +288,11 @@ Deno.serve(async (req) => {
       model: {
         shipments: shipments,
         vehicles: [vehicle],
-        globalStartTime: new Date().toISOString(), // Starts now/today
-        globalEndTime: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() // +24h
+        globalStartTime: new Date().toISOString(),
+        globalEndTime: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
       },
-      populatePolylines: true, // We want the route line
-      searchMode: "CONSUME_ALL_AVAILABLE_TIME" // Or RETURN_FAST
+      populatePolylines: true,
+      searchMode: "CONSUME_ALL_AVAILABLE_TIME"
     };
 
     // --- 5. Call optimizeTours API ---
