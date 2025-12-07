@@ -235,8 +235,12 @@ Deno.serve(async (req) => {
     // Define Vehicle
     const maxWorkingHours = 14;
     const travelDurationLimitSeconds = maxWorkingHours * 3600; // Convert hours to seconds
+    const formattedDuration = `${travelDurationLimitSeconds}s`; // MUST be string format
+    
+    console.log("DEBUG fleet duration:", travelDurationLimitSeconds, formattedDuration);
     
     const vehicle = {
+      label: "vehicle-1",
       startLocation: {
         latitude: originRes.lat,
         longitude: originRes.lng
@@ -245,7 +249,7 @@ Deno.serve(async (req) => {
         latitude: originRes.lat,
         longitude: originRes.lng
       },
-      travelDurationLimit: `${travelDurationLimitSeconds}s`, // 14 hours = 50400s
+      travelDurationLimit: formattedDuration, // 14 hours = 50400s (STRING format)
       costPerKilometer: 1.0,
       loadLimits: {
         "boxes": { "maxLoad": "200" } // Load limit constraint
