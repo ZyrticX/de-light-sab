@@ -257,10 +257,17 @@ Deno.serve(async (req) => {
     };
 
     // Define Shipments
-    const shipments = validBranches.map(b => {
+    const shipments = validBranches.map((b, index) => {
       const loc = locationMap[b.original_id];
+      
+      // Ensure we have valid coordinates
+      if (!loc || typeof loc.lat !== 'number' || typeof loc.lng !== 'number') {
+        console.error(`Invalid location for branch ${b.original_id}:`, loc);
+        throw new Error(`Missing coordinates for ${b.customer_name} - ${b.branch_name}`);
+      }
+      
       return {
-        label: b.original_id, // Use original ID as label to map back
+        label: b.original_id || `stop-${index + 1}`, // Use original ID as label to map back
         deliveries: [{
           arrivalLocation: {
             latitude: loc.lat,
@@ -291,6 +298,8 @@ Deno.serve(async (req) => {
     const fleetUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours`;
     
     console.log("Calling Google Fleet Routing...");
+    console.log("DEBUG Fleet Model:", JSON.stringify(payload.model, null, 2));
+    
     let fleetRes, fleetData;
     try {
       fleetRes = await fetch(fleetUrl, {
