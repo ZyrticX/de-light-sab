@@ -233,6 +233,9 @@ Deno.serve(async (req) => {
     // --- 4. Prepare Fleet Routing Request ---
     
     // Define Vehicle
+    const maxWorkingHours = 14;
+    const travelDurationLimitSeconds = maxWorkingHours * 3600; // Convert hours to seconds
+    
     const vehicle = {
       startLocation: {
         latitude: originRes.lat,
@@ -242,7 +245,7 @@ Deno.serve(async (req) => {
         latitude: originRes.lat,
         longitude: originRes.lng
       },
-      travelDurationLimit: "50400s", // 14 hours
+      travelDurationLimit: `${travelDurationLimitSeconds}s`, // 14 hours = 50400s
       costPerKilometer: 1.0,
       loadLimits: {
         "boxes": { "maxLoad": "200" } // Load limit constraint
