@@ -17,25 +17,57 @@ Deno.serve(async (req) => {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+      return new Response(JSON.stringify({ error: "Unauthorized", details: "User not authenticated" }), { 
+        status: 401,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+
+    // Parse request body safely
+    let requestBody;
+    try {
+      requestBody = await req.json();
+    } catch (parseError) {
+      return new Response(JSON.stringify({ 
+        error: "שגיאה בפרסור הבקשה", 
+        details: parseError?.message || "Invalid JSON" 
+      }), { 
+        status: 400,
+        headers: { "Content-Type": "application/json" }
+      });
     }
 
     const {
       driver_id,
       origin_location,
-      destination_location, // Ignored for this logic (Start=End=Origin as requested)
+      destination_location, // Optional - defaults to origin
       selected_date,
       selected_branches_with_boxes,
-    } = await req.json();
+    } = requestBody;
 
     // --- Configuration & Secrets ---
     const serviceAccountKey = Deno.env.get("GOOGLE_CLOUD_SERVICE_ACCOUNT_KEY");
     const apiKey = Deno.env.get("GOOGLE_ROUTE_OPTIMIZATION_API_KEY") || Deno.env.get("GOOGLE_DIRECTIONS_API_KEY");
     const projectId = Deno.env.get("GOOGLE_CLOUD_PROJECT_ID");
 
-    if (!serviceAccountKey) return new Response(JSON.stringify({ error: "חסר Service Account Key" }), { status: 500 });
-    if (!apiKey) return new Response(JSON.stringify({ error: "חסר מפתח API (GOOGLE_ROUTE_OPTIMIZATION_API_KEY)" }), { status: 500 });
-    if (!projectId) return new Response(JSON.stringify({ error: "חסר מזהה פרויקט (GOOGLE_CLOUD_PROJECT_ID)" }), { status: 500 });
+    if (!serviceAccountKey) {
+      return new Response(JSON.stringify({ error: "חסר Service Account Key", details: "GOOGLE_CLOUD_SERVICE_ACCOUNT_KEY not configured" }), { 
+        status: 500,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (!apiKey) {
+      return new Response(JSON.stringify({ error: "חסר מפתח API", details: "GOOGLE_ROUTE_OPTIMIZATION_API_KEY or GOOGLE_DIRECTIONS_API_KEY not configured" }), { 
+        status: 500,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (!projectId) {
+      return new Response(JSON.stringify({ error: "חסר מזהה פרויקט", details: "GOOGLE_CLOUD_PROJECT_ID not configured" }), { 
+        status: 500,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
 
     // --- Get OAuth2 Access Token ---
     let accessToken;
@@ -52,12 +84,29 @@ Deno.serve(async (req) => {
       if (!accessToken) throw new Error("Failed to get access token");
     } catch (e) {
       console.error("OAuth Error:", e);
-      return new Response(JSON.stringify({ error: "שגיאה ב-OAuth authentication", details: e.message }), { status: 500 });
+      return new Response(JSON.stringify({ 
+        error: "שגיאה ב-OAuth authentication", 
+        details: e?.message || "Failed to authenticate with Google Cloud" 
+      }), { 
+        status: 500,
+        headers: { "Content-Type": "application/json" }
+      });
     }
 
-    if (!driver_id) return new Response(JSON.stringify({ error: "לא נבחר נהג" }), { status: 400 });
-    if (!selected_branches_with_boxes || selected_branches_with_boxes.length < 2) {
-      return new Response(JSON.stringify({ error: "יש לבחור לפחות 2 סניפים" }), { status: 400 });
+    if (!driver_id) {
+      return new Response(JSON.stringify({ error: "לא נבחר נהג", details: "driver_id is required" }), { 
+        status: 400,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (!selected_branches_with_boxes || !Array.isArray(selected_branches_with_boxes) || selected_branches_with_boxes.length < 2) {
+      return new Response(JSON.stringify({ 
+        error: "יש לבחור לפחות 2 סניפים", 
+        details: "selected_branches_with_boxes must be an array with at least 2 items" 
+      }), { 
+        status: 400,
+        headers: { "Content-Type": "application/json" }
+      });
     }
 
     console.log(`Starting Smart VRP for ${selected_branches_with_boxes.length} branches. Driver: ${driver_id}`);
@@ -133,7 +182,7 @@ Deno.serve(async (req) => {
         return { id, status: 'NO_RESULTS', error: data.status };
       } catch (e) {
         console.error(`Geocoding exception for ${id}:`, e);
-        return { id, status: 'ERROR', error: e.message };
+        return { id, status: 'ERROR', error: e?.message || 'Unknown geocoding error' };
       }
     };
 
@@ -235,28 +284,49 @@ Deno.serve(async (req) => {
     const fleetUrl = `https://cloudoptimization.googleapis.com/v1/projects/${projectId}:optimizeTours`;
     
     console.log("Calling Google Fleet Routing...");
-    const fleetRes = await fetch(fleetUrl, {
-      method: "POST",
-      headers: { 
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${accessToken}`
-      },
-      body: JSON.stringify(payload)
-    });
+    let fleetRes, fleetData;
+    try {
+      fleetRes = await fetch(fleetUrl, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${accessToken}`
+        },
+        body: JSON.stringify(payload)
+      });
 
-    const fleetData = await fleetRes.json();
+      fleetData = await fleetRes.json();
 
-    if (!fleetRes.ok || fleetData.error) {
-      console.error("Fleet Routing Error:", fleetData);
+      if (!fleetRes.ok || fleetData.error) {
+        console.error("Fleet Routing Error:", fleetData);
+        return new Response(JSON.stringify({ 
+          error: "שגיאה בביצוע אופטימיזציה (Fleet Routing)", 
+          details: fleetData.error?.message || fleetData.error?.status || "Unknown error from Google" 
+        }), { 
+          status: 400,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+    } catch (fetchError) {
+      console.error("Fleet Routing Fetch Error:", fetchError);
       return new Response(JSON.stringify({ 
-        error: "שגיאה בביצוע אופטימיזציה (Fleet Routing)", 
-        details: fleetData.error?.message || "Unknown error from Google" 
-      }), { status: 400 });
+        error: "שגיאה בתקשורת עם Google Fleet Routing API", 
+        details: fetchError?.message || "Network error" 
+      }), { 
+        status: 500,
+        headers: { "Content-Type": "application/json" }
+      });
     }
 
     const routeResult = fleetData.routes?.[0];
     if (!routeResult || !routeResult.visits || routeResult.visits.length === 0) {
-      return new Response(JSON.stringify({ error: "לא נמצא מסלול חוקי עבור הסניפים שנבחרו (אולי עומס יתר או מגבלות זמן)" }), { status: 400 });
+      return new Response(JSON.stringify({ 
+        error: "לא נמצא מסלול חוקי", 
+        details: "הסניפים שנבחרו לא יכלו להיות מאורגנים במסלול (אולי עומס יתר או מגבלות זמן)" 
+      }), { 
+        status: 400,
+        headers: { "Content-Type": "application/json" }
+      });
     }
 
     console.log(`Fleet Routing success. Visits: ${routeResult.visits.length}. Distance: ${routeResult.metrics?.travelDistanceMeters}m`);
@@ -365,6 +435,12 @@ Deno.serve(async (req) => {
 
   } catch (error) {
     console.error("Critical Optimizer Error:", error);
-    return new Response(JSON.stringify({ error: error.message || "Internal Server Error" }), { status: 500 });
+    return new Response(JSON.stringify({ 
+      error: "שגיאה קריטית במערכת", 
+      details: error?.message || "Internal Server Error" 
+    }), { 
+      status: 500,
+      headers: { "Content-Type": "application/json" }
+    });
   }
 });
