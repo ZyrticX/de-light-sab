@@ -65,8 +65,24 @@ export default function CityAutocomplete({ value, onChange, placeholder = "הק�
   };
 
   const handleSelectSuggestion = (suggestion) => {
-    setInputValue(suggestion.main_text);
-    onChange(suggestion.main_text);
+    // Extract clean city name from the suggestion
+    let cityName = suggestion.main_text || '';
+    
+    // If main_text is truncated or contains special chars, try to get clean city name
+    // from structured_formatting or terms array
+    if (suggestion.structured_formatting?.main_text) {
+      cityName = suggestion.structured_formatting.main_text;
+    }
+    
+    // Clean up any truncation artifacts, extra spaces, or special characters
+    cityName = cityName
+      .replace(/\.\.\.$/, '') // Remove trailing ellipsis
+      .replace(/[״׳'"]/g, '') // Remove Hebrew/English quotes
+      .trim()
+      .replace(/\s+/g, ' '); // Normalize spaces
+    
+    setInputValue(cityName);
+    onChange(cityName);
     setShowSuggestions(false);
     setSuggestions([]);
   };
