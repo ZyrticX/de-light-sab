@@ -405,7 +405,7 @@ Deno.serve(async (req) => {
     // --- 7. Save Entities ---
     const routeName = `מסלול חכם (Fleet) - ${driverName} - ${selected_date || new Date().toISOString().split('T')[0]}`;
     const totalDistKm = (routeResult.metrics?.travelDistanceMeters || 0) / 1000;
-    const totalDurMin = (routeResult.metrics?.travelDuration?.replace('s','') || 0) / 60; // Approx
+    const totalDurMin = (routeResult.metrics?.travelDuration?.seconds || 0) / 60;
 
     const newRoute = await base44.asServiceRole.entities.Route.create({
       route_name: routeName,
