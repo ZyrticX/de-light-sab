@@ -281,6 +281,8 @@ Deno.serve(async (req) => {
       };
     });
 
+    console.log("DEBUG Vehicle Model:", JSON.stringify(vehicle, null, 2));
+    
     const payload = {
       parent: `projects/${projectId}`,
       model: {
