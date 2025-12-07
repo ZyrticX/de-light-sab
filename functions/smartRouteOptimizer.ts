@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.4";
+import { GoogleAuth } from "npm:google-auth-library@9.6.3";
 
 // --- Helper: Normalize Strings for Comparison ---
 function normalizeString(str) {
@@ -39,36 +40,16 @@ Deno.serve(async (req) => {
     // --- Get OAuth2 Access Token ---
     let accessToken;
     try {
-      const serviceAccount = JSON.parse(serviceAccountKey);
-      const jwtHeader = btoa(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-      const now = Math.floor(Date.now() / 1000);
-      const jwtPayload = btoa(JSON.stringify({
-        iss: serviceAccount.client_email,
-        scope: "https://www.googleapis.com/auth/cloud-platform",
-        aud: "https://oauth2.googleapis.com/token",
-        exp: now + 3600,
-        iat: now
-      }));
-
-      const signatureInput = `${jwtHeader}.${jwtPayload}`;
-      const privateKey = await crypto.subtle.importKey(
-        "pkcs8",
-        new TextEncoder().encode(serviceAccount.private_key),
-        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-        false,
-        ["sign"]
-      );
-      const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, new TextEncoder().encode(signatureInput));
-      const jwt = `${signatureInput}.${btoa(String.fromCharCode(...new Uint8Array(signature)))}`;
-
-      const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`
+      const credentials = JSON.parse(serviceAccountKey);
+      const auth = new GoogleAuth({
+        credentials,
+        scopes: ["https://www.googleapis.com/auth/cloud-platform"],
       });
-      const tokenData = await tokenRes.json();
-      if (!tokenData.access_token) throw new Error("Failed to get access token");
-      accessToken = tokenData.access_token;
+      const client = await auth.getClient();
+      const tokenResponse = await client.getAccessToken();
+      accessToken = tokenResponse.token;
+      
+      if (!accessToken) throw new Error("Failed to get access token");
     } catch (e) {
       console.error("OAuth Error:", e);
       return new Response(JSON.stringify({ error: "שגיאה ב-OAuth authentication", details: e.message }), { status: 500 });
