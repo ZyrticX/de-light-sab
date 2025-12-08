@@ -23,12 +23,14 @@ export default function SmartVRPButton({
 
   const optimizeMutation = useMutation({
     mutationFn: async ({ driver_id, origin_location, selected_date, selected_branches_with_boxes }) => {
+      console.log("🚀 Mutation started with:", { driver_id, origin_location, selected_date, branches_count: selected_branches_with_boxes.length });
       const response = await base44.functions.invoke('smartRouteOptimizer', {
         driver_id,
         origin_location,
         selected_date,
         selected_branches_with_boxes
       });
+      console.log("✅ Response received:", response);
       return response.data;
     },
     onSuccess: (data) => {
