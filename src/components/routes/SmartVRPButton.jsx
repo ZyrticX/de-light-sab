@@ -143,10 +143,20 @@ export default function SmartVRPButton({
     <>
       <Button
         onClick={handleOptimize}
+        disabled={optimizeMutation.isPending}
         className="w-full bg-gradient-to-r from-green-600 to-teal-600 hover:from-green-700 hover:to-teal-700 text-white font-bold shadow-md"
       >
-        <Brain className="w-5 h-5 ml-2" />
-        אופטימיזציה חכמה (Smart VRP)
+        {optimizeMutation.isPending ? (
+          <>
+            <Loader2 className="w-5 h-5 ml-2 animate-spin" />
+            מחשב מסלול...
+          </>
+        ) : (
+          <>
+            <Brain className="w-5 h-5 ml-2" />
+            אופטימיזציה חכמה (Smart VRP)
+          </>
+        )}
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
