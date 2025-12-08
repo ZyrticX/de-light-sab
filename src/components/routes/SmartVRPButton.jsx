@@ -34,6 +34,7 @@ export default function SmartVRPButton({
       return response.data;
     },
     onSuccess: (data) => {
+      console.log("✅ onSuccess called with data:", data);
       if (data.success) {
         setResult({
           ...data.summary,
@@ -44,13 +45,14 @@ export default function SmartVRPButton({
         toast.success('המסלול החכם נוצר בהצלחה!');
       } else {
         const errorMsg = data.details || data.error || 'שגיאה באופטימיזציה';
-        console.error('Smart VRP Error Response:', data);
+        console.error('❌ Smart VRP Error Response:', data);
         toast.error('שגיאה: ' + errorMsg, { duration: 10000 });
       }
     },
     onError: (error) => {
+      console.error("❌ onError called:", error);
       const errorDetails = error.response?.data?.details || error.response?.data?.error || error.message;
-      console.error('Smart VRP Error:', error.response?.data || error);
+      console.error('❌ Smart VRP Error:', error.response?.data || error);
       toast.error('שגיאה: ' + errorDetails, { duration: 10000 });
     }
   });
