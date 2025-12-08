@@ -53,7 +53,10 @@ export default function SmartVRPButton({
     }
   });
 
-  const handleOptimize = async () => {
+  const handleOptimize = () => {
+    console.log("🎯 handleOptimize called");
+    console.log("Props received:", { driverId, originLocation, selectedBranches, branchBoxQuantities });
+    
     // Validate inputs
     if (!driverId) {
       toast.error('יש לבחור נהג');
