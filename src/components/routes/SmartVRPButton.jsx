@@ -54,6 +54,7 @@ export default function SmartVRPButton({
   });
 
   const handleOptimize = () => {
+    toast.info('הכפתור נלחץ!');
     console.log("🎯 handleOptimize called");
     console.log("Props received:", { driverId, originLocation, selectedBranches, branchBoxQuantities });
     
