@@ -88,9 +88,16 @@ export default function SmartVRPButton({
       selected_branches_with_boxes: selectedBranchesWithBoxes
     };
 
-    console.log("🚀 Calling smartRouteOptimizer with payload:", payload);
+    console.log("🚀 Calling optimizeMutation.mutate with payload:", payload);
+    toast.info('מתחיל אופטימיזציה...');
     
-    optimizeMutation.mutate(payload);
+    try {
+      optimizeMutation.mutate(payload);
+      console.log("✅ Mutation triggered successfully");
+    } catch (err) {
+      console.error("❌ Error triggering mutation:", err);
+      toast.error('שגיאה בהפעלת האופטימיזציה');
+    }
   };
 
   const handleStopOrderChange = (index, newOrder) => {
