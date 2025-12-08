@@ -82,35 +82,8 @@ export default function SmartVRPButton({
     };
 
     console.log("🚀 Calling smartRouteOptimizer with payload:", payload);
-
-    const toastId = toast.loading('מתחיל אופטימיזציה...');
-
-    try {
-      const response = await base44.functions.invoke('smartRouteOptimizer', payload);
-      toast.dismiss(toastId);
-
-      const data = response.data;
-      console.log("✅ Smart VRP Response:", data);
-
-      if (data.success) {
-        setResult({
-          ...data.summary,
-          stops: (data.route?.stops || []).map(s => ({ ...s, _uid: Math.random().toString(36).substr(2, 9) })),
-          _uid: Math.random().toString(36).substr(2, 9)
-        });
-        setOpen(true);
-        toast.success('המסלול החכם נוצר בהצלחה!');
-      } else {
-        const errorMsg = data.details || data.error || 'שגיאה באופטימיזציה';
-        console.error('❌ Smart VRP Error Response:', data);
-        toast.error('שגיאה: ' + errorMsg, { duration: 10000 });
-      }
-    } catch (error) {
-      toast.dismiss(toastId);
-      const errorDetails = error.response?.data?.details || error.response?.data?.error || error.message;
-      console.error('❌ Smart VRP Error:', error.response?.data || error);
-      toast.error('שגיאה: ' + errorDetails, { duration: 10000 });
-    }
+    
+    optimizeMutation.mutate(payload);
   };
 
   const handleStopOrderChange = (index, newOrder) => {
