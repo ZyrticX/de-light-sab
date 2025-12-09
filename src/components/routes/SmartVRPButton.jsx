@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -20,6 +20,7 @@ export default function SmartVRPButton({
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState(null);
   const [isRecalculating, setIsRecalculating] = useState(false);
+  const queryClient = useQueryClient();
 
   const optimizeMutation = useMutation({
     mutationFn: async ({ driver_id, origin_location, selected_date, selected_branches_with_boxes }) => {
@@ -220,9 +221,12 @@ export default function SmartVRPButton({
                   size="sm" 
                   className="flex-1 bg-green-600 hover:bg-green-700"
                   onClick={() => {
+                    // Invalidate routes query to refresh the list
+                    queryClient.invalidateQueries({ queryKey: ['routes'] });
+                    queryClient.invalidateQueries({ queryKey: ['routes-for-occupied'] });
                     setResult(null);
                     setOpen(false);
-                    window.location.reload();
+                    toast.success('המסלול נשמר ורשימת המסלולים עודכנה');
                   }}
                 >
                   <Save className="w-4 h-4 ml-2" />

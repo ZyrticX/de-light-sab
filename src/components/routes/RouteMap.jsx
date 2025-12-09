@@ -289,20 +289,24 @@ export default function RouteMap({ route }) {
           )}
 
           {/* Stop Markers */}
-          {stopsWithCoords.map((stop, idx) => (
-            <Marker 
-              key={idx} 
-              position={[stop.latitude, stop.longitude]}
-              icon={createNumberIcon(stop.stop_number)}
-            >
-              <Popup>
-                <strong>תחנה {stop.stop_number}</strong><br />
-                {stop.customer_name} - {stop.branch_name}<br />
-                {stop.address}
-                {stop.boxes_planned && <><br />📦 {stop.boxes_planned} קרטונים</>}
-              </Popup>
-            </Marker>
-          ))}
+          {stopsWithCoords.map((stop, idx) => {
+            // Use unique key that includes stop_number to force re-render on reorder
+            const uniqueKey = `marker-${stop.stop_number}-${stop.latitude}-${stop.longitude}-${idx}`;
+            return (
+              <Marker 
+                key={uniqueKey} 
+                position={[stop.latitude, stop.longitude]}
+                icon={createNumberIcon(stop.stop_number)}
+              >
+                <Popup>
+                  <strong>תחנה {stop.stop_number}</strong><br />
+                  {stop.customer_name} - {stop.branch_name}<br />
+                  {stop.address}
+                  {stop.boxes_planned && <><br />📦 {stop.boxes_planned} קרטונים</>}
+                </Popup>
+              </Marker>
+            );
+          })}
 
           {/* Route Lines */}
           {uniqueSegments.length > 0 && uniqueSegments.map((segment, i) => (

@@ -4,10 +4,22 @@ Deno.serve(async (req) => {
   const base44 = createClientFromRequest(req);
   
   if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405 });
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), { 
+      status: 405,
+      headers: { 'Content-Type': 'application/json' }
+    });
   }
 
   try {
+    // Verify user is authenticated
+    const user = await base44.auth.me();
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized', details: 'User not authenticated' }), { 
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
     const { branches } = await req.json();
     
     if (!branches || !Array.isArray(branches)) {
@@ -123,6 +135,10 @@ Deno.serve(async (req) => {
     });
 
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    console.error('Geocoding error:', error);
+    return new Response(JSON.stringify({ error: error.message || 'Internal server error' }), { 
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
   }
 });

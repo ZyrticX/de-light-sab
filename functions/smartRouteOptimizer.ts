@@ -191,20 +191,44 @@ Deno.serve(async (req) => {
     const originStr = origin_location || "תל אביב";
     const originGeocodePromise = geocodeAddressStrict(originStr, null, "ORIGIN");
 
+    // Destination (if different from origin)
+    const destinationStr = destination_location && destination_location.trim() !== "" 
+      ? destination_location 
+      : originStr;
+    const destinationGeocodePromise = destinationStr !== originStr 
+      ? geocodeAddressStrict(destinationStr, null, "DESTINATION")
+      : null;
+
     // Branches
     const branchGeocodePromises = branchesData.map(b => {
       const queryParts = [b.branch_name, b.address, b.city, "Israel"].filter(Boolean).join(", ");
       return geocodeAddressStrict(queryParts, b.city, b.original_id).then(res => ({ ...res, branch: b }));
     });
 
-    const [originRes, ...branchResults] = await Promise.all([originGeocodePromise, ...branchGeocodePromises]);
+    const geocodeResults = await Promise.all([
+      originGeocodePromise, 
+      destinationGeocodePromise,
+      ...branchGeocodePromises
+    ]);
+    
+    const originRes = geocodeResults[0];
+    const destinationRes = destinationGeocodePromise ? geocodeResults[1] : originRes;
+    const branchResults = destinationGeocodePromise ? geocodeResults.slice(2) : geocodeResults.slice(1);
 
     // Validate Origin
     if (originRes.status !== 'VALID') {
       return new Response(JSON.stringify({ 
         error: "שגיאה בזיהוי נקודת מוצא", 
         details: `הכתובת '${originStr}' לא נמצאה או לא תקינה.` 
-      }), { status: 400 });
+      }), { status: 400, headers: { "Content-Type": "application/json" } });
+    }
+
+    // Validate Destination (if different from origin)
+    if (destinationRes !== originRes && destinationRes.status !== 'VALID') {
+      return new Response(JSON.stringify({ 
+        error: "שגיאה בזיהוי נקודת יעד", 
+        details: `הכתובת '${destinationStr}' לא נמצאה או לא תקינה.` 
+      }), { status: 400, headers: { "Content-Type": "application/json" } });
     }
 
     // Validate Branches
@@ -228,7 +252,7 @@ Deno.serve(async (req) => {
       }), { status: 400 });
     }
 
-    console.log(`Geocoding success. Origin OK. Valid Branches: ${validBranches.length}`);
+    console.log(`Geocoding success. Origin OK. Destination: ${destinationRes !== originRes ? 'Different from origin' : 'Same as origin'}. Valid Branches: ${validBranches.length}`);
 
     // --- 4. Prepare Fleet Routing Request ---
     
@@ -245,13 +269,25 @@ Deno.serve(async (req) => {
         longitude: originRes.lng
       },
       endLocation: {
-        latitude: originRes.lat,
-        longitude: originRes.lng
+        latitude: destinationRes.lat,
+        longitude: destinationRes.lng
       },
+      // Time constraints
       travelDurationLimit: { seconds: travelDurationLimitSeconds },
-      costPerKilometer: 1.0,
+      // Cost parameters - higher values = more incentive to minimize
+      costPerKilometer: 10.0,        // High cost per km encourages shorter routes
+      costPerHour: 35.0,             // Cost per hour of travel time
+      costPerTraveledHour: 35.0,     // Additional cost per hour actually driving
+      // Load constraints
       loadLimits: {
-        "boxes": { "maxLoad": "200" } // Load limit constraint
+        "boxes": { "maxLoad": "200" }
+      },
+      // Route mode - use driving with traffic
+      travelMode: "DRIVING",
+      routeModifiers: {
+        avoidTolls: false,
+        avoidHighways: false,
+        avoidFerries: true
       }
     };
 
@@ -283,16 +319,29 @@ Deno.serve(async (req) => {
 
     console.log("DEBUG Vehicle Model:", JSON.stringify(vehicle, null, 2));
     
+    // Set start time for the route (default: now + 30 minutes for preparation)
+    const routeStartTime = new Date(Date.now() + 30 * 60 * 1000);
+    const routeEndTime = new Date(routeStartTime.getTime() + maxWorkingHours * 60 * 60 * 1000);
+    
     const payload = {
       parent: `projects/${projectId}`,
       model: {
         shipments: shipments,
         vehicles: [vehicle],
-        globalStartTime: new Date().toISOString(),
-        globalEndTime: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+        globalStartTime: routeStartTime.toISOString(),
+        globalEndTime: routeEndTime.toISOString(),
+        // Optimization settings for better route quality
+        globalDurationCostPerHour: 35, // Cost per hour of travel - encourages shorter routes
       },
       populatePolylines: true,
-      searchMode: "CONSUME_ALL_AVAILABLE_TIME"
+      populateTransitionPolylines: true,
+      // RETURN_FAST finds an optimized solution quickly
+      // CONSUME_ALL_AVAILABLE_TIME was causing unnecessary detours!
+      searchMode: "RETURN_FAST",
+      // Consider real traffic conditions
+      considerRoadTraffic: true,
+      // Request detailed route information
+      populateTravelStepPolylines: false
     };
 
     // --- 5. Call optimizeTours API ---
@@ -354,6 +403,9 @@ Deno.serve(async (req) => {
     const mapStops = [];
     let totalBoxes = 0;
 
+    // Get transitions for distance/duration per leg
+    const transitions = routeResult.transitions || [];
+
     // visits are ordered by sequence
     for (let i = 0; i < routeResult.visits.length; i++) {
       const visit = routeResult.visits[i];
@@ -364,10 +416,13 @@ Deno.serve(async (req) => {
       const branch = validBranches[shipmentIndex];
       const loc = locationMap[branch.original_id];
       
-      // Metrics accumulate
-      // Fleet API metrics are per route, but per visit we can infer somewhat or just take the final order.
-      // We don't get per-leg distance easily in the main response structure without parsing the polylines/transitions manually.
-      // However, simply sequencing them is the main goal.
+      // Get transition data for this stop (transition[i] is TO stop i, transition[0] is from depot)
+      // transitions array includes: depot->stop1, stop1->stop2, ..., lastStop->depot
+      const transitionToStop = transitions[i] || {};
+      const distanceMeters = transitionToStop.travelDistanceMeters || 0;
+      const durationSeconds = transitionToStop.travelDuration?.seconds 
+        ? parseInt(transitionToStop.travelDuration.seconds) 
+        : 0;
       
       const boxes = branch.boxes_planned || 0;
       totalBoxes += boxes;
@@ -378,7 +433,7 @@ Deno.serve(async (req) => {
         branch_id: branch.branch_id,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
-        address: branch.address, // Use our known formatted address or from geocode
+        address: branch.address,
         city: branch.city,
         region: branch.region,
         phone: branch.phone,
@@ -386,7 +441,12 @@ Deno.serve(async (req) => {
         longitude: loc.lng,
         boxes_planned: boxes,
         status: "ממתין",
-        estimated_arrival: visit.startTime ? new Date(visit.startTime).toLocaleTimeString('he-IL', {hour: '2-digit', minute:'2-digit'}) : "",
+        estimated_arrival: visit.startTime 
+          ? new Date(visit.startTime).toLocaleTimeString('he-IL', {hour: '2-digit', minute:'2-digit'}) 
+          : "",
+        // Per-leg metrics
+        distance_km: Math.round(distanceMeters / 100) / 10, // Round to 1 decimal
+        duration_traffic_minutes: Math.round(durationSeconds / 60),
         _uid: Math.random().toString(36).substr(2, 9)
       };
 
@@ -398,7 +458,9 @@ Deno.serve(async (req) => {
         longitude: loc.lng,
         address: branch.address,
         customer_name: branch.customer_name,
-        branch_name: branch.branch_name
+        branch_name: branch.branch_name,
+        distance_km: stopData.distance_km,
+        duration_minutes: stopData.duration_traffic_minutes
       });
     }
 

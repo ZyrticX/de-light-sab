@@ -80,14 +80,16 @@ export default function Orders() {
           <h1 className="text-3xl font-bold text-gray-900">ניהול הזמנות</h1>
           <p className="text-gray-500 mt-1">{orders.length} הזמנות במערכת</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           <Button
-            onClick={() => setShowWhatsApp(true)}
-            variant="outline"
-            className="border-green-600 text-green-600 hover:bg-green-50"
+            onClick={() => {
+              setEditingOrder(null);
+              setShowForm(true);
+            }}
+            className="bg-green-600 hover:bg-green-700 text-white"
           >
-            <MessageCircle className="w-4 h-4 ml-2" />
-            חבר ווטסאפ
+            <Plus className="w-4 h-4 ml-2" />
+            הזמנה חדשה
           </Button>
           <Button
             onClick={() => setShowBulkOrder(true)}
@@ -95,6 +97,14 @@ export default function Orders() {
           >
             <Layers className="w-4 h-4 ml-2" />
             הזמנה מרובה
+          </Button>
+          <Button
+            onClick={() => setShowWhatsApp(true)}
+            variant="outline"
+            className="border-green-600 text-green-600 hover:bg-green-50"
+          >
+            <MessageCircle className="w-4 h-4 ml-2" />
+            חבר ווטסאפ
           </Button>
         </div>
       </div>

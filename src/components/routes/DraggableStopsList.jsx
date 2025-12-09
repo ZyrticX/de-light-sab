@@ -33,8 +33,11 @@ export default function DraggableStopsList({ stops, onReorder, onUpdateStop, onR
               snapshot.isDraggingOver ? 'bg-blue-50' : ''
             }`}
           >
-            {stops.map((stop, index) => (
-              <Draggable key={`stop-${index}`} draggableId={`stop-${index}`} index={index}>
+            {stops.map((stop, index) => {
+              // Create unique ID based on stop data, not just index
+              const stopUniqueId = stop._uid || stop.branch_id || `${stop.customer_name}-${stop.branch_name}-${index}`;
+              return (
+              <Draggable key={stopUniqueId} draggableId={stopUniqueId} index={index}>
                 {(provided, snapshot) => (
                   <div
                     ref={provided.innerRef}
@@ -115,7 +118,7 @@ export default function DraggableStopsList({ stops, onReorder, onUpdateStop, onR
                   </div>
                 )}
               </Draggable>
-            ))}
+            );})}
             {provided.placeholder}
           </div>
         )}

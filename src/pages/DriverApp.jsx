@@ -5,16 +5,21 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { 
   Navigation, MapPin, Phone, Clock, CheckCircle, 
-  AlertCircle, Package, Truck 
+  AlertCircle, Package, Truck, X
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function DriverApp() {
   const [selectedRoute, setSelectedRoute] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
+  const [notesDialog, setNotesDialog] = useState({ open: false, type: null, stopIndex: null });
+  const [notesInput, setNotesInput] = useState('');
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -40,6 +45,8 @@ export default function DriverApp() {
   const updateStopMutation = useMutation({
     mutationFn: async ({ routeId, stopIndex, updates }) => {
       const route = routes.find(r => r.id === routeId);
+      if (!route) throw new Error('מסלול לא נמצא');
+      
       const updatedStops = [...route.stops];
       updatedStops[stopIndex] = { ...updatedStops[stopIndex], ...updates };
       
@@ -51,6 +58,10 @@ export default function DriverApp() {
       queryClient.invalidateQueries({ queryKey: ['active-routes'] });
       toast.success('הסטטוס עודכן בהצלחה');
     },
+    onError: (error) => {
+      console.error('Error updating stop:', error);
+      toast.error('שגיאה בעדכון התחנה: ' + (error.message || 'נסה שוב'));
+    }
   });
 
   const updateRouteStatusMutation = useMutation({
@@ -61,6 +72,10 @@ export default function DriverApp() {
       queryClient.invalidateQueries({ queryKey: ['active-routes'] });
       toast.success('סטטוס המסלול עודכן');
     },
+    onError: (error) => {
+      console.error('Error updating route status:', error);
+      toast.error('שגיאה בעדכון סטטוס המסלול: ' + (error.message || 'נסה שוב'));
+    }
   });
 
   // Filter routes for today and active
@@ -71,19 +86,61 @@ export default function DriverApp() {
 
   const activeRoute = selectedRoute || todayRoutes[0];
 
-  const updateStopStatus = (stopIndex, status, notes = '') => {
+  const updateStopStatus = async (stopIndex, status, notes = '') => {
     if (!activeRoute) return;
 
     const now = new Date();
-    updateStopMutation.mutate({
-      routeId: activeRoute.id,
-      stopIndex,
-      updates: {
-        status,
-        delivery_time: now.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }),
-        notes
+    const updates = {
+      status,
+      delivery_time: now.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }),
+      notes
+    };
+
+    // If marking as delivered or skipped, also set boxes_delivered
+    if (status === 'נמסר') {
+      updates.boxes_delivered = activeRoute.stops[stopIndex].boxes_planned || 0;
+    }
+
+    try {
+      await updateStopMutation.mutateAsync({
+        routeId: activeRoute.id,
+        stopIndex,
+        updates
+      });
+
+      // Advance to next stop if current is completed (using mutateAsync to ensure order)
+      if ((status === 'נמסר' || status === 'תקלה' || status === 'דילוג') && 
+          stopIndex < activeRoute.stops.length - 1) {
+        const nextIndex = stopIndex + 1;
+        await updateStopMutation.mutateAsync({
+          routeId: activeRoute.id,
+          stopIndex: nextIndex,
+          updates: { status: 'בדרך' }
+        });
       }
-    });
+    } catch (error) {
+      // Error already handled by onError in mutation
+      console.error('Failed to update stop status:', error);
+    }
+  };
+
+  // Handler for notes dialog submission
+  const handleNotesSubmit = () => {
+    if (notesDialog.type === 'דילוג' && !notesInput.trim()) {
+      setNotesInput('לא זמין');
+    }
+    if (notesDialog.type === 'תקלה' && !notesInput.trim()) {
+      toast.error('יש להזין פירוט הבעיה');
+      return;
+    }
+    updateStopStatus(notesDialog.stopIndex, notesDialog.type, notesInput || 'לא זמין');
+    setNotesDialog({ open: false, type: null, stopIndex: null });
+    setNotesInput('');
+  };
+
+  const openNotesDialog = (stopIndex, type) => {
+    setNotesDialog({ open: true, type, stopIndex });
+    setNotesInput('');
   };
 
   const startRoute = () => {
@@ -242,30 +299,40 @@ export default function DriverApp() {
                   </div>
 
                   <div className="flex gap-2">
-                    <Button
-                      onClick={() => callCustomer('050-0000000')}
-                      variant="outline"
-                      className="flex-1"
-                    >
-                      <Phone className="w-4 h-4 ml-1" />
-                      התקשר
-                    </Button>
+                    {currentStop.phone && (
+                      <Button
+                        onClick={() => callCustomer(currentStop.phone)}
+                        variant="outline"
+                        className="flex-1"
+                      >
+                        <Phone className="w-4 h-4 ml-1" />
+                        התקשר ({currentStop.phone})
+                      </Button>
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     <Button
                       onClick={() => updateStopStatus(currentStopIndex, 'נמסר')}
                       className="bg-green-600 hover:bg-green-700"
+                      disabled={updateStopMutation.isPending}
                     >
                       <CheckCircle className="w-4 h-4 ml-1" />
                       נמסר
                     </Button>
                     <Button
-                      onClick={() => {
-                        const notes = prompt('פרט את הבעיה:');
-                        if (notes) updateStopStatus(currentStopIndex, 'תקלה', notes);
-                      }}
+                      onClick={() => openNotesDialog(currentStopIndex, 'דילוג')}
+                      variant="outline"
+                      className="border-orange-300 text-orange-600 hover:bg-orange-50"
+                      disabled={updateStopMutation.isPending}
+                    >
+                      <Clock className="w-4 h-4 ml-1" />
+                      דילוג
+                    </Button>
+                    <Button
+                      onClick={() => openNotesDialog(currentStopIndex, 'תקלה')}
                       variant="destructive"
+                      disabled={updateStopMutation.isPending}
                     >
                       <AlertCircle className="w-4 h-4 ml-1" />
                       תקלה
@@ -347,6 +414,56 @@ export default function DriverApp() {
           </Card>
         )}
       </div>
+
+      {/* Notes Dialog - replaces prompt() */}
+      <Dialog open={notesDialog.open} onOpenChange={(open) => !open && setNotesDialog({ open: false, type: null, stopIndex: null })}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {notesDialog.type === 'דילוג' ? (
+                <>
+                  <Clock className="w-5 h-5 text-orange-500" />
+                  סיבת הדילוג
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-5 h-5 text-red-500" />
+                  פירוט הבעיה
+                </>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="notes">
+                {notesDialog.type === 'דילוג' ? 'מה הסיבה לדילוג?' : 'מה הבעיה שנתקלת בה?'}
+              </Label>
+              <Textarea
+                id="notes"
+                value={notesInput}
+                onChange={(e) => setNotesInput(e.target.value)}
+                placeholder={notesDialog.type === 'דילוג' ? 'לדוגמה: לא זמין, סגור...' : 'פרט את הבעיה...'}
+                className="min-h-[100px]"
+                autoFocus
+              />
+            </div>
+          </div>
+          <DialogFooter className="flex gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setNotesDialog({ open: false, type: null, stopIndex: null })}
+            >
+              ביטול
+            </Button>
+            <Button
+              onClick={handleNotesSubmit}
+              className={notesDialog.type === 'דילוג' ? 'bg-orange-500 hover:bg-orange-600' : 'bg-red-500 hover:bg-red-600'}
+            >
+              {notesDialog.type === 'דילוג' ? 'דלג על תחנה' : 'דווח תקלה'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

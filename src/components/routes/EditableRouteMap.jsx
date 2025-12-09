@@ -317,10 +317,12 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId, au
             const isSelected = selectedStopIndex === index;
             const isFirst = index === 0;
             const isLast = index === localStops.length - 1;
+            // Use unique key that changes when order changes
+            const uniqueKey = `stop-${stop.latitude}-${stop.longitude}-order-${index}-${stop.stop_number || index}`;
             
             return (
               <Marker
-                key={`stop-${index}-${stop.customer_name}`}
+                key={uniqueKey}
                 position={[stop.latitude, stop.longitude]}
                 icon={createNumberedIcon(index + 1, isFirst, isLast, isSelected)}
                 eventHandlers={{

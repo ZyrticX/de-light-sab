@@ -105,13 +105,20 @@ export default function AddStopModal({ isOpen, onClose, onAddStops }) {
   const handleAdd = () => {
     const stopsToAdd = selectedBranches.map(branchId => {
       const branch = allBranches.find(b => b.id === branchId);
+      // Extract customer_id from the branch id (format: "customerId_branchIndex")
+      const [customerId] = branchId.split('_');
       return {
+        branch_id: branchId,
+        customer_id: customerId,
         customer_name: branch.customer_name,
         branch_name: branch.branch_name,
         address: `${branch.address}, ${branch.city}`,
+        city: branch.city,
+        region: branch.region,
         boxes_planned: branchBoxQuantities[branchId] || 0,
         estimated_arrival: '',
         status: 'ממתין',
+        _uid: Math.random().toString(36).substr(2, 9)
       };
     });
     onAddStops(stopsToAdd);
