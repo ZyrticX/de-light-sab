@@ -43,6 +43,16 @@ export default function RoutePlanning() {
     queryFn: () => base44.entities.Route.list('-created_date'),
   });
 
+  // Keep selectedRoute in sync with routes data
+  React.useEffect(() => {
+    if (selectedRoute && routes.length > 0) {
+      const updatedRoute = routes.find(r => r.id === selectedRoute.id);
+      if (updatedRoute && JSON.stringify(updatedRoute) !== JSON.stringify(selectedRoute)) {
+        setSelectedRoute(updatedRoute);
+      }
+    }
+  }, [routes, selectedRoute]);
+
   const { data: drivers = [] } = useQuery({
     queryKey: ['drivers'],
     queryFn: () => base44.entities.Driver.list(),
@@ -646,8 +656,10 @@ export default function RoutePlanning() {
                   <div className="space-y-3">
                     {selectedRoute.stops?.map((stop, index) => {
                       const StatusIcon = stopStatusIcons[stop.status] || Clock;
+                      const stopNumber = stop.stop_number || index + 1;
+                      const uniqueKey = stop._uid || stop.branch_id || `stop-${index}-${stop.customer_name}`;
                       return (
-                        <div key={index} className="flex gap-3 p-3 border rounded-lg">
+                        <div key={uniqueKey} className="flex gap-3 p-3 border rounded-lg">
                           <div className="flex flex-col items-center">
                             <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white ${
                               stop.status === 'נמסר' ? 'bg-green-500' :
@@ -655,7 +667,7 @@ export default function RoutePlanning() {
                               stop.status === 'בדרך' ? 'bg-blue-500' :
                               'bg-gray-400'
                             }`}>
-                              {index + 1}
+                              {stopNumber}
                             </div>
                             {index < (selectedRoute.stops?.length || 0) - 1 && (
                               <div className="w-0.5 h-8 bg-gray-300 my-1" />
@@ -665,7 +677,15 @@ export default function RoutePlanning() {
                             <div className="flex justify-between items-start">
                               <div>
                                 <p className="font-medium">{stop.customer_name}</p>
+                                {stop.branch_name && (
+                                  <p className="text-sm text-blue-600">{stop.branch_name}</p>
+                                )}
                                 <p className="text-sm text-gray-500">{stop.address}</p>
+                                {stop.boxes_planned > 0 && (
+                                  <p className="text-xs text-gray-500 mt-1">
+                                    📦 {stop.boxes_planned} קרטונים
+                                  </p>
+                                )}
                                 {stop.estimated_arrival && (
                                   <p className="text-xs text-gray-400 mt-1">
                                     <Clock className="w-3 h-3 inline ml-1" />

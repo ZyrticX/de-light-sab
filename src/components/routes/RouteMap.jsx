@@ -153,7 +153,7 @@ const createStartFlagIcon = () => {
 };
 
 export default function RouteMap({ route }) {
-  const { data: mapData, isLoading } = useQuery({
+  const { data: mapData, isLoading, refetch } = useQuery({
     queryKey: ['routeMapData', route?.id],
     queryFn: async () => {
       if (!route?.id) return null;
@@ -161,7 +161,15 @@ export default function RouteMap({ route }) {
       return results[0] || null;
     },
     enabled: !!route?.id,
+    staleTime: 0, // Always refetch to get latest data
   });
+
+  // Refetch map data when route stops change
+  useEffect(() => {
+    if (route?.stops) {
+      refetch();
+    }
+  }, [route?.stops, refetch]);
 
   if (isLoading) {
     return (
@@ -181,8 +189,12 @@ export default function RouteMap({ route }) {
     );
   }
 
+  // Use route.stops as fallback if mapData.stops is not available
+  // This ensures the map updates when stops are edited in RouteForm
+  const stopsSource = (mapData?.stops?.length > 0) ? mapData.stops : (route?.stops || []);
+  
   // 1. Calculate stopsWithCoords: only stops with valid numeric lat/lng
-  const stopsWithCoords = (mapData?.stops || []).filter(s => 
+  const stopsWithCoords = stopsSource.filter(s => 
     typeof s.latitude === 'number' && 
     typeof s.longitude === 'number' && 
     !Number.isNaN(s.latitude) && 

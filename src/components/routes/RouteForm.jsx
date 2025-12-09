@@ -39,14 +39,45 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
   }, [formData.driver_id, drivers]);
 
   const mutation = useMutation({
-    mutationFn: (data) => {
+    mutationFn: async (data) => {
       if (route) {
-        return base44.entities.Route.update(route.id, data);
+        // Update route
+        const updatedRoute = await base44.entities.Route.update(route.id, data);
+        
+        // Also update RouteMapData if stops have coordinates
+        try {
+          const mapDataResults = await base44.entities.RouteMapData.filter({ route_id: route.id });
+          if (mapDataResults.length > 0) {
+            const mapData = mapDataResults[0];
+            // Update stops in RouteMapData
+            const mapStops = (data.stops || [])
+              .filter(s => s.latitude && s.longitude)
+              .map((s, index) => ({
+                stop_number: s.stop_number || index + 1,
+                latitude: s.latitude,
+                longitude: s.longitude,
+                address: s.address,
+                customer_name: s.customer_name,
+                branch_name: s.branch_name
+              }));
+            
+            await base44.entities.RouteMapData.update(mapData.id, {
+              stops: mapStops
+            });
+          }
+        } catch (mapError) {
+          console.error('Failed to update RouteMapData:', mapError);
+          // Don't fail the whole operation if map update fails
+        }
+        
+        return updatedRoute;
       }
       return base44.entities.Route.create(data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
+      queryClient.invalidateQueries({ queryKey: ['routeMapData'] });
+      queryClient.invalidateQueries({ queryKey: ['routes-for-occupied'] });
       toast.success(route ? 'המסלול עודכן בהצלחה' : 'המסלול נוצר בהצלחה');
       onClose();
     },
@@ -144,7 +175,14 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                 </Select>
               </div>
 
-
+              <div className="space-y-2">
+                <Label>נקודת העמסה</Label>
+                <Input
+                  value={formData.loading_point || ''}
+                  onChange={(e) => setFormData({...formData, loading_point: e.target.value})}
+                  placeholder="נקודת יציאה..."
+                />
+              </div>
 
               <div className="space-y-2">
                 <Label>סטטוס</Label>
