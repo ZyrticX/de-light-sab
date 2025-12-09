@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
   MapPin, Truck, Clock, Route as RouteIcon, Zap, 
-  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2, Hand
+  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import RouteMap from '../components/routes/RouteMap';
@@ -124,7 +124,10 @@ export default function RoutePlanning() {
   };
 
   const selectAllInCity = (cityName) => {
-    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
+    // Only select branches that are not occupied
+    const cityBranchIds = citiesWithBranches[cityName]
+      .filter(b => !b.isOccupied)
+      .map(b => b.id);
     setSelectedBranches(prev => [...new Set([...prev, ...cityBranchIds])]);
   };
 
@@ -134,8 +137,13 @@ export default function RoutePlanning() {
   };
 
   const isCitySelected = (cityName) => {
-    const cityBranchIds = citiesWithBranches[cityName].map(b => b.id);
-    return cityBranchIds.every(id => selectedBranches.includes(id));
+    // Only check non-occupied branches
+    const availableBranchIds = citiesWithBranches[cityName]
+      .filter(b => !b.isOccupied)
+      .map(b => b.id);
+    // If no available branches, return false
+    if (availableBranchIds.length === 0) return false;
+    return availableBranchIds.every(id => selectedBranches.includes(id));
   };
 
   const visibleRoutes = routes.filter(r => r.status !== 'הושלם' && r.status !== 'אושר');
@@ -144,8 +152,17 @@ export default function RoutePlanning() {
     mutationFn: (id) => base44.entities.Route.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
+      queryClient.invalidateQueries({ queryKey: ['routes-for-occupied'] });
+      // Clear selected route if it was deleted
+      if (selectedRoute) {
+        setSelectedRoute(null);
+      }
       toast.success('המסלול נמחק בהצלחה');
     },
+    onError: (error) => {
+      console.error('Error deleting route:', error);
+      toast.error('שגיאה במחיקת המסלול: ' + (error.message || 'נסה שוב'));
+    }
   });
 
   const sendRouteToDriver = (route) => {
@@ -208,7 +225,7 @@ export default function RoutePlanning() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">תכנון מסלולים</h1>
+          <h1 className="text-3xl font-bold text-gray-900">תכנון מסלולים חכם</h1>
           <p className="text-gray-500 mt-1">{routes.length} מסלולים במערכת</p>
         </div>
       </div>
@@ -488,7 +505,9 @@ export default function RoutePlanning() {
               <div>
                 <p className="text-sm text-gray-500">תחנות היום</p>
                 <p className="text-2xl font-bold">
-                  {routes.reduce((sum, r) => sum + (r.stops?.length || 0), 0)}
+                  {routes
+                    .filter(r => r.route_date === new Date().toISOString().split('T')[0])
+                    .reduce((sum, r) => sum + (r.stops?.length || 0), 0)}
                 </p>
               </div>
             </div>
