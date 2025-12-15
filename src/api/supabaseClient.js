@@ -2,8 +2,8 @@ import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 // Support both anon key and publishable key environment variables
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 
-                    import.meta.env.VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY ||
+const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 
+                    import.meta.env.VITE_SUPABASE_ANON_KEY || 
                     import.meta.env.VITE_SUPABASE_KEY;
 
 export const supabase = createClient(supabaseUrl, supabaseKey);
