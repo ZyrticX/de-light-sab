@@ -130,6 +130,8 @@ export const base44 = {
     DriverPayment: createEntityWrapper('driver_payments'),
     DriverWorkLog: createEntityWrapper('driver_work_logs'),
     RouteMapData: createEntityWrapper('route_map_data'),
+    RouteResult: createEntityWrapper('route_results'),
+    RouteOptimizationConfig: createEntityWrapper('route_optimization_config'),
   },
   
   // Functions - calls Supabase Edge Functions

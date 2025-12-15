@@ -13,6 +13,8 @@ export const PriceClosing = base44.entities.PriceClosing;
 export const DriverPayment = base44.entities.DriverPayment;
 export const DriverWorkLog = base44.entities.DriverWorkLog;
 export const RouteMapData = base44.entities.RouteMapData;
+export const RouteResult = base44.entities.RouteResult;
+export const RouteOptimizationConfig = base44.entities.RouteOptimizationConfig;
 
 // Auth export
 export const User = base44.auth;
