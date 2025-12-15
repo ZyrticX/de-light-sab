@@ -1,11 +1,10 @@
-import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { 
   ShoppingCart, Users, Package, TrendingUp, 
   AlertTriangle, Truck, ShoppingBag, DollarSign,
-  Route, Clock, CheckCircle, FileCheck, ChevronLeft
+  Route, FileCheck, ChevronLeft
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Link } from 'react-router-dom';

@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Bell, X, ShoppingCart, Truck } from 'lucide-react';
+import { Bell, X, ShoppingCart } from 'lucide-react';
 import { createPageUrl } from '../../utils';
 import { Link } from 'react-router-dom';
 

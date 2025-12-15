@@ -1,8 +1,7 @@
-import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { MapPin, Clock, Package, Navigation } from 'lucide-react';
+import { MapPin, Navigation } from 'lucide-react';
 
 export default function VisualRouteSummary({ stops }) {
   if (!stops || stops.length === 0) {

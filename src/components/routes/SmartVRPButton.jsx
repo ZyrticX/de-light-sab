@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Brain, Loader2, MapPin, RefreshCw, Save } from 'lucide-react';
+import { Brain, Loader2, RefreshCw, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import VisualRouteSummary from './VisualRouteSummary';
 

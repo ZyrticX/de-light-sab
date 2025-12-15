@@ -5,14 +5,13 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2, Link2, MessageCircle, Layers, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, Search, ShoppingCart, Calendar, Truck, Trash2, MessageCircle, Layers, ChevronDown, ChevronUp } from 'lucide-react';
 import { format } from 'date-fns';
 import { he } from 'date-fns/locale';
 import OrderForm from '../components/orders/OrderForm';
 import BranchOrderLinks from '../components/orders/BranchOrderLinks';
 import WhatsAppConnect from '../components/orders/WhatsAppConnect';
 import BulkOrderModal from '../components/orders/BulkOrderModal';
-import AddressLink from '../components/common/AddressLink';
 import { toast } from 'sonner';
 
 export default function Orders() {

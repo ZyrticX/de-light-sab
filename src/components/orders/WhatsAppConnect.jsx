@@ -1,8 +1,7 @@
-import React from 'react';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { X, Smartphone, CheckCircle, Link2 } from 'lucide-react';
+import { X, Smartphone, Link2 } from 'lucide-react';
 
 export default function WhatsAppConnect({ onClose }) {
   const handleConnect = () => {

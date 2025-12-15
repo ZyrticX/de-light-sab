@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Edit, Users, MapPin, Phone, Building2, Trash2, Grid3x3, List, BarChart3, Map } from 'lucide-react';
+import { Plus, Search, Edit, Users, MapPin, Phone, Building2, Trash2, Grid3x3, BarChart3, Map } from 'lucide-react';
 import CustomerForm from '../components/customers/CustomerForm';
 import AddressLink from '../components/common/AddressLink';
 import { toast } from 'sonner';

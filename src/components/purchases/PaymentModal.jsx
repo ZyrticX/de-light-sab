@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CreditCard, Calendar, Trash2, Upload, FileText, Building2, Loader2, Sparkles, Check } from 'lucide-react';
+import { CreditCard, Calendar, Trash2, Upload, FileText, Building2, Loader2, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function PaymentModal({ purchase, onClose }) {

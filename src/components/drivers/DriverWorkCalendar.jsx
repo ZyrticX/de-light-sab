@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Calendar, CheckCircle, XCircle, AlertCircle, MinusCircle, Briefcase, Palmtree, Thermometer, UserX } from 'lucide-react';
+import { Calendar, CheckCircle, Briefcase, Palmtree, Thermometer, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function DriverWorkCalendar({ driver }) {

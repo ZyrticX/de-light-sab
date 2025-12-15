@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { MapPin, Phone, Clock, Plus, Edit, Package, TrendingUp, Trash2 } from 'lucide-react';
+import { MapPin, Phone, Clock, Plus, Edit, Package, Trash2 } from 'lucide-react';
 import LoadingPointForm from '../components/loading/LoadingPointForm';
 import AddressLink from '../components/common/AddressLink';
 import { toast } from 'sonner';
