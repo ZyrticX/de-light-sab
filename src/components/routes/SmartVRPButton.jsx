@@ -127,27 +127,47 @@ export default function SmartVRPButton({
   };
 
   const recalculateRoute = async () => {
-    if (!result || !result.stops) return;
+    if (!result || !result.stops || result.stops.length < 2) {
+      toast.error('אין מספיק תחנות לחישוב מסלול');
+      return;
+    }
+    
     setIsRecalculating(true);
+    console.log('🔄 Recalculating route with stops:', result.stops.length);
+    
     try {
+      const stopsData = result.stops.map(s => ({ 
+        latitude: s.latitude, 
+        longitude: s.longitude 
+      }));
+      
+      console.log('📍 Sending stops to getRoutePolyline:', stopsData);
+      
       const response = await base44.functions.invoke('getRoutePolyline', {
-        stops: result.stops.map(s => ({ latitude: s.latitude, longitude: s.longitude }))
+        stops: stopsData
       });
 
-      if (response.data && response.data.success) {
+      console.log('📥 Response from getRoutePolyline:', response);
+
+      // Handle nested data structure
+      const responseData = response?.data || response;
+      
+      if (responseData && responseData.success) {
         setResult(prev => ({
           ...prev,
-          polyline: response.data.polyline,
-          total_distance_km: response.data.total_distance_km,
-          total_duration_minutes: response.data.total_duration_minutes
+          polyline: responseData.polyline,
+          total_distance_km: responseData.total_distance_km,
+          total_duration_minutes: responseData.total_duration_minutes,
+          _uid: Math.random().toString(36).substr(2, 9) // Force re-render
         }));
         toast.success('המסלול חושב מחדש בהצלחה');
       } else {
-        toast.error('שגיאה בחישוב המסלול מחדש');
+        console.error('❌ Recalculate failed:', responseData);
+        toast.error(responseData?.error || 'שגיאה בחישוב המסלול מחדש');
       }
     } catch (error) {
-      console.error(error);
-      toast.error('שגיאה בתקשורת');
+      console.error('❌ Recalculate error:', error);
+      toast.error('שגיאה בתקשורת: ' + (error.message || 'Unknown error'));
     } finally {
       setIsRecalculating(false);
     }
