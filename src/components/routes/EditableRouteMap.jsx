@@ -35,42 +35,61 @@ const decodePolyline = (encoded) => {
   return points;
 };
 
-// Create numbered marker icon - clean circular design
+// Create numbered marker icon with labels for start/end
 const createNumberedIcon = (number, isFirst, isLast, isSelected = false) => {
   const bgColor = isFirst ? '#10b981' : isLast ? '#ef4444' : '#3b82f6';
-  const size = isSelected ? 44 : 36;
+  const size = isSelected ? 48 : 40;
   const fontSize = isSelected ? 16 : 14;
   const borderWidth = isSelected ? 4 : 3;
+  
+  // Label for start/end points
+  const label = isFirst ? 'התחלה' : isLast ? 'סיום' : '';
+  const labelBg = isFirst ? '#059669' : '#dc2626';
   
   return L.divIcon({
     className: 'custom-marker',
     html: `
-      <div style="
-        background: ${bgColor};
-        color: white;
-        width: ${size}px;
-        height: ${size}px;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: bold;
-        font-size: ${fontSize}px;
-        border: ${borderWidth}px solid white;
-        box-shadow: 0 3px 10px rgba(0,0,0,0.4);
-        cursor: pointer;
-        ${isSelected ? 'animation: pulse 1s infinite;' : ''}
-      ">${number}</div>
+      <div style="position: relative; display: flex; flex-direction: column; align-items: center;">
+        ${label ? `
+          <div style="
+            background: ${labelBg};
+            color: white;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: bold;
+            margin-bottom: 4px;
+            white-space: nowrap;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+          ">${label}</div>
+        ` : ''}
+        <div style="
+          background: ${bgColor};
+          color: white;
+          width: ${size}px;
+          height: ${size}px;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-weight: bold;
+          font-size: ${fontSize}px;
+          border: ${borderWidth}px solid white;
+          box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+          cursor: pointer;
+          ${isSelected ? 'animation: pulse 1s infinite; box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.5);' : ''}
+        ">${number}</div>
+      </div>
       ${isSelected ? `<style>
         @keyframes pulse {
           0%, 100% { transform: scale(1); }
-          50% { transform: scale(1.1); }
+          50% { transform: scale(1.15); }
         }
       </style>` : ''}
     `,
-    iconSize: [size, size],
-    iconAnchor: [size/2, size/2],
-    popupAnchor: [0, -size/2]
+    iconSize: [size, size + (label ? 24 : 0)],
+    iconAnchor: [size/2, size + (label ? 24 : 0)],
+    popupAnchor: [0, -(size + (label ? 24 : 0))]
   });
 };
 
@@ -226,10 +245,24 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId, au
   return (
     <div className="space-y-3">
       {/* Instructions */}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center">
-        <p className="text-blue-800 font-medium">
-          📍 לחץ על נקודה ראשונה, ואז על נקודה שנייה כדי להחליף ביניהן
-        </p>
+      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-4">
+        <div className="flex items-center justify-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2 text-blue-800">
+            <span className="text-xl">🔄</span>
+            <span className="font-medium">להחלפת נקודות:</span>
+          </div>
+          <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-full shadow-sm">
+            <span className="w-6 h-6 bg-blue-500 rounded-full flex items-center justify-center text-white text-xs font-bold">1</span>
+            <span className="text-gray-600">לחץ על נקודה ראשונה</span>
+          </div>
+          <span className="text-gray-400">→</span>
+          <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-full shadow-sm">
+            <span className="w-6 h-6 bg-amber-500 rounded-full flex items-center justify-center text-white text-xs font-bold">2</span>
+            <span className="text-gray-600">לחץ על נקודה שנייה</span>
+          </div>
+          <span className="text-gray-400">→</span>
+          <span className="text-green-600 font-medium">✓ הוחלפו!</span>
+        </div>
       </div>
 
       {/* Selected stop indicator */}
@@ -356,18 +389,30 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId, au
       </div>
 
       {/* Legend */}
-      <div className="flex gap-4 justify-center text-sm flex-wrap">
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded-full bg-green-500"></div>
-          <span>תחנה ראשונה</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded-full bg-blue-500"></div>
-          <span>תחנות ביניים</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded-full bg-red-500"></div>
-          <span>תחנה אחרונה</span>
+      <div className="bg-gray-50 rounded-xl p-4">
+        <div className="flex gap-6 justify-center text-sm flex-wrap">
+          <div className="flex items-center gap-2">
+            <div className="flex flex-col items-center">
+              <div className="bg-green-600 text-white text-[10px] px-2 py-0.5 rounded-full mb-1">התחלה</div>
+              <div className="w-6 h-6 rounded-full bg-green-500 flex items-center justify-center text-white text-xs font-bold shadow">1</div>
+            </div>
+            <span className="text-gray-600">נקודת התחלה</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs font-bold shadow">5</div>
+            <span className="text-gray-600">תחנות ביניים</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex flex-col items-center">
+              <div className="bg-red-600 text-white text-[10px] px-2 py-0.5 rounded-full mb-1">סיום</div>
+              <div className="w-6 h-6 rounded-full bg-red-500 flex items-center justify-center text-white text-xs font-bold shadow">10</div>
+            </div>
+            <span className="text-gray-600">נקודת סיום</span>
+          </div>
+          <div className="border-l border-gray-300 pl-6 flex items-center gap-2">
+            <div className="w-6 h-6 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs font-bold shadow ring-4 ring-amber-400/50">3</div>
+            <span className="text-gray-600">נקודה נבחרה</span>
+          </div>
         </div>
       </div>
     </div>
