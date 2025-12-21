@@ -139,15 +139,43 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId, au
 
     setLoadingPolyline(true);
     try {
-      const response = await base44.functions.invoke('getRoutePolyline', {
-        stops: validStops.map(s => ({
-          latitude: s.latitude,
-          longitude: s.longitude
-        }))
-      });
+      const stopsData = validStops.map(s => ({
+        latitude: s.latitude,
+        longitude: s.longitude
+      }));
 
-      if (response.data?.success && response.data?.polyline) {
-        setRoutePolyline(response.data.polyline);
+      // Google Directions API allows max 25 waypoints per request
+      const MAX_WAYPOINTS = 23;
+      let combinedPolyline = '';
+
+      if (stopsData.length <= 25) {
+        // Single request
+        const response = await base44.functions.invoke('getRoutePolyline', {
+          stops: stopsData
+        });
+        const responseData = response?.data || response;
+        combinedPolyline = responseData?.polyline || '';
+      } else {
+        // Split into chunks for routes with more than 25 stops
+        for (let i = 0; i < stopsData.length - 1; i += MAX_WAYPOINTS) {
+          const chunkEnd = Math.min(i + MAX_WAYPOINTS + 1, stopsData.length);
+          const chunk = stopsData.slice(i, chunkEnd);
+          
+          if (chunk.length < 2) break;
+
+          const response = await base44.functions.invoke('getRoutePolyline', {
+            stops: chunk
+          });
+          const responseData = response?.data || response;
+          
+          if (responseData?.polyline) {
+            combinedPolyline += responseData.polyline;
+          }
+        }
+      }
+
+      if (combinedPolyline) {
+        setRoutePolyline(combinedPolyline);
       } else {
         setRoutePolyline(null);
       }

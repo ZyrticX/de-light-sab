@@ -141,28 +141,55 @@ export default function SmartVRPButton({
       
       console.log('📍 Sending stops to getRoutePolyline:', stopsData);
       
-      const response = await base44.functions.invoke('getRoutePolyline', {
-        stops: stopsData
-      });
+      // Google Directions API allows max 25 waypoints per request
+      const MAX_WAYPOINTS = 23;
+      let combinedPolyline = '';
+      let totalDistanceKm = 0;
+      let totalDurationMinutes = 0;
 
-      console.log('📥 Response from getRoutePolyline:', response);
-
-      // Handle nested data structure
-      const responseData = response?.data || response;
-      
-      if (responseData && responseData.success) {
-        setResult(prev => ({
-          ...prev,
-          polyline: responseData.polyline,
-          total_distance_km: responseData.total_distance_km,
-          total_duration_minutes: responseData.total_duration_minutes,
-          _uid: Math.random().toString(36).substr(2, 9) // Force re-render
-        }));
-        toast.success('המסלול חושב מחדש בהצלחה');
+      if (stopsData.length <= 25) {
+        // Single request
+        const response = await base44.functions.invoke('getRoutePolyline', {
+          stops: stopsData
+        });
+        const responseData = response?.data || response;
+        
+        if (responseData && responseData.success) {
+          combinedPolyline = responseData.polyline || '';
+          totalDistanceKm = responseData.total_distance_km || 0;
+          totalDurationMinutes = responseData.total_duration_minutes || 0;
+        }
       } else {
-        console.error('❌ Recalculate failed:', responseData);
-        toast.error(responseData?.error || 'שגיאה בחישוב המסלול מחדש');
+        // Split into chunks for routes with more than 25 stops
+        console.log(`📦 Splitting ${stopsData.length} stops into chunks`);
+        
+        for (let i = 0; i < stopsData.length - 1; i += MAX_WAYPOINTS) {
+          const chunkEnd = Math.min(i + MAX_WAYPOINTS + 1, stopsData.length);
+          const chunk = stopsData.slice(i, chunkEnd);
+          
+          if (chunk.length < 2) break;
+
+          const response = await base44.functions.invoke('getRoutePolyline', {
+            stops: chunk
+          });
+          const responseData = response?.data || response;
+          
+          if (responseData?.polyline) {
+            combinedPolyline += responseData.polyline;
+          }
+          totalDistanceKm += responseData?.total_distance_km || 0;
+          totalDurationMinutes += responseData?.total_duration_minutes || 0;
+        }
       }
+
+      setResult(prev => ({
+        ...prev,
+        polyline: combinedPolyline,
+        total_distance_km: Math.round(totalDistanceKm * 10) / 10,
+        total_duration_minutes: Math.round(totalDurationMinutes),
+        _uid: Math.random().toString(36).substr(2, 9)
+      }));
+      toast.success('המסלול חושב מחדש בהצלחה');
     } catch (error) {
       console.error('❌ Recalculate error:', error);
       toast.error('שגיאה בתקשורת: ' + (error.message || 'Unknown error'));

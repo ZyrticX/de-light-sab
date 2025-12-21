@@ -167,25 +167,59 @@ export default function NearestNeighborOptimizer({
         stopsWithCoords
       );
 
-      // Get route polyline for the optimized order
-      const polylineResponse = await base44.functions.invoke('getRoutePolyline', {
-        stops: [
-          { latitude: originCoords.latitude, longitude: originCoords.longitude },
-          ...optimizedStops.map(s => ({ latitude: s.latitude, longitude: s.longitude }))
-        ]
-      });
+      // Google Directions API allows max 25 waypoints per request
+      // Split into chunks if needed and combine polylines
+      const MAX_WAYPOINTS = 23; // Leave room for origin/destination in each chunk
+      const allStopsWithOrigin = [
+        { latitude: originCoords.latitude, longitude: originCoords.longitude },
+        ...optimizedStops.map(s => ({ latitude: s.latitude, longitude: s.longitude }))
+      ];
 
-      const polylineData = polylineResponse?.data || polylineResponse;
+      let combinedPolyline = '';
+      let totalDistanceKm = 0;
+      let totalDurationMinutes = 0;
+
+      if (allStopsWithOrigin.length <= 25) {
+        // Single request - under the limit
+        const polylineResponse = await base44.functions.invoke('getRoutePolyline', {
+          stops: allStopsWithOrigin
+        });
+        const polylineData = polylineResponse?.data || polylineResponse;
+        combinedPolyline = polylineData?.polyline || '';
+        totalDistanceKm = polylineData?.total_distance_km || 0;
+        totalDurationMinutes = polylineData?.total_duration_minutes || 0;
+      } else {
+        // Split into chunks for routes with more than 25 stops
+        toast.info(`מעבד ${allStopsWithOrigin.length} תחנות בחלקים...`);
+        
+        for (let i = 0; i < allStopsWithOrigin.length - 1; i += MAX_WAYPOINTS) {
+          const chunkEnd = Math.min(i + MAX_WAYPOINTS + 1, allStopsWithOrigin.length);
+          const chunk = allStopsWithOrigin.slice(i, chunkEnd);
+          
+          if (chunk.length < 2) break;
+
+          const polylineResponse = await base44.functions.invoke('getRoutePolyline', {
+            stops: chunk
+          });
+          const polylineData = polylineResponse?.data || polylineResponse;
+          
+          if (polylineData?.polyline) {
+            combinedPolyline += polylineData.polyline;
+          }
+          totalDistanceKm += polylineData?.total_distance_km || 0;
+          totalDurationMinutes += polylineData?.total_duration_minutes || 0;
+        }
+      }
 
       // Calculate totals
       const totalBoxes = optimizedStops.reduce((sum, s) => sum + (s.boxes_planned || 0), 0);
       
       setResult({
         stops: optimizedStops,
-        total_distance_km: polylineData?.total_distance_km || 0,
-        total_duration_minutes: polylineData?.total_duration_minutes || 0,
+        total_distance_km: Math.round(totalDistanceKm * 10) / 10,
+        total_duration_minutes: Math.round(totalDurationMinutes),
         total_boxes: totalBoxes,
-        polyline: polylineData?.polyline,
+        polyline: combinedPolyline,
         origin: originCoords,
         _uid: Math.random().toString(36).substr(2, 9)
       });
@@ -221,24 +255,49 @@ export default function NearestNeighborOptimizer({
         ? [{ latitude: result.origin.latitude, longitude: result.origin.longitude }, ...result.stops.map(s => ({ latitude: s.latitude, longitude: s.longitude }))]
         : result.stops.map(s => ({ latitude: s.latitude, longitude: s.longitude }));
 
-      const response = await base44.functions.invoke('getRoutePolyline', {
-        stops: stopsForPolyline
-      });
+      const MAX_WAYPOINTS = 23;
+      let combinedPolyline = '';
+      let totalDistanceKm = 0;
+      let totalDurationMinutes = 0;
 
-      const responseData = response?.data || response;
-
-      if (responseData?.success) {
-        setResult(prev => ({
-          ...prev,
-          polyline: responseData.polyline,
-          total_distance_km: responseData.total_distance_km,
-          total_duration_minutes: responseData.total_duration_minutes,
-          _uid: Math.random().toString(36).substr(2, 9)
-        }));
-        toast.success('המסלול חושב מחדש');
+      if (stopsForPolyline.length <= 25) {
+        // Single request
+        const response = await base44.functions.invoke('getRoutePolyline', {
+          stops: stopsForPolyline
+        });
+        const responseData = response?.data || response;
+        combinedPolyline = responseData?.polyline || '';
+        totalDistanceKm = responseData?.total_distance_km || 0;
+        totalDurationMinutes = responseData?.total_duration_minutes || 0;
       } else {
-        toast.error(responseData?.error || 'שגיאה בחישוב המסלול');
+        // Split into chunks for routes with more than 25 stops
+        for (let i = 0; i < stopsForPolyline.length - 1; i += MAX_WAYPOINTS) {
+          const chunkEnd = Math.min(i + MAX_WAYPOINTS + 1, stopsForPolyline.length);
+          const chunk = stopsForPolyline.slice(i, chunkEnd);
+          
+          if (chunk.length < 2) break;
+
+          const response = await base44.functions.invoke('getRoutePolyline', {
+            stops: chunk
+          });
+          const responseData = response?.data || response;
+          
+          if (responseData?.polyline) {
+            combinedPolyline += responseData.polyline;
+          }
+          totalDistanceKm += responseData?.total_distance_km || 0;
+          totalDurationMinutes += responseData?.total_duration_minutes || 0;
+        }
       }
+
+      setResult(prev => ({
+        ...prev,
+        polyline: combinedPolyline,
+        total_distance_km: Math.round(totalDistanceKm * 10) / 10,
+        total_duration_minutes: Math.round(totalDurationMinutes),
+        _uid: Math.random().toString(36).substr(2, 9)
+      }));
+      toast.success('המסלול חושב מחדש');
     } catch (error) {
       console.error('Recalculate error:', error);
       toast.error('שגיאה: ' + error.message);
