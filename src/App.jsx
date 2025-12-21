@@ -41,7 +41,17 @@ const AuthenticatedApp = () => {
     }
   }
 
-  // Render the main app
+  // If not authenticated, show Auth page (except for Auth route itself)
+  if (!isAuthenticated) {
+    return (
+      <Routes>
+        <Route path="/Auth" element={<Pages.Auth />} />
+        <Route path="*" element={<Pages.Auth />} />
+      </Routes>
+    );
+  }
+
+  // Render the main app for authenticated users
   return (
     <Routes>
       <Route path="/" element={
@@ -54,9 +64,11 @@ const AuthenticatedApp = () => {
           key={path}
           path={`/${path}`}
           element={
-            <LayoutWrapper currentPageName={path}>
-              <Page />
-            </LayoutWrapper>
+            path === 'Auth' ? <Page /> : (
+              <LayoutWrapper currentPageName={path}>
+                <Page />
+              </LayoutWrapper>
+            )
           }
         />
       ))}
