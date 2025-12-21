@@ -11,7 +11,6 @@ import VisualRouteSummary from './VisualRouteSummary';
 export default function SmartVRPButton({
   driverId,
   originLocation,
-  destinationLocation,
   selectedDate,
   selectedBranches,
   branchBoxQuantities
@@ -83,7 +82,6 @@ export default function SmartVRPButton({
     const payload = {
       driver_id: driverId,
       origin_location: originLocation,
-      destination_location: destinationLocation,
       selected_date: selectedDate,
       selected_branches_with_boxes: selectedBranchesWithBoxes
     };

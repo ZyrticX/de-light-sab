@@ -11,6 +11,8 @@ import {
 import { toast } from 'sonner';
 import RouteMap from '../components/routes/RouteMap';
 import SmartVRPButton from '../components/routes/SmartVRPButton';
+import NearestNeighborOptimizer from '../components/routes/NearestNeighborOptimizer';
+import ExcelImportModal from '../components/routes/ExcelImportModal';
 import RouteForm from '../components/routes/RouteForm';
 import CityAutocomplete from '../components/common/CityAutocomplete';
 import { useOccupiedBranches, isBranchOccupied } from '../components/routes/useOccupiedBranches';
@@ -28,7 +30,6 @@ export default function RoutePlanning() {
   // Shared State for Route Building
   const [driverId, setDriverId] = useState('');
   const [originLocation, setOriginLocation] = useState('');
-  const [destinationLocation, setDestinationLocation] = useState('');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedBranches, setSelectedBranches] = useState([]);
   const [branchBoxQuantities, setBranchBoxQuantities] = useState({});
@@ -239,7 +240,7 @@ export default function RoutePlanning() {
           </CardTitle>
         </CardHeader>
         <CardContent className="p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-2">
               <Label>נהג *</Label>
               <Select value={driverId} onValueChange={setDriverId}>
@@ -273,21 +274,19 @@ export default function RoutePlanning() {
                 placeholder="הקלד עיר התחלה..."
               />
             </div>
-
-            <div className="space-y-2">
-              <Label>נקודת סיום</Label>
-              <CityAutocomplete
-                value={destinationLocation}
-                onChange={setDestinationLocation}
-                placeholder="עיר סיום (ברירת מחדל: התחלה)"
-              />
-            </div>
           </div>
 
           <div className="space-y-3 border rounded-xl p-4 bg-slate-50/50">
             <div className="flex justify-between items-center flex-wrap gap-2">
               <Label className="text-base font-semibold">בחירת סניפים למסלול ({selectedBranches.length} נבחרו)</Label>
-              <div className="flex gap-2 flex-wrap">
+              <div className="flex gap-2 flex-wrap items-center">
+                <ExcelImportModal 
+                  allBranches={allBranches}
+                  selectedDate={selectedDate}
+                  onImportComplete={() => {
+                    queryClient.invalidateQueries({ queryKey: ['orders', selectedDate] });
+                  }}
+                />
                 <div className="relative w-64">
                   <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
                   <Input
@@ -366,32 +365,48 @@ export default function RoutePlanning() {
                            <MapPin className="w-3 h-3" />
                            {branch.city}, {branch.address}
                          </div>
-                         <div className="flex items-center gap-2 justify-end">
-                           {ordersMap[branch.id] && (
-                             <Badge variant="secondary" className="bg-green-100 text-green-800 hover:bg-green-100">
-                               <Package className="w-3 h-3 ml-1" />
-                               הזמנה: {ordersMap[branch.id].boxes_ordered}
-                             </Badge>
-                           )}
-                           {branch.isOccupied && (
-                             <Badge variant="outline" className="border-red-200 text-red-600 bg-red-50">
-                               <AlertCircle className="w-3 h-3 ml-1" />
-                               במסלול
-                             </Badge>
-                           )}
-                         </div>
+                        <div className="flex items-center gap-2 justify-end flex-wrap">
+                          {ordersMap[branch.id] && (
+                            <div className="flex flex-col items-end gap-1">
+                              <Badge variant="secondary" className="bg-green-100 text-green-800 hover:bg-green-100">
+                                <Package className="w-3 h-3 ml-1" />
+                                {ordersMap[branch.id].boxes_ordered} קרטונים
+                              </Badge>
+                              {ordersMap[branch.id].items?.length > 0 && (
+                                <div className="flex gap-1 flex-wrap justify-end">
+                                  {ordersMap[branch.id].items.map((item, idx) => (
+                                    <Badge 
+                                      key={idx} 
+                                      variant="outline" 
+                                      className="text-xs bg-purple-50 text-purple-700 border-purple-200"
+                                    >
+                                      {item.product_name}: {item.quantity}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {branch.isOccupied && (
+                            <Badge variant="outline" className="border-red-200 text-red-600 bg-red-50">
+                              <AlertCircle className="w-3 h-3 ml-1" />
+                              במסלול
+                            </Badge>
+                          )}
+                        </div>
                        </div>
                        {selectedBranches.includes(branch.id) && !branch.isOccupied && (
-                         <div className="w-24 flex items-center gap-1">
-                            <span className="text-xs text-slate-500">קרטונים:</span>
+                         <div className="w-28 flex items-center gap-1">
+                            <span className="text-xs text-slate-500">כמות:</span>
                             <Input
                               type="number"
                               min="0"
-                              className="h-8 text-center"
+                              max="999"
+                              className="h-8 text-center w-16"
                               value={branchBoxQuantities[branch.id] || ''}
                               onChange={(e) => setBranchBoxQuantities({
                                 ...branchBoxQuantities,
-                                [branch.id]: parseInt(e.target.value) || 0
+                                [branch.id]: Math.min(999, parseInt(e.target.value) || 0)
                               })}
                               onClick={e => e.stopPropagation()}
                             />
@@ -440,19 +455,23 @@ export default function RoutePlanning() {
           </div>
 
           <div className="flex gap-4 pt-4 border-t">
-            <Button
-               variant="outline"
-               className="flex-1 border-slate-300 text-slate-700 hover:bg-slate-50"
-               onClick={() => toast.info('אופטימיזציה דינמית (רגילה) - הפונקציונליות תשוחזר בקרוב')}
-            >
-               אופטימיזציה דינמית
-            </Button>
+            <div className="flex-1">
+              <NearestNeighborOptimizer
+                driverId={driverId}
+                originLocation={originLocation}
+                selectedDate={selectedDate}
+                selectedBranches={selectedBranches}
+                branchBoxQuantities={branchBoxQuantities}
+                allBranches={allBranches}
+                ordersMap={ordersMap}
+                drivers={drivers}
+              />
+            </div>
             
             <div className="flex-1">
               <SmartVRPButton 
                 driverId={driverId}
                 originLocation={originLocation}
-                destinationLocation={destinationLocation}
                 selectedDate={selectedDate}
                 selectedBranches={selectedBranches}
                 branchBoxQuantities={branchBoxQuantities}
