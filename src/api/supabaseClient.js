@@ -142,7 +142,8 @@ export const base44 = {
       });
       
       if (error) throw error;
-      return data;
+      // Return in format expected by existing code: { data: ... }
+      return { data };
     }
   },
 
