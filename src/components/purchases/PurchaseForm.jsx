@@ -277,20 +277,42 @@ export default function PurchaseForm({ purchase, onClose }) {
                 </Button>
               </div>
 
+              <div className="grid grid-cols-[1fr,80px,100px,80px,40px] gap-2 text-sm font-medium text-muted-foreground mb-2">
+                <span>מוצר</span>
+                <span>כמות</span>
+                <span>יחידה</span>
+                <span>מחיר</span>
+                <span></span>
+              </div>
               {formData.items.map((item, index) => (
-                <div key={index} className="flex gap-2">
+                <div key={index} className="grid grid-cols-[1fr,80px,100px,80px,40px] gap-2 items-center">
                   <Select value={item.product_id} onValueChange={(v) => updateItem(index, 'product_id', v)}>
-                    <SelectTrigger className="flex-1">
-                      <SelectValue placeholder="מוצר" />
+                    <SelectTrigger>
+                      <SelectValue placeholder="בחר מוצר" />
                     </SelectTrigger>
                     <SelectContent>
-                      {products.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                      {products.map(p => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.name} {p.unit ? `(${p.unit})` : ''}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
-                  <Input className="w-20" type="number" placeholder="כמות" value={item.quantity}
-                         onChange={(e) => updateItem(index, 'quantity', parseFloat(e.target.value))} />
-                  <Input className="w-24" type="number" placeholder="מחיר" value={item.purchase_price}
-                         onChange={(e) => updateItem(index, 'purchase_price', parseFloat(e.target.value))} />
+                  <Input 
+                    type="number" 
+                    placeholder="כמות" 
+                    value={item.quantity}
+                    onChange={(e) => updateItem(index, 'quantity', parseFloat(e.target.value))} 
+                  />
+                  <div className="text-center px-2 py-1.5 bg-muted rounded text-sm font-medium">
+                    {item.unit || 'ק״ג'}
+                  </div>
+                  <Input 
+                    type="number" 
+                    placeholder="מחיר" 
+                    value={item.purchase_price}
+                    onChange={(e) => updateItem(index, 'purchase_price', parseFloat(e.target.value))} 
+                  />
                   <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)}>
                     <Trash2 className="w-4 h-4 text-red-500" />
                   </Button>
