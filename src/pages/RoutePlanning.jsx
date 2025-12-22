@@ -36,7 +36,16 @@ export default function RoutePlanning() {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('branches');
 
-  const { occupiedBranches } = useOccupiedBranches();
+  // Check if selected date is historical (before today)
+  const isHistoricalMode = React.useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const selected = new Date(selectedDate);
+    selected.setHours(0, 0, 0, 0);
+    return selected < today;
+  }, [selectedDate]);
+
+  const { occupiedBranches } = useOccupiedBranches(isHistoricalMode ? null : selectedDate);
   const queryClient = useQueryClient();
 
   const { data: routes = [], isLoading } = useQuery({
@@ -100,7 +109,8 @@ export default function RoutePlanning() {
       address: branch.address,
       city: branch.city,
       region: branch.region || customer.region || "לא ידוע",
-      isOccupied: isBranchOccupied(occupiedBranches, `${customer.id}_${idx}`, customer.name, branch.branch_name)
+      // In historical mode, no branch is occupied
+      isOccupied: isHistoricalMode ? false : isBranchOccupied(occupiedBranches, `${customer.id}_${idx}`, customer.name, branch.branch_name)
     }))
   ).filter(b => b.address && b.city);
 
@@ -264,6 +274,12 @@ export default function RoutePlanning() {
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
               />
+              {isHistoricalMode && (
+                <div className="flex items-center gap-1 text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded">
+                  <AlertCircle className="w-3 h-3" />
+                  <span>מצב הזנת היסטוריה - סניפים תפוסים יהיו זמינים</span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">

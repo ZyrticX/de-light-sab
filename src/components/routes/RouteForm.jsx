@@ -13,19 +13,45 @@ import AddStopModal from './AddStopModal';
 
 export default function RouteForm({ route, onClose, drivers = [] }) {
   const [isAddStopModalOpen, setIsAddStopModalOpen] = useState(false);
-  const [formData, setFormData] = useState(route || {
-    route_name: '',
-    route_date: new Date().toISOString().split('T')[0],
-    driver_id: '',
-    driver_name: '',
-    loading_point: '',
-    stops: [],
-    vehicle_capacity: 0,
-    boxes_loaded: 0,
-    total_weight: 0,
-    estimated_duration: 0,
-    status: 'מתוכנן',
+  
+  // Check if a date is historical
+  const isHistoricalDate = (dateStr) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const routeDate = new Date(dateStr);
+    routeDate.setHours(0, 0, 0, 0);
+    return routeDate < today;
+  };
+
+  const [formData, setFormData] = useState(() => {
+    if (route) return route;
+    
+    const today = new Date().toISOString().split('T')[0];
+    return {
+      route_name: '',
+      route_date: today,
+      driver_id: '',
+      driver_name: '',
+      loading_point: '',
+      stops: [],
+      vehicle_capacity: 0,
+      boxes_loaded: 0,
+      total_weight: 0,
+      estimated_duration: 0,
+      status: 'מתוכנן',
+    };
   });
+
+  // Auto-update status when date changes to historical
+  const handleDateChange = (newDate) => {
+    const isHistorical = isHistoricalDate(newDate);
+    setFormData(prev => ({
+      ...prev,
+      route_date: newDate,
+      // Auto-set status to completed for historical dates
+      status: isHistorical ? 'הושלם' : (prev.status === 'הושלם' ? 'מתוכנן' : prev.status)
+    }));
+  };
 
   const queryClient = useQueryClient();
 
@@ -152,8 +178,13 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                   required
                   type="date"
                   value={formData.route_date}
-                  onChange={(e) => setFormData({...formData, route_date: e.target.value})}
+                  onChange={(e) => handleDateChange(e.target.value)}
                 />
+                {isHistoricalDate(formData.route_date) && (
+                  <p className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded">
+                    📋 מצב היסטוריה - המסלול יסומן כ"הושלם"
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">

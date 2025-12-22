@@ -6,11 +6,13 @@ import { base44 } from '@/api/base44Client';
  * A branch is considered "occupied" if it's in a route that:
  * 1. Has status "מתוכנן" or "פעיל" (not "הושלם" or "בוטל" or "אושר")
  * 2. The stop itself has status "ממתין" or "בדרך" (not "נמסר", "תקלה", or "דילוג")
+ * 3. Optionally filtered by date
  * 
+ * @param {string|null} filterDate - If provided, only consider routes on this date. If null, returns empty set (for historical mode)
  * Returns: { occupiedBranches: Set<string>, isLoading: boolean }
  * The Set contains strings in format: "ID:branch_id" OR "NAME:customer_name|branch_name"
  */
-export function useOccupiedBranches() {
+export function useOccupiedBranches(filterDate = null) {
   const { data: routes = [], isLoading } = useQuery({
     queryKey: ['routes-for-occupied'],
     queryFn: () => base44.entities.Route.list(),
@@ -20,9 +22,19 @@ export function useOccupiedBranches() {
   // Find all branches that are already occupied in active routes
   const occupiedBranches = new Set();
   
+  // If filterDate is null (historical mode), return empty set - no branches are occupied
+  if (filterDate === null) {
+    return { occupiedBranches, isLoading };
+  }
+  
   routes.forEach(route => {
     // Only check routes that are planned or active (not completed or cancelled or approved)
     if (route.status === 'הושלם' || route.status === 'בוטל' || route.status === 'אושר') {
+      return;
+    }
+    
+    // Only consider routes on the same date
+    if (route.route_date !== filterDate) {
       return;
     }
     
