@@ -37,6 +37,25 @@ export default function Orders() {
     },
   });
 
+  const deleteDayOrdersMutation = useMutation({
+    mutationFn: async (orderIds) => {
+      for (const id of orderIds) {
+        await base44.entities.Order.delete(id);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      toast.success('כל ההזמנות של היום נמחקו בהצלחה');
+    },
+  });
+
+  const handleDeleteDayOrders = (date, dateOrders, e) => {
+    e.stopPropagation();
+    if (confirm(`למחוק את כל ${dateOrders.length} ההזמנות של ${format(new Date(date), 'dd/MM/yyyy')}?`)) {
+      deleteDayOrdersMutation.mutate(dateOrders.map(o => o.id));
+    }
+  };
+
   const filteredOrders = orders.filter(o =>
     o.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
     o.order_number?.includes(search) ||
@@ -161,7 +180,18 @@ export default function Orders() {
                     <p className="text-sm text-gray-500">{dateOrders.length} הזמנות</p>
                   </div>
                 </div>
-                {isExpanded ? <ChevronUp className="text-gray-400" /> : <ChevronDown className="text-gray-400" />}
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={(e) => handleDeleteDayOrders(date, dateOrders, e)}
+                    disabled={deleteDayOrdersMutation.isPending}
+                  >
+                    <Trash2 className="w-4 h-4 ml-1" />
+                    מחק יום
+                  </Button>
+                  {isExpanded ? <ChevronUp className="text-gray-400" /> : <ChevronDown className="text-gray-400" />}
+                </div>
               </div>
 
               {isExpanded && (
