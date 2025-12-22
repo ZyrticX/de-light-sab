@@ -10,21 +10,49 @@ import { Textarea } from '@/components/ui/textarea';
 import { X, Plus, Trash2 } from 'lucide-react';
 
 export default function OrderForm({ order, onClose }) {
-  const [formData, setFormData] = useState(order || {
-    customer_id: '',
-    customer_name: '',
-    branch_id: '',
-    branch_name: '',
-    branch_address: '',
-    branch_city: '',
-    order_date: new Date().toISOString().split('T')[0],
-    delivery_date: '',
-    items: [],
-    boxes_ordered: 0,
-    total_amount: 0,
-    status: 'חדשה',
-    notes: ''
+  // Check if order date is historical
+  const isHistoricalDate = (dateStr) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const orderDate = new Date(dateStr);
+    orderDate.setHours(0, 0, 0, 0);
+    return orderDate < today;
+  };
+
+  const [formData, setFormData] = useState(() => {
+    if (order) return order;
+    
+    const initialData = {
+      customer_id: '',
+      customer_name: '',
+      branch_id: '',
+      branch_name: '',
+      branch_address: '',
+      branch_city: '',
+      order_date: new Date().toISOString().split('T')[0],
+      delivery_date: '',
+      items: [],
+      boxes_ordered: 0,
+      boxes_delivered: 0,
+      total_amount: 0,
+      status: 'חדשה',
+      notes: ''
+    };
+    return initialData;
   });
+
+  // Auto-update status when date changes to historical
+  const handleDateChange = (newDate) => {
+    const isHistorical = isHistoricalDate(newDate);
+    setFormData(prev => ({
+      ...prev,
+      order_date: newDate,
+      // Auto-set status to delivered for historical dates
+      status: isHistorical ? 'נמסרה' : prev.status,
+      // Auto-set boxes_delivered to boxes_ordered for historical dates
+      boxes_delivered: isHistorical ? prev.boxes_ordered : prev.boxes_delivered
+    }));
+  };
 
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
@@ -217,8 +245,13 @@ export default function OrderForm({ order, onClose }) {
                   type="date"
                   required
                   value={formData.order_date}
-                  onChange={(e) => setFormData({...formData, order_date: e.target.value})}
+                  onChange={(e) => handleDateChange(e.target.value)}
                 />
+                {isHistoricalDate(formData.order_date) && (
+                  <p className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded">
+                    📋 מצב היסטוריה - ההזמנה תסומן כ"נמסרה"
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
