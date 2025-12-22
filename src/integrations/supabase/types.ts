@@ -1379,6 +1379,7 @@ export type Database = {
         Row: {
           base44_id: string | null
           created_date: string | null
+          from_date: string | null
           id: string
           items: Json | null
           notes: string | null
@@ -1390,12 +1391,14 @@ export type Database = {
           purchase_date: string
           purchase_number: string | null
           supplier_name: string
+          to_date: string | null
           total_amount: number | null
           updated_date: string | null
         }
         Insert: {
           base44_id?: string | null
           created_date?: string | null
+          from_date?: string | null
           id?: string
           items?: Json | null
           notes?: string | null
@@ -1407,12 +1410,14 @@ export type Database = {
           purchase_date?: string
           purchase_number?: string | null
           supplier_name: string
+          to_date?: string | null
           total_amount?: number | null
           updated_date?: string | null
         }
         Update: {
           base44_id?: string | null
           created_date?: string | null
+          from_date?: string | null
           id?: string
           items?: Json | null
           notes?: string | null
@@ -1424,6 +1429,7 @@ export type Database = {
           purchase_date?: string
           purchase_number?: string | null
           supplier_name?: string
+          to_date?: string | null
           total_amount?: number | null
           updated_date?: string | null
         }
