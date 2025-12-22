@@ -13,6 +13,8 @@ export default function PurchaseForm({ purchase, onClose }) {
     purchase_number: '',
     supplier_name: '',
     purchase_date: new Date().toISOString().split('T')[0],
+    from_date: '',
+    to_date: '',
     items: [],
     total_amount: 0,
     payment_status: 'ממתין_לתשלום',
@@ -201,7 +203,7 @@ export default function PurchaseForm({ purchase, onClose }) {
                 )}
               </div>
               <div className="space-y-2">
-                <Label>תאריך *</Label>
+                <Label>תאריך רכישה *</Label>
                 <Input
                   type="date"
                   required
@@ -215,6 +217,28 @@ export default function PurchaseForm({ purchase, onClose }) {
                   value={formData.purchase_number}
                   onChange={(e) => setFormData({...formData, purchase_number: e.target.value})}
                   placeholder="אופציונלי"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 p-4 bg-muted/50 rounded-lg border">
+              <div className="col-span-2">
+                <Label className="text-base font-semibold">תקופת רכש (אופציונלי - לניהול רכש שבועי)</Label>
+              </div>
+              <div className="space-y-2">
+                <Label>מתאריך</Label>
+                <Input
+                  type="date"
+                  value={formData.from_date || ''}
+                  onChange={(e) => setFormData({...formData, from_date: e.target.value})}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>עד תאריך</Label>
+                <Input
+                  type="date"
+                  value={formData.to_date || ''}
+                  onChange={(e) => setFormData({...formData, to_date: e.target.value})}
                 />
               </div>
               <div className="space-y-2">
