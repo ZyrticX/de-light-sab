@@ -4,10 +4,12 @@ import { base44 } from '@/api/base44Client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, ShoppingBag, Trash2, Edit, CreditCard, AlertCircle, Search, Filter, Calendar, ChevronDown, ChevronUp, DollarSign, Building2, FolderOpen } from 'lucide-react';
+import { Plus, ShoppingBag, Trash2, Edit, CreditCard, AlertCircle, Search, Filter, Calendar, ChevronDown, ChevronUp, DollarSign, Building2, FolderOpen, Package, BarChart3 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import PurchaseForm from '../components/purchases/PurchaseForm';
 import PaymentModal from '../components/purchases/PaymentModal';
 import { toast } from 'sonner';
@@ -46,6 +48,8 @@ export default function Purchases() {
   const [expandedSuppliers, setExpandedSuppliers] = useState({});
   const [expandedWeeks, setExpandedWeeks] = useState({});
   const [expandedPurchaseId, setExpandedPurchaseId] = useState(null);
+  const [activeTab, setActiveTab] = useState('purchases');
+  const [expandedProductSuppliers, setExpandedProductSuppliers] = useState({});
   const queryClient = useQueryClient();
 
   const { data: purchases = [] } = useQuery({
@@ -118,6 +122,60 @@ export default function Purchases() {
     // Sort suppliers by debt (highest first)
     return Object.values(groups).sort((a, b) => b.totalDebt - a.totalDebt);
   }, [filteredPurchases]);
+
+  // Product summary by supplier - aggregate quantities per product
+  const productSummaryBySupplier = useMemo(() => {
+    const summary = {};
+    
+    purchases.forEach(purchase => {
+      const supplier = purchase.supplier_name || 'ספק לא ידוע';
+      if (!summary[supplier]) {
+        summary[supplier] = {
+          name: supplier,
+          products: {},
+          totalQuantity: 0,
+          totalAmount: 0
+        };
+      }
+      
+      (purchase.items || []).forEach(item => {
+        const productName = item.product_name || 'מוצר לא ידוע';
+        const unit = item.unit || 'יחידה';
+        const productKey = `${productName}|${unit}`;
+        
+        if (!summary[supplier].products[productKey]) {
+          summary[supplier].products[productKey] = {
+            name: productName,
+            unit: unit,
+            quantity: 0,
+            total: 0,
+            purchaseCount: 0
+          };
+        }
+        
+        summary[supplier].products[productKey].quantity += (Number(item.quantity) || 0);
+        summary[supplier].products[productKey].total += (Number(item.total) || 0);
+        summary[supplier].products[productKey].purchaseCount += 1;
+        summary[supplier].totalQuantity += (Number(item.quantity) || 0);
+        summary[supplier].totalAmount += (Number(item.total) || 0);
+      });
+    });
+    
+    // Convert products to arrays and sort
+    Object.values(summary).forEach(supplier => {
+      supplier.productsList = Object.values(supplier.products).sort((a, b) => b.quantity - a.quantity);
+    });
+    
+    // Sort suppliers by total amount
+    return Object.values(summary).sort((a, b) => b.totalAmount - a.totalAmount);
+  }, [purchases]);
+
+  const toggleProductSupplier = (supplierName) => {
+    setExpandedProductSuppliers(prev => ({
+      ...prev,
+      [supplierName]: !prev[supplierName]
+    }));
+  };
 
   const deletePurchaseMutation = useMutation({
     mutationFn: (id) => base44.entities.Purchase.delete(id),
@@ -239,7 +297,21 @@ export default function Purchases() {
         </Card>
       </div>
 
-      {/* Filters */}
+      {/* Tabs */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <TabsList className="grid w-full grid-cols-2 max-w-md">
+          <TabsTrigger value="purchases" className="flex items-center gap-2">
+            <ShoppingBag className="w-4 h-4" />
+            רכישות
+          </TabsTrigger>
+          <TabsTrigger value="products" className="flex items-center gap-2">
+            <Package className="w-4 h-4" />
+            סיכום מוצרים
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Purchases Tab */}
+        <TabsContent value="purchases" className="mt-4">
       <Card className="border-slate-200">
         <CardContent className="p-4">
           <div className="flex flex-col md:flex-row gap-4">
@@ -559,6 +631,109 @@ export default function Purchases() {
           })
         )}
       </div>
+        </TabsContent>
+
+        {/* Products Summary Tab */}
+        <TabsContent value="products" className="mt-4">
+          <div className="space-y-4">
+            {productSummaryBySupplier.length === 0 ? (
+              <Card className="p-12 text-center">
+                <Package className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+                <p className="text-gray-500">אין נתוני מוצרים</p>
+              </Card>
+            ) : (
+              productSummaryBySupplier.map((supplierData) => {
+                const isExpanded = expandedProductSuppliers[supplierData.name];
+                
+                return (
+                  <Card key={supplierData.name} className="overflow-hidden border-r-4 border-r-purple-400">
+                    {/* Supplier Header */}
+                    <div 
+                      className="p-4 flex items-center gap-4 cursor-pointer hover:bg-gray-50 transition-colors bg-gradient-to-l from-transparent to-blue-50"
+                      onClick={() => toggleProductSupplier(supplierData.name)}
+                    >
+                      <div className="bg-blue-100 p-3 rounded-xl">
+                        <Building2 className="w-7 h-7 text-blue-600" />
+                      </div>
+                      
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-bold text-xl">{supplierData.name}</h3>
+                        <div className="flex items-center gap-4 text-sm text-gray-500 mt-1">
+                          <span className="flex items-center gap-1">
+                            <Package className="w-4 h-4" />
+                            {supplierData.productsList.length} סוגי מוצרים
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <BarChart3 className="w-4 h-4" />
+                            {supplierData.totalQuantity.toLocaleString()} יחידות סה״כ
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="text-left flex flex-col items-end gap-1">
+                        <p className="text-xl font-bold text-blue-600">
+                          ₪{supplierData.totalAmount.toLocaleString()}
+                        </p>
+                      </div>
+
+                      <Button variant="ghost" size="sm">
+                        {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                      </Button>
+                    </div>
+
+                    {/* Products Table */}
+                    {isExpanded && (
+                      <div className="border-t bg-white p-4">
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="bg-gray-50">
+                              <TableHead className="text-right font-bold">מוצר</TableHead>
+                              <TableHead className="text-center font-bold">יחידה</TableHead>
+                              <TableHead className="text-center font-bold">סה״כ כמות</TableHead>
+                              <TableHead className="text-center font-bold">מס׳ רכישות</TableHead>
+                              <TableHead className="text-left font-bold">סה״כ ₪</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {supplierData.productsList.map((product, idx) => (
+                              <TableRow key={idx} className="hover:bg-gray-50">
+                                <TableCell className="font-medium">{product.name}</TableCell>
+                                <TableCell className="text-center">
+                                  <Badge variant="outline">{product.unit}</Badge>
+                                </TableCell>
+                                <TableCell className="text-center font-bold text-blue-600">
+                                  {product.quantity.toLocaleString()}
+                                </TableCell>
+                                <TableCell className="text-center text-gray-500">
+                                  {product.purchaseCount}
+                                </TableCell>
+                                <TableCell className="text-left font-bold">
+                                  ₪{product.total.toLocaleString()}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                            {/* Summary Row */}
+                            <TableRow className="bg-blue-50 font-bold border-t-2">
+                              <TableCell colSpan={2} className="text-right">סה״כ לספק</TableCell>
+                              <TableCell className="text-center text-blue-700">
+                                {supplierData.totalQuantity.toLocaleString()}
+                              </TableCell>
+                              <TableCell></TableCell>
+                              <TableCell className="text-left text-blue-700">
+                                ₪{supplierData.totalAmount.toLocaleString()}
+                              </TableCell>
+                            </TableRow>
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                  </Card>
+                );
+              })
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
