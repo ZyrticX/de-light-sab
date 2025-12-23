@@ -550,7 +550,21 @@ export default function SupplierPaymentModal({ supplierName, purchases, onClose 
             )}
           </div>
 
-          <div className="flex justify-end pt-2 border-t">
+          <div className="flex justify-between pt-2 border-t">
+            <Button 
+              onClick={() => updateMutation.mutate(paymentHistory)}
+              disabled={updateMutation.isPending}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              {updateMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 ml-2 animate-spin" />
+                  שומר...
+                </>
+              ) : (
+                'שמור שינויים'
+              )}
+            </Button>
             <Button variant="outline" onClick={onClose}>
               סגור
             </Button>
