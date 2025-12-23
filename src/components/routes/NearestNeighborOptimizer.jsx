@@ -71,7 +71,7 @@ export default function NearestNeighborOptimizer({
   originLocation,
   selectedDate,
   selectedBranches,
-  branchBoxQuantities,
+  branchProducts,
   allBranches,
   ordersMap,
   drivers
@@ -106,8 +106,9 @@ export default function NearestNeighborOptimizer({
         const branch = allBranches.find(b => b.id === branchId);
         if (!branch) return null;
         
-        const order = ordersMap[branchId];
-        const boxes = branchBoxQuantities[branchId] || order?.boxes_ordered || 0;
+        // Get items from branchProducts or fallback to ordersMap
+        const items = branchProducts[branchId] || ordersMap[branchId]?.items || [];
+        const boxes = items.reduce((sum, item) => sum + (item.quantity || 0), 0);
         
         return {
           branch_id: branchId,
@@ -116,8 +117,7 @@ export default function NearestNeighborOptimizer({
           address: `${branch.address}, ${branch.city}`,
           city: branch.city,
           boxes_planned: boxes,
-          // Items from order for product breakdown
-          items: order?.items || []
+          items: items
         };
       }).filter(Boolean);
 

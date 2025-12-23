@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Search, List, Package } from 'lucide-react';
+import BranchProductSelector from '../components/routes/BranchProductSelector';
 
 export default function RoutePlanning() {
   const [selectedRoute, setSelectedRoute] = useState(null);
@@ -32,7 +33,8 @@ export default function RoutePlanning() {
   const [originLocation, setOriginLocation] = useState('');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedBranches, setSelectedBranches] = useState([]);
-  const [branchBoxQuantities, setBranchBoxQuantities] = useState({});
+  // branchProducts holds items array per branch: { branchId: [{ product_id, product_name, quantity }] }
+  const [branchProducts, setBranchProducts] = useState({});
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('branches');
 
@@ -79,18 +81,48 @@ export default function RoutePlanning() {
     enabled: !!selectedDate
   });
 
-  // Effect to populate box quantities from orders
+  // Fetch products for selection
+  const { data: products = [] } = useQuery({
+    queryKey: ['products'],
+    queryFn: () => base44.entities.Product.list(),
+  });
+
+  // Get only active products
+  const activeProducts = React.useMemo(() => 
+    products.filter(p => p.is_active !== false), 
+    [products]
+  );
+
+  // Effect to populate products from orders
   React.useEffect(() => {
     if (dailyOrders && dailyOrders.length > 0) {
-      const orderQuantities = {};
+      const orderProducts = {};
       dailyOrders.forEach(order => {
-        if (order.branch_id && order.boxes_ordered) {
-          orderQuantities[order.branch_id] = order.boxes_ordered;
+        if (order.branch_id && order.items && Array.isArray(order.items)) {
+          orderProducts[order.branch_id] = order.items.map(item => ({
+            product_id: item.product_id,
+            product_name: item.product_name,
+            quantity: item.quantity || 0
+          }));
         }
       });
-      setBranchBoxQuantities(prev => ({ ...prev, ...orderQuantities }));
+      setBranchProducts(prev => ({ ...prev, ...orderProducts }));
     }
   }, [dailyOrders]);
+
+  // Helper to calculate total boxes from branchProducts
+  const getBranchTotalBoxes = (branchId) => {
+    const items = branchProducts[branchId] || [];
+    return items.reduce((sum, item) => sum + (item.quantity || 0), 0);
+  };
+
+  // Handle product change for a branch
+  const handleBranchProductsChange = (branchId, items) => {
+    setBranchProducts(prev => ({
+      ...prev,
+      [branchId]: items
+    }));
+  };
 
   // Derived Data
   const ordersMap = React.useMemo(() => {
@@ -340,7 +372,7 @@ export default function RoutePlanning() {
                   size="sm"
                   onClick={() => {
                     setSelectedBranches([]);
-                    setBranchBoxQuantities({});
+                    setBranchProducts({});
                   }}
                   className="h-9"
                 >
@@ -412,20 +444,13 @@ export default function RoutePlanning() {
                         </div>
                        </div>
                        {selectedBranches.includes(branch.id) && !branch.isOccupied && (
-                         <div className="w-28 flex items-center gap-1">
-                            <span className="text-xs text-slate-500">כמות:</span>
-                            <Input
-                              type="number"
-                              min="0"
-                              max="999"
-                              className="h-8 text-center w-16"
-                              value={branchBoxQuantities[branch.id] || ''}
-                              onChange={(e) => setBranchBoxQuantities({
-                                ...branchBoxQuantities,
-                                [branch.id]: Math.min(999, parseInt(e.target.value) || 0)
-                              })}
-                              onClick={e => e.stopPropagation()}
-                            />
+                         <div className="min-w-48">
+                           <BranchProductSelector
+                             branchId={branch.id}
+                             products={activeProducts}
+                             selectedProducts={branchProducts[branch.id] || []}
+                             onChange={handleBranchProductsChange}
+                           />
                          </div>
                        )}
                      </div>
@@ -477,7 +502,7 @@ export default function RoutePlanning() {
                 originLocation={originLocation}
                 selectedDate={selectedDate}
                 selectedBranches={selectedBranches}
-                branchBoxQuantities={branchBoxQuantities}
+                branchProducts={branchProducts}
                 allBranches={allBranches}
                 ordersMap={ordersMap}
                 drivers={drivers}
@@ -490,7 +515,7 @@ export default function RoutePlanning() {
                 originLocation={originLocation}
                 selectedDate={selectedDate}
                 selectedBranches={selectedBranches}
-                branchBoxQuantities={branchBoxQuantities}
+                branchProducts={branchProducts}
               />
             </div>
           </div>
