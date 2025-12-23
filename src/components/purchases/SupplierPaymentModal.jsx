@@ -210,7 +210,7 @@ export default function SupplierPaymentModal({ supplierName, purchases, onClose 
     }
   };
 
-  const toggleInvoiceReceived = (index) => {
+  const toggleInvoiceReceived = async (index) => {
     const newHistory = paymentHistory.map((payment, i) => {
       if (i === index) {
         return { ...payment, invoice_received: !payment.invoice_received };
@@ -219,6 +219,13 @@ export default function SupplierPaymentModal({ supplierName, purchases, onClose 
     });
     
     setPaymentHistory(newHistory);
+    
+    // Save immediately to database
+    try {
+      await updateMutation.mutateAsync(newHistory);
+    } catch (error) {
+      // Error is already handled by mutation onError
+    }
   };
 
   const handleSmartMatch = async (e) => {

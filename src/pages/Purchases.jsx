@@ -104,14 +104,26 @@ export default function Purchases() {
           purchases: [],
           totalAmount: 0,
           totalDebt: 0,
+          totalPaid: 0,
+          paymentsCount: 0,
+          lastPaymentDate: null,
           periods: {}
         };
       }
       
       groups[supplier].purchases.push(purchase);
       groups[supplier].totalAmount += (purchase.total_amount || 0);
+      groups[supplier].totalPaid += (purchase.amount_paid || 0);
       const debt = (purchase.total_amount || 0) - (purchase.amount_paid || 0);
       groups[supplier].totalDebt += (debt > 0 ? debt : 0);
+      
+      // Aggregate payment info from purchase payment_history
+      (purchase.payment_history || []).forEach(payment => {
+        groups[supplier].paymentsCount++;
+        if (!groups[supplier].lastPaymentDate || payment.date > groups[supplier].lastPaymentDate) {
+          groups[supplier].lastPaymentDate = payment.date;
+        }
+      });
       
       // Group by actual period using from_date and to_date
       const periodKey = getPeriodKey(purchase.from_date, purchase.to_date, purchase.purchase_date);
@@ -420,6 +432,21 @@ export default function Purchases() {
                       <span>{supplierGroup.purchases.length} רכישות</span>
                       <span>{supplierGroup.periodsList.length} תקופות</span>
                     </div>
+                    {/* Payment summary */}
+                    {supplierGroup.paymentsCount > 0 && (
+                      <div className="flex items-center gap-2 text-xs text-green-600 mt-1">
+                        <CreditCard className="w-3 h-3" />
+                        <span>{supplierGroup.paymentsCount} תשלומים</span>
+                        <span>|</span>
+                        <span>₪{supplierGroup.totalPaid.toLocaleString()} שולם</span>
+                        {supplierGroup.lastPaymentDate && (
+                          <>
+                            <span>|</span>
+                            <span>אחרון: {formatDateHebrew(supplierGroup.lastPaymentDate)}</span>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="text-left flex flex-col items-end gap-1">
