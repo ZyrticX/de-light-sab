@@ -60,11 +60,6 @@ const Auth = () => {
         return;
       }
 
-      toast({
-        title: 'התחברת בהצלחה',
-        description: 'ברוך הבא למערכת',
-      });
-      
       navigate('/');
     } catch (error) {
       toast({
