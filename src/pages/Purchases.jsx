@@ -14,28 +14,31 @@ import PurchaseForm from '../components/purchases/PurchaseForm';
 import PaymentModal from '../components/purchases/PaymentModal';
 import { toast } from 'sonner';
 
-// Helper to get the week key from a date (format: YYYY-WW)
-function getWeekKey(dateStr) {
-  if (!dateStr) return 'unknown';
+// Helper to format date as DD/MM
+function formatDateHebrew(dateStr) {
+  if (!dateStr) return '';
   const date = new Date(dateStr);
-  const startOfYear = new Date(date.getFullYear(), 0, 1);
-  const days = Math.floor((date - startOfYear) / (24 * 60 * 60 * 1000));
-  const weekNumber = Math.ceil((days + startOfYear.getDay() + 1) / 7);
-  return `${date.getFullYear()}-W${weekNumber.toString().padStart(2, '0')}`;
+  return `${date.getDate().toString().padStart(2, '0')}/${(date.getMonth() + 1).toString().padStart(2, '0')}`;
 }
 
-// Helper to get week date range display
-function getWeekDateRange(dateStr) {
-  if (!dateStr) return 'תאריך לא ידוע';
-  const date = new Date(dateStr);
-  const dayOfWeek = date.getDay();
-  const startOfWeek = new Date(date);
-  startOfWeek.setDate(date.getDate() - dayOfWeek);
-  const endOfWeek = new Date(startOfWeek);
-  endOfWeek.setDate(startOfWeek.getDate() + 6);
-  
-  const formatDate = (d) => `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}`;
-  return `${formatDate(startOfWeek)} - ${formatDate(endOfWeek)}`;
+// Helper to get period key from from_date and to_date
+function getPeriodKey(fromDate, toDate, purchaseDate) {
+  if (fromDate && toDate) {
+    return `${fromDate}|${toDate}`;
+  }
+  // Fallback to purchase_date only
+  return purchaseDate || 'unknown';
+}
+
+// Helper to get period display from from_date and to_date
+function getPeriodDisplay(fromDate, toDate, purchaseDate) {
+  if (fromDate && toDate) {
+    return `${formatDateHebrew(fromDate)} - ${formatDateHebrew(toDate)}`;
+  }
+  if (purchaseDate) {
+    return formatDateHebrew(purchaseDate);
+  }
+  return 'תאריך לא ידוע';
 }
 
 export default function Purchases() {
@@ -74,7 +77,7 @@ export default function Purchases() {
     });
   }, [purchases, searchQuery, statusFilter, supplierFilter]);
 
-  // Group purchases by supplier and then by week
+  // Group purchases by supplier and then by period (from_date to to_date)
   const groupedBySupplier = useMemo(() => {
     const groups = {};
     
@@ -86,37 +89,41 @@ export default function Purchases() {
           purchases: [],
           totalAmount: 0,
           totalDebt: 0,
-          weeks: {}
+          periods: {}
         };
       }
       
       groups[supplier].purchases.push(purchase);
       groups[supplier].totalAmount += (purchase.total_amount || 0);
-      const debt = (purchase.total_amount || 0) - (purchase.amount_paid || 0);
+      const debt = (purchase.total_amount || 0) - (purchase.payment_amount || 0);
       groups[supplier].totalDebt += (debt > 0 ? debt : 0);
       
-      // Group by week using from_date or purchase_date
-      const dateForWeek = purchase.from_date || purchase.purchase_date;
-      const weekKey = getWeekKey(dateForWeek);
+      // Group by actual period using from_date and to_date
+      const periodKey = getPeriodKey(purchase.from_date, purchase.to_date, purchase.purchase_date);
       
-      if (!groups[supplier].weeks[weekKey]) {
-        groups[supplier].weeks[weekKey] = {
-          key: weekKey,
-          dateRange: getWeekDateRange(dateForWeek),
+      if (!groups[supplier].periods[periodKey]) {
+        groups[supplier].periods[periodKey] = {
+          key: periodKey,
+          dateRange: getPeriodDisplay(purchase.from_date, purchase.to_date, purchase.purchase_date),
+          fromDate: purchase.from_date || purchase.purchase_date,
           purchases: [],
           totalAmount: 0,
           totalDebt: 0
         };
       }
       
-      groups[supplier].weeks[weekKey].purchases.push(purchase);
-      groups[supplier].weeks[weekKey].totalAmount += (purchase.total_amount || 0);
-      groups[supplier].weeks[weekKey].totalDebt += (debt > 0 ? debt : 0);
+      groups[supplier].periods[periodKey].purchases.push(purchase);
+      groups[supplier].periods[periodKey].totalAmount += (purchase.total_amount || 0);
+      groups[supplier].periods[periodKey].totalDebt += (debt > 0 ? debt : 0);
     });
     
-    // Sort weeks within each supplier (newest first)
+    // Sort periods within each supplier (newest first by from_date)
     Object.values(groups).forEach(supplier => {
-      supplier.weeksList = Object.values(supplier.weeks).sort((a, b) => b.key.localeCompare(a.key));
+      supplier.periodsList = Object.values(supplier.periods).sort((a, b) => {
+        const dateA = a.fromDate || '';
+        const dateB = b.fromDate || '';
+        return dateB.localeCompare(dateA);
+      });
     });
     
     // Sort suppliers by debt (highest first)
@@ -207,8 +214,8 @@ export default function Purchases() {
     }));
   };
 
-  const toggleWeek = (supplierName, weekKey) => {
-    const key = `${supplierName}-${weekKey}`;
+  const togglePeriod = (supplierName, periodKey) => {
+    const key = `${supplierName}-${periodKey}`;
     setExpandedWeeks(prev => ({
       ...prev,
       [key]: !prev[key]
@@ -376,7 +383,7 @@ export default function Purchases() {
                     <h3 className="font-bold text-xl">{supplierGroup.name}</h3>
                     <div className="flex items-center gap-4 text-sm text-gray-500 mt-1">
                       <span>{supplierGroup.purchases.length} רכישות</span>
-                      <span>{supplierGroup.weeksList.length} שבועות</span>
+                      <span>{supplierGroup.periodsList.length} תקופות</span>
                     </div>
                   </div>
 
@@ -396,43 +403,43 @@ export default function Purchases() {
                   </Button>
                 </div>
 
-                {/* Weeks List */}
+                {/* Periods List */}
                 {isSupplierExpanded && (
                   <div className="border-t bg-gray-50/50">
-                    {supplierGroup.weeksList.map((week) => {
-                      const weekExpandKey = `${supplierGroup.name}-${week.key}`;
-                      const isWeekExpanded = expandedWeeks[weekExpandKey];
+                    {supplierGroup.periodsList.map((period) => {
+                      const periodExpandKey = `${supplierGroup.name}-${period.key}`;
+                      const isPeriodExpanded = expandedWeeks[periodExpandKey];
                       
                       return (
-                        <div key={week.key} className="border-b last:border-b-0">
-                          {/* Week Header */}
+                        <div key={period.key} className="border-b last:border-b-0">
+                          {/* Period Header */}
                           <div 
                             className="px-6 py-3 flex items-center gap-3 cursor-pointer hover:bg-gray-100 transition-colors"
-                            onClick={() => toggleWeek(supplierGroup.name, week.key)}
+                            onClick={() => togglePeriod(supplierGroup.name, period.key)}
                           >
-                            <FolderOpen className={`w-5 h-5 ${isWeekExpanded ? 'text-purple-600' : 'text-gray-400'}`} />
+                            <FolderOpen className={`w-5 h-5 ${isPeriodExpanded ? 'text-purple-600' : 'text-gray-400'}`} />
                             <div className="flex-1">
                               <div className="flex items-center gap-2">
                                 <Calendar className="w-4 h-4 text-gray-400" />
-                                <span className="font-medium">{week.dateRange}</span>
+                                <span className="font-medium">{period.dateRange}</span>
                                 <Badge variant="outline" className="text-xs">
-                                  {week.purchases.length} רכישות
+                                  {period.purchases.length} רכישות
                                 </Badge>
                               </div>
                             </div>
                             <div className="flex items-center gap-4">
-                              <span className="text-sm font-bold text-purple-600">₪{week.totalAmount.toLocaleString()}</span>
-                              {week.totalDebt > 0 && (
-                                <span className="text-sm font-medium text-red-600">חוב: ₪{week.totalDebt.toLocaleString()}</span>
+                              <span className="text-sm font-bold text-purple-600">₪{period.totalAmount.toLocaleString()}</span>
+                              {period.totalDebt > 0 && (
+                                <span className="text-sm font-medium text-red-600">חוב: ₪{period.totalDebt.toLocaleString()}</span>
                               )}
-                              {isWeekExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                              {isPeriodExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                             </div>
                           </div>
 
-                          {/* Purchases within week */}
-                          {isWeekExpanded && (
+                          {/* Purchases within period */}
+                          {isPeriodExpanded && (
                             <div className="bg-white">
-                              {week.purchases.map((purchase) => {
+                              {period.purchases.map((purchase) => {
                                 const amountPaid = purchase.amount_paid || 0;
                                 const remainingDebt = (purchase.total_amount || 0) - amountPaid;
                                 const isExpanded = expandedPurchaseId === purchase.id;
