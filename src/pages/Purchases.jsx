@@ -110,7 +110,7 @@ export default function Purchases() {
       
       groups[supplier].purchases.push(purchase);
       groups[supplier].totalAmount += (purchase.total_amount || 0);
-      const debt = (purchase.total_amount || 0) - (purchase.payment_amount || 0);
+      const debt = (purchase.total_amount || 0) - (purchase.amount_paid || 0);
       groups[supplier].totalDebt += (debt > 0 ? debt : 0);
       
       // Group by actual period using from_date and to_date
