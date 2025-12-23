@@ -639,6 +639,7 @@ export type Database = {
       }
       purchases: {
         Row: {
+          amount_paid: number | null
           base44_id: string | null
           created_date: string | null
           from_date: string | null
@@ -647,6 +648,7 @@ export type Database = {
           notes: string | null
           payment_amount: number | null
           payment_date: string | null
+          payment_history: Json | null
           payment_method: string | null
           payment_reference: string | null
           payment_status: string | null
@@ -658,6 +660,7 @@ export type Database = {
           updated_date: string | null
         }
         Insert: {
+          amount_paid?: number | null
           base44_id?: string | null
           created_date?: string | null
           from_date?: string | null
@@ -666,6 +669,7 @@ export type Database = {
           notes?: string | null
           payment_amount?: number | null
           payment_date?: string | null
+          payment_history?: Json | null
           payment_method?: string | null
           payment_reference?: string | null
           payment_status?: string | null
@@ -677,6 +681,7 @@ export type Database = {
           updated_date?: string | null
         }
         Update: {
+          amount_paid?: number | null
           base44_id?: string | null
           created_date?: string | null
           from_date?: string | null
@@ -685,6 +690,7 @@ export type Database = {
           notes?: string | null
           payment_amount?: number | null
           payment_date?: string | null
+          payment_history?: Json | null
           payment_method?: string | null
           payment_reference?: string | null
           payment_status?: string | null
