@@ -117,7 +117,6 @@ export default function SupplierPaymentModal({ supplierName, purchases, onClose 
           base44.entities.Purchase.update(update.id, {
             payment_history: update.payment_history,
             amount_paid: update.amount_paid,
-            remaining_debt: update.remaining_debt,
             payment_status: update.payment_status
           })
         )
