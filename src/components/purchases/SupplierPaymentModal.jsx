@@ -125,7 +125,7 @@ export default function SupplierPaymentModal({ supplierName, purchases, onClose 
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
-      toast.success('התשלומים נשמרו בהצלחה');
+      toast.success('התשלום נשמר - החוב עודכן');
     },
     onError: (error) => {
       toast.error('שגיאה: ' + error.message);
@@ -156,7 +156,7 @@ export default function SupplierPaymentModal({ supplierName, purchases, onClose 
     setAttachments(prev => prev.filter((_, i) => i !== index));
   };
 
-  const handleAddPayment = () => {
+  const handleAddPayment = async () => {
     const amount = parseFloat(paymentAmount);
     if (!amount || amount <= 0) {
       toast.error('יש להזין סכום תקין');
@@ -175,7 +175,6 @@ export default function SupplierPaymentModal({ supplierName, purchases, onClose 
       invoice_received: invoiceReceived,
       attachments: attachments.length > 0 ? attachments : undefined,
       notes: paymentNotes
-      // No purchaseId - will be assigned to oldest unpaid purchase on save
     };
 
     const newHistory = [...paymentHistory, newPayment];
@@ -189,15 +188,26 @@ export default function SupplierPaymentModal({ supplierName, purchases, onClose 
     setPaymentNotes('');
     setAttachments([]);
     
-    toast.success('התשלום נוסף לרשימה (יש ללחוץ על שמור כדי לעדכן במערכת)');
+    // Save immediately to database
+    try {
+      await updateMutation.mutateAsync(newHistory);
+    } catch (error) {
+      // Error is already handled by mutation onError
+    }
   };
 
-  const handleDeletePayment = (index) => {
+  const handleDeletePayment = async (index) => {
     if (!confirm('למחוק את התשלום?')) return;
 
     const newHistory = paymentHistory.filter((_, i) => i !== index);
     setPaymentHistory(newHistory);
-    toast.info('התשלום הוסר מהרשימה (יש ללחוץ על שמור)');
+    
+    // Save immediately to database
+    try {
+      await updateMutation.mutateAsync(newHistory);
+    } catch (error) {
+      // Error is already handled by mutation onError
+    }
   };
 
   const toggleInvoiceReceived = (index) => {
@@ -532,19 +542,9 @@ export default function SupplierPaymentModal({ supplierName, purchases, onClose 
             )}
           </div>
 
-          <div className="flex gap-3 pt-2 border-t">
-            <Button 
-              onClick={() => {
-                updateMutation.mutate(paymentHistory);
-                onClose();
-              }} 
-              className="flex-1 bg-blue-600 hover:bg-blue-700"
-              disabled={updateMutation.isPending}
-            >
-              {updateMutation.isPending ? 'שומר...' : 'שמור שינויים'}
-            </Button>
+          <div className="flex justify-end pt-2 border-t">
             <Button variant="outline" onClick={onClose}>
-              ביטול / סגור
+              סגור
             </Button>
           </div>
         </div>
