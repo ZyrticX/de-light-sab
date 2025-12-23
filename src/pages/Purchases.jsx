@@ -4,7 +4,7 @@ import { base44 } from '@/api/base44Client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, ShoppingBag, Trash2, Edit, CreditCard, AlertCircle, Search, Filter, Calendar, ChevronDown, ChevronUp, DollarSign, Building2, FolderOpen, Package, BarChart3 } from 'lucide-react';
+import { Plus, ShoppingBag, Trash2, Edit, CreditCard, AlertCircle, Search, Filter, Calendar, ChevronDown, ChevronUp, DollarSign, Building2, FolderOpen, Package, BarChart3, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -19,6 +19,20 @@ function formatDateHebrew(dateStr) {
   if (!dateStr) return '';
   const date = new Date(dateStr);
   return `${date.getDate().toString().padStart(2, '0')}/${(date.getMonth() + 1).toString().padStart(2, '0')}`;
+}
+
+// Helper to get ISO week number from date
+function getWeekNumber(dateStr) {
+  if (!dateStr) return null;
+  const date = new Date(dateStr);
+  const tempDate = new Date(date.getTime());
+  tempDate.setHours(0, 0, 0, 0);
+  // Thursday in current week decides the year
+  tempDate.setDate(tempDate.getDate() + 3 - (tempDate.getDay() + 6) % 7);
+  // January 4 is always in week 1
+  const week1 = new Date(tempDate.getFullYear(), 0, 4);
+  // Adjust to Thursday in week 1 and count number of weeks from date to week1
+  return 1 + Math.round(((tempDate.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
 }
 
 // Helper to get period key from from_date and to_date
@@ -53,6 +67,7 @@ export default function Purchases() {
   const [expandedPurchaseId, setExpandedPurchaseId] = useState(null);
   const [activeTab, setActiveTab] = useState('purchases');
   const [expandedProductSuppliers, setExpandedProductSuppliers] = useState({});
+  const [sortOrder, setSortOrder] = useState('desc'); // 'desc' = newest first, 'asc' = oldest first
   const queryClient = useQueryClient();
 
   const { data: purchases = [] } = useQuery({
@@ -102,9 +117,11 @@ export default function Purchases() {
       const periodKey = getPeriodKey(purchase.from_date, purchase.to_date, purchase.purchase_date);
       
       if (!groups[supplier].periods[periodKey]) {
+        const weekNum = getWeekNumber(purchase.from_date || purchase.purchase_date);
         groups[supplier].periods[periodKey] = {
           key: periodKey,
           dateRange: getPeriodDisplay(purchase.from_date, purchase.to_date, purchase.purchase_date),
+          weekNumber: weekNum,
           fromDate: purchase.from_date || purchase.purchase_date,
           purchases: [],
           totalAmount: 0,
@@ -117,18 +134,18 @@ export default function Purchases() {
       groups[supplier].periods[periodKey].totalDebt += (debt > 0 ? debt : 0);
     });
     
-    // Sort periods within each supplier (newest first by from_date)
+    // Sort periods within each supplier based on sortOrder
     Object.values(groups).forEach(supplier => {
       supplier.periodsList = Object.values(supplier.periods).sort((a, b) => {
         const dateA = a.fromDate || '';
         const dateB = b.fromDate || '';
-        return dateB.localeCompare(dateA);
+        return sortOrder === 'desc' ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB);
       });
     });
     
     // Sort suppliers by debt (highest first)
     return Object.values(groups).sort((a, b) => b.totalDebt - a.totalDebt);
-  }, [filteredPurchases]);
+  }, [filteredPurchases, sortOrder]);
 
   // Product summary by supplier - aggregate quantities per product
   const productSummaryBySupplier = useMemo(() => {
@@ -353,6 +370,23 @@ export default function Purchases() {
                 <SelectItem value="שולם_במלואו">שולם במלואו</SelectItem>
               </SelectContent>
             </Select>
+            <Button
+              variant="outline"
+              onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+              className="flex items-center gap-2 whitespace-nowrap"
+            >
+              {sortOrder === 'desc' ? (
+                <>
+                  <ArrowDown className="w-4 h-4" />
+                  חדש לישן
+                </>
+              ) : (
+                <>
+                  <ArrowUp className="w-4 h-4" />
+                  ישן לחדש
+                </>
+              )}
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -421,7 +455,9 @@ export default function Purchases() {
                             <div className="flex-1">
                               <div className="flex items-center gap-2">
                                 <Calendar className="w-4 h-4 text-gray-400" />
-                                <span className="font-medium">{period.dateRange}</span>
+                                <span className="font-medium">
+                                  {period.weekNumber ? `שבוע ${period.weekNumber} | ` : ''}{period.dateRange}
+                                </span>
                                 <Badge variant="outline" className="text-xs">
                                   {period.purchases.length} רכישות
                                 </Badge>
