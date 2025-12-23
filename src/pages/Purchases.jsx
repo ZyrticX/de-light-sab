@@ -4,12 +4,37 @@ import { base44 } from '@/api/base44Client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, ShoppingBag, Trash2, Edit, CreditCard, AlertCircle, Search, Filter, Calendar, ChevronDown, ChevronUp, DollarSign } from 'lucide-react';
+import { Plus, ShoppingBag, Trash2, Edit, CreditCard, AlertCircle, Search, Filter, Calendar, ChevronDown, ChevronUp, DollarSign, Building2, FolderOpen } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import PurchaseForm from '../components/purchases/PurchaseForm';
 import PaymentModal from '../components/purchases/PaymentModal';
 import { toast } from 'sonner';
+
+// Helper to get the week key from a date (format: YYYY-WW)
+function getWeekKey(dateStr) {
+  if (!dateStr) return 'unknown';
+  const date = new Date(dateStr);
+  const startOfYear = new Date(date.getFullYear(), 0, 1);
+  const days = Math.floor((date - startOfYear) / (24 * 60 * 60 * 1000));
+  const weekNumber = Math.ceil((days + startOfYear.getDay() + 1) / 7);
+  return `${date.getFullYear()}-W${weekNumber.toString().padStart(2, '0')}`;
+}
+
+// Helper to get week date range display
+function getWeekDateRange(dateStr) {
+  if (!dateStr) return 'תאריך לא ידוע';
+  const date = new Date(dateStr);
+  const dayOfWeek = date.getDay();
+  const startOfWeek = new Date(date);
+  startOfWeek.setDate(date.getDate() - dayOfWeek);
+  const endOfWeek = new Date(startOfWeek);
+  endOfWeek.setDate(startOfWeek.getDate() + 6);
+  
+  const formatDate = (d) => `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}`;
+  return `${formatDate(startOfWeek)} - ${formatDate(endOfWeek)}`;
+}
 
 export default function Purchases() {
   const [showForm, setShowForm] = useState(false);
@@ -18,6 +43,8 @@ export default function Purchases() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [supplierFilter, setSupplierFilter] = useState('all');
+  const [expandedSuppliers, setExpandedSuppliers] = useState({});
+  const [expandedWeeks, setExpandedWeeks] = useState({});
   const [expandedPurchaseId, setExpandedPurchaseId] = useState(null);
   const queryClient = useQueryClient();
 
@@ -43,6 +70,55 @@ export default function Purchases() {
     });
   }, [purchases, searchQuery, statusFilter, supplierFilter]);
 
+  // Group purchases by supplier and then by week
+  const groupedBySupplier = useMemo(() => {
+    const groups = {};
+    
+    filteredPurchases.forEach(purchase => {
+      const supplier = purchase.supplier_name || 'ספק לא ידוע';
+      if (!groups[supplier]) {
+        groups[supplier] = {
+          name: supplier,
+          purchases: [],
+          totalAmount: 0,
+          totalDebt: 0,
+          weeks: {}
+        };
+      }
+      
+      groups[supplier].purchases.push(purchase);
+      groups[supplier].totalAmount += (purchase.total_amount || 0);
+      const debt = (purchase.total_amount || 0) - (purchase.amount_paid || 0);
+      groups[supplier].totalDebt += (debt > 0 ? debt : 0);
+      
+      // Group by week using from_date or purchase_date
+      const dateForWeek = purchase.from_date || purchase.purchase_date;
+      const weekKey = getWeekKey(dateForWeek);
+      
+      if (!groups[supplier].weeks[weekKey]) {
+        groups[supplier].weeks[weekKey] = {
+          key: weekKey,
+          dateRange: getWeekDateRange(dateForWeek),
+          purchases: [],
+          totalAmount: 0,
+          totalDebt: 0
+        };
+      }
+      
+      groups[supplier].weeks[weekKey].purchases.push(purchase);
+      groups[supplier].weeks[weekKey].totalAmount += (purchase.total_amount || 0);
+      groups[supplier].weeks[weekKey].totalDebt += (debt > 0 ? debt : 0);
+    });
+    
+    // Sort weeks within each supplier (newest first)
+    Object.values(groups).forEach(supplier => {
+      supplier.weeksList = Object.values(supplier.weeks).sort((a, b) => b.key.localeCompare(a.key));
+    });
+    
+    // Sort suppliers by debt (highest first)
+    return Object.values(groups).sort((a, b) => b.totalDebt - a.totalDebt);
+  }, [filteredPurchases]);
+
   const deletePurchaseMutation = useMutation({
     mutationFn: (id) => base44.entities.Purchase.delete(id),
     onSuccess: () => {
@@ -66,13 +142,28 @@ export default function Purchases() {
   const totalPurchases = purchases.reduce((sum, p) => sum + (p.total_amount || 0), 0);
   const totalPaid = purchases.reduce((sum, p) => sum + (p.amount_paid || 0), 0);
 
+  const toggleSupplier = (supplierName) => {
+    setExpandedSuppliers(prev => ({
+      ...prev,
+      [supplierName]: !prev[supplierName]
+    }));
+  };
+
+  const toggleWeek = (supplierName, weekKey) => {
+    const key = `${supplierName}-${weekKey}`;
+    setExpandedWeeks(prev => ({
+      ...prev,
+      [key]: !prev[key]
+    }));
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">ניהול רכש</h1>
-          <p className="text-gray-500 mt-1">{purchases.length} רכישות במערכת</p>
+          <p className="text-gray-500 mt-1">{purchases.length} רכישות | {suppliers.length} ספקים</p>
         </div>
         <Button onClick={() => { setEditingPurchase(null); setShowForm(true); }} className="bg-green-600 hover:bg-green-700">
           <Plus className="w-4 h-4 ml-2" />
@@ -187,211 +278,282 @@ export default function Purchases() {
         </CardContent>
       </Card>
 
-      {/* Purchases List */}
-      <div className="space-y-3">
-        {filteredPurchases.length === 0 ? (
+      {/* Grouped Purchases by Supplier */}
+      <div className="space-y-4">
+        {groupedBySupplier.length === 0 ? (
           <Card className="p-12 text-center">
             <ShoppingBag className="w-12 h-12 text-gray-300 mx-auto mb-4" />
             <p className="text-gray-500">לא נמצאו רכישות</p>
           </Card>
         ) : (
-          filteredPurchases.map((purchase) => {
-            const amountPaid = purchase.amount_paid || 0;
-            const remainingDebt = (purchase.total_amount || 0) - amountPaid;
-            const isExpanded = expandedPurchaseId === purchase.id;
+          groupedBySupplier.map((supplierGroup) => {
+            const isSupplierExpanded = expandedSuppliers[supplierGroup.name];
             
             return (
-              <Card key={purchase.id} className={`overflow-hidden transition-all ${remainingDebt > 0 ? 'border-r-4 border-r-red-400' : 'border-r-4 border-r-green-400'}`}>
-                <CardContent className="p-0">
-                  {/* Main Row */}
-                  <div 
-                    className="p-4 flex items-center gap-4 cursor-pointer hover:bg-gray-50 transition-colors"
-                    onClick={() => setExpandedPurchaseId(isExpanded ? null : purchase.id)}
-                  >
-                    <div className="bg-purple-100 p-3 rounded-xl">
-                      <ShoppingBag className="w-6 h-6 text-purple-600" />
-                    </div>
-                    
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-lg truncate">{purchase.supplier_name}</h3>
-                        <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${statusColors[purchase.payment_status]}`}>
-                          {purchase.payment_status?.replace(/_/g, ' ')}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3 text-sm text-gray-500 mt-1">
-                        <span className="flex items-center gap-1">
-                          <Calendar className="w-3 h-3" />
-                          {purchase.purchase_date}
-                        </span>
-                        {purchase.purchase_number && (
-                          <span>מס׳ {purchase.purchase_number}</span>
-                        )}
-                        <span>{purchase.items?.length || 0} פריטים</span>
-                      </div>
-                    </div>
-
-                    <div className="text-left">
-                      <p className="text-xl font-bold text-purple-600">
-                        ₪{(purchase.total_amount || 0).toLocaleString()}
-                      </p>
-                      {remainingDebt > 0 && (
-                        <p className="text-sm text-red-600 font-medium">
-                          חוב: ₪{remainingDebt.toLocaleString()}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={(e) => { e.stopPropagation(); setPaymentPurchase(purchase); }}
-                        className="text-green-600 border-green-300 hover:bg-green-50"
-                      >
-                        <CreditCard className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={(e) => { e.stopPropagation(); setEditingPurchase(purchase); setShowForm(true); }}
-                      >
-                        <Edit className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={(e) => { e.stopPropagation(); setExpandedPurchaseId(isExpanded ? null : purchase.id); }}
-                      >
-                        {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                      </Button>
+              <Card key={supplierGroup.name} className={`overflow-hidden ${supplierGroup.totalDebt > 0 ? 'border-r-4 border-r-red-400' : 'border-r-4 border-r-green-400'}`}>
+                {/* Supplier Header */}
+                <div 
+                  className="p-4 flex items-center gap-4 cursor-pointer hover:bg-gray-50 transition-colors bg-gradient-to-l from-transparent to-purple-50"
+                  onClick={() => toggleSupplier(supplierGroup.name)}
+                >
+                  <div className="bg-purple-100 p-3 rounded-xl">
+                    <Building2 className="w-7 h-7 text-purple-600" />
+                  </div>
+                  
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-bold text-xl">{supplierGroup.name}</h3>
+                    <div className="flex items-center gap-4 text-sm text-gray-500 mt-1">
+                      <span>{supplierGroup.purchases.length} רכישות</span>
+                      <span>{supplierGroup.weeksList.length} שבועות</span>
                     </div>
                   </div>
 
-                  {/* Expanded Details */}
-                  {isExpanded && (
-                    <div className="border-t bg-gray-50 p-4">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {/* Items List */}
-                        <div>
-                          <h4 className="font-semibold mb-2 text-gray-700">פריטים:</h4>
-                          <div className="bg-white rounded-lg border overflow-hidden">
-                            <table className="w-full text-sm">
-                              <thead className="bg-gray-100">
-                                <tr>
-                                  <th className="p-2 text-right">מוצר</th>
-                                  <th className="p-2 text-center">כמות</th>
-                                  <th className="p-2 text-center">מחיר</th>
-                                  <th className="p-2 text-left">סה״כ</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y">
-                                {(purchase.items || []).map((item, idx) => (
-                                  <tr key={idx}>
-                                    <td className="p-2 font-medium">{item.product_name}</td>
-                                    <td className="p-2 text-center">{item.quantity} {item.unit}</td>
-                                    <td className="p-2 text-center">₪{item.purchase_price}</td>
-                                    <td className="p-2 text-left font-bold">₪{(item.total || 0).toLocaleString()}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
+                  <div className="text-left flex flex-col items-end gap-1">
+                    <p className="text-xl font-bold text-purple-600">
+                      ₪{supplierGroup.totalAmount.toLocaleString()}
+                    </p>
+                    {supplierGroup.totalDebt > 0 && (
+                      <p className="text-sm font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded">
+                        חוב: ₪{supplierGroup.totalDebt.toLocaleString()}
+                      </p>
+                    )}
+                  </div>
 
-                        {/* Payment Info */}
-                        <div>
-                          <h4 className="font-semibold mb-2 text-gray-700">מצב תשלום:</h4>
-                          <div className="bg-white rounded-lg border p-4 space-y-3">
-                            <div className="flex justify-between">
-                              <span className="text-gray-500">סה״כ לתשלום:</span>
-                              <span className="font-bold">₪{(purchase.total_amount || 0).toLocaleString()}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-gray-500">שולם:</span>
-                              <span className="font-bold text-green-600">₪{amountPaid.toLocaleString()}</span>
-                            </div>
-                            {remainingDebt > 0 && (
-                              <div className="flex justify-between border-t pt-2">
-                                <span className="text-gray-500">יתרה לתשלום:</span>
-                                <span className="font-bold text-red-600">₪{remainingDebt.toLocaleString()}</span>
+                  <Button variant="ghost" size="sm">
+                    {isSupplierExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                  </Button>
+                </div>
+
+                {/* Weeks List */}
+                {isSupplierExpanded && (
+                  <div className="border-t bg-gray-50/50">
+                    {supplierGroup.weeksList.map((week) => {
+                      const weekExpandKey = `${supplierGroup.name}-${week.key}`;
+                      const isWeekExpanded = expandedWeeks[weekExpandKey];
+                      
+                      return (
+                        <div key={week.key} className="border-b last:border-b-0">
+                          {/* Week Header */}
+                          <div 
+                            className="px-6 py-3 flex items-center gap-3 cursor-pointer hover:bg-gray-100 transition-colors"
+                            onClick={() => toggleWeek(supplierGroup.name, week.key)}
+                          >
+                            <FolderOpen className={`w-5 h-5 ${isWeekExpanded ? 'text-purple-600' : 'text-gray-400'}`} />
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <Calendar className="w-4 h-4 text-gray-400" />
+                                <span className="font-medium">{week.dateRange}</span>
+                                <Badge variant="outline" className="text-xs">
+                                  {week.purchases.length} רכישות
+                                </Badge>
                               </div>
-                            )}
-                            
-                            {/* Progress bar */}
-                            <div className="pt-2">
-                              <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-                                <div 
-                                  className="h-full bg-green-500 transition-all"
-                                  style={{ width: `${Math.min(100, (amountPaid / (purchase.total_amount || 1)) * 100)}%` }}
-                                />
-                              </div>
-                              <p className="text-xs text-gray-500 mt-1 text-center">
-                                {Math.round((amountPaid / (purchase.total_amount || 1)) * 100)}% שולם
-                              </p>
+                            </div>
+                            <div className="flex items-center gap-4">
+                              <span className="text-sm font-bold text-purple-600">₪{week.totalAmount.toLocaleString()}</span>
+                              {week.totalDebt > 0 && (
+                                <span className="text-sm font-medium text-red-600">חוב: ₪{week.totalDebt.toLocaleString()}</span>
+                              )}
+                              {isWeekExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                             </div>
                           </div>
 
-                          {/* Quick Payment History View */}
-                          {purchase.payment_history && purchase.payment_history.length > 0 && (
-                            <div className="bg-white rounded-lg border p-3 mt-3">
-                              <h5 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
-                                <CreditCard className="w-4 h-4" />
-                                פירוט תשלומים
-                              </h5>
-                              <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-                                {purchase.payment_history.map((payment, idx) => (
-                                  <div key={idx} className="flex justify-between items-center p-2 bg-gray-50 rounded border text-sm hover:bg-gray-100 transition-colors">
-                                    <div>
-                                      <div className="font-medium text-green-700">₪{Number(payment.amount).toLocaleString()}</div>
-                                      <div className="text-xs text-gray-500">{payment.date}</div>
+                          {/* Purchases within week */}
+                          {isWeekExpanded && (
+                            <div className="bg-white">
+                              {week.purchases.map((purchase) => {
+                                const amountPaid = purchase.amount_paid || 0;
+                                const remainingDebt = (purchase.total_amount || 0) - amountPaid;
+                                const isExpanded = expandedPurchaseId === purchase.id;
+                                
+                                return (
+                                  <div key={purchase.id} className={`border-t ${remainingDebt > 0 ? 'bg-red-50/30' : 'bg-green-50/30'}`}>
+                                    {/* Purchase Row */}
+                                    <div 
+                                      className="px-8 py-3 flex items-center gap-4 cursor-pointer hover:bg-gray-50 transition-colors"
+                                      onClick={() => setExpandedPurchaseId(isExpanded ? null : purchase.id)}
+                                    >
+                                      <div className="bg-gray-100 p-2 rounded-lg">
+                                        <ShoppingBag className="w-4 h-4 text-gray-600" />
+                                      </div>
+                                      
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-sm text-gray-600">{purchase.purchase_date}</span>
+                                          {purchase.purchase_number && (
+                                            <span className="text-xs text-gray-400">מס׳ {purchase.purchase_number}</span>
+                                          )}
+                                          <span className={`text-xs px-2 py-0.5 rounded-full ${statusColors[purchase.payment_status]}`}>
+                                            {purchase.payment_status?.replace(/_/g, ' ')}
+                                          </span>
+                                        </div>
+                                        <span className="text-xs text-gray-400">{purchase.items?.length || 0} פריטים</span>
+                                      </div>
+
+                                      <div className="text-left">
+                                        <p className="font-bold text-purple-600">
+                                          ₪{(purchase.total_amount || 0).toLocaleString()}
+                                        </p>
+                                        {remainingDebt > 0 && (
+                                          <p className="text-xs text-red-600">
+                                            חוב: ₪{remainingDebt.toLocaleString()}
+                                          </p>
+                                        )}
+                                      </div>
+
+                                      <div className="flex items-center gap-1">
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={(e) => { e.stopPropagation(); setPaymentPurchase(purchase); }}
+                                          className="text-green-600 border-green-300 hover:bg-green-50 h-8 w-8 p-0"
+                                        >
+                                          <CreditCard className="w-3 h-3" />
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={(e) => { e.stopPropagation(); setEditingPurchase(purchase); setShowForm(true); }}
+                                          className="h-8 w-8 p-0"
+                                        >
+                                          <Edit className="w-3 h-3" />
+                                        </Button>
+                                        {isExpanded ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
+                                      </div>
                                     </div>
-                                    <div className="flex flex-col items-end gap-1">
-                                      {payment.invoice_received ? (
-                                        <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 text-[10px] px-1.5 h-5">
-                                          ✓ יש חשבונית
-                                        </Badge>
-                                      ) : (
-                                        <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 text-[10px] px-1.5 h-5">
-                                          ✗ אין חשבונית
-                                        </Badge>
-                                      )}
-                                      {payment.bank && (
-                                        <span className="text-[10px] text-gray-500">{payment.bank}</span>
-                                      )}
-                                    </div>
+
+                                    {/* Expanded Purchase Details */}
+                                    {isExpanded && (
+                                      <div className="px-8 pb-4 bg-white border-t">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
+                                          {/* Items List */}
+                                          <div>
+                                            <h4 className="font-semibold mb-2 text-gray-700">פריטים:</h4>
+                                            <div className="bg-gray-50 rounded-lg border overflow-hidden">
+                                              <table className="w-full text-sm">
+                                                <thead className="bg-gray-100">
+                                                  <tr>
+                                                    <th className="p-2 text-right">מוצר</th>
+                                                    <th className="p-2 text-center">כמות</th>
+                                                    <th className="p-2 text-center">מחיר</th>
+                                                    <th className="p-2 text-left">סה״כ</th>
+                                                  </tr>
+                                                </thead>
+                                                <tbody className="divide-y">
+                                                  {(purchase.items || []).map((item, idx) => (
+                                                    <tr key={idx}>
+                                                      <td className="p-2 font-medium">{item.product_name}</td>
+                                                      <td className="p-2 text-center">{item.quantity} {item.unit}</td>
+                                                      <td className="p-2 text-center">₪{item.purchase_price}</td>
+                                                      <td className="p-2 text-left font-bold">₪{(item.total || 0).toLocaleString()}</td>
+                                                    </tr>
+                                                  ))}
+                                                </tbody>
+                                              </table>
+                                            </div>
+                                          </div>
+
+                                          {/* Payment Info */}
+                                          <div>
+                                            <h4 className="font-semibold mb-2 text-gray-700">מצב תשלום:</h4>
+                                            <div className="bg-gray-50 rounded-lg border p-4 space-y-3">
+                                              <div className="flex justify-between">
+                                                <span className="text-gray-500">סה״כ לתשלום:</span>
+                                                <span className="font-bold">₪{(purchase.total_amount || 0).toLocaleString()}</span>
+                                              </div>
+                                              <div className="flex justify-between">
+                                                <span className="text-gray-500">שולם:</span>
+                                                <span className="font-bold text-green-600">₪{amountPaid.toLocaleString()}</span>
+                                              </div>
+                                              {remainingDebt > 0 && (
+                                                <div className="flex justify-between border-t pt-2">
+                                                  <span className="text-gray-500">יתרה לתשלום:</span>
+                                                  <span className="font-bold text-red-600">₪{remainingDebt.toLocaleString()}</span>
+                                                </div>
+                                              )}
+                                              
+                                              {/* Progress bar */}
+                                              <div className="pt-2">
+                                                <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                                                  <div 
+                                                    className="h-full bg-green-500 transition-all"
+                                                    style={{ width: `${Math.min(100, (amountPaid / (purchase.total_amount || 1)) * 100)}%` }}
+                                                  />
+                                                </div>
+                                                <p className="text-xs text-gray-500 mt-1 text-center">
+                                                  {Math.round((amountPaid / (purchase.total_amount || 1)) * 100)}% שולם
+                                                </p>
+                                              </div>
+                                            </div>
+
+                                            {/* Payment History */}
+                                            {purchase.payment_history && purchase.payment_history.length > 0 && (
+                                              <div className="bg-gray-50 rounded-lg border p-3 mt-3">
+                                                <h5 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
+                                                  <CreditCard className="w-4 h-4" />
+                                                  פירוט תשלומים
+                                                </h5>
+                                                <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                                                  {purchase.payment_history.map((payment, idx) => (
+                                                    <div key={idx} className="flex justify-between items-center p-2 bg-white rounded border text-sm">
+                                                      <div>
+                                                        <div className="font-medium text-green-700">₪{Number(payment.amount).toLocaleString()}</div>
+                                                        <div className="text-xs text-gray-500">{payment.date}</div>
+                                                      </div>
+                                                      <div className="flex flex-col items-end gap-1">
+                                                        {payment.invoice_received ? (
+                                                          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 text-[10px] px-1.5 h-5">
+                                                            ✓ יש חשבונית
+                                                          </Badge>
+                                                        ) : (
+                                                          <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 text-[10px] px-1.5 h-5">
+                                                            ✗ אין חשבונית
+                                                          </Badge>
+                                                        )}
+                                                        {payment.bank && (
+                                                          <span className="text-[10px] text-gray-500">{payment.bank}</span>
+                                                        )}
+                                                      </div>
+                                                    </div>
+                                                  ))}
+                                                </div>
+                                              </div>
+                                            )}
+
+                                            {purchase.notes && (
+                                              <div className="mt-3 bg-yellow-50 border border-yellow-200 rounded-lg p-3">
+                                                <p className="text-sm text-yellow-800">{purchase.notes}</p>
+                                              </div>
+                                            )}
+
+                                            <div className="flex gap-2 mt-4">
+                                              <Button
+                                                size="sm"
+                                                variant="destructive"
+                                                onClick={() => {
+                                                  if (confirm('למחוק את הרכישה?')) {
+                                                    deletePurchaseMutation.mutate(purchase.id);
+                                                  }
+                                                }}
+                                                className="flex-1"
+                                              >
+                                                <Trash2 className="w-4 h-4 ml-1" />
+                                                מחק רכישה
+                                              </Button>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    )}
                                   </div>
-                                ))}
-                              </div>
+                                );
+                              })}
                             </div>
                           )}
-
-                          {purchase.notes && (
-                            <div className="mt-3 bg-yellow-50 border border-yellow-200 rounded-lg p-3">
-                              <p className="text-sm text-yellow-800">{purchase.notes}</p>
-                            </div>
-                          )}
-
-                          <div className="flex gap-2 mt-4">
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() => {
-                                if (confirm('למחוק את הרכישה?')) {
-                                  deletePurchaseMutation.mutate(purchase.id);
-                                }
-                              }}
-                              className="flex-1"
-                            >
-                              <Trash2 className="w-4 h-4 ml-1" />
-                              מחק רכישה
-                            </Button>
-                          </div>
                         </div>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
+                      );
+                    })}
+                  </div>
+                )}
               </Card>
             );
           })
