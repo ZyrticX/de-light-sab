@@ -11,7 +11,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import PurchaseForm from '../components/purchases/PurchaseForm';
-import PaymentModal from '../components/purchases/PaymentModal';
+import SupplierPaymentModal from '../components/purchases/SupplierPaymentModal';
 import { toast } from 'sonner';
 
 // Helper to format date as DD/MM
@@ -58,7 +58,7 @@ function getPeriodDisplay(fromDate, toDate, purchaseDate) {
 export default function Purchases() {
   const [showForm, setShowForm] = useState(false);
   const [editingPurchase, setEditingPurchase] = useState(null);
-  const [paymentPurchase, setPaymentPurchase] = useState(null);
+  const [paymentSupplier, setPaymentSupplier] = useState(null); // { name, purchases }
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [supplierFilter, setSupplierFilter] = useState('all');
@@ -260,11 +260,12 @@ export default function Purchases() {
         />
       )}
 
-      {paymentPurchase && (
-        <PaymentModal
-          purchase={paymentPurchase}
+      {paymentSupplier && (
+        <SupplierPaymentModal
+          supplierName={paymentSupplier.name}
+          purchases={paymentSupplier.purchases}
           onClose={() => {
-            setPaymentPurchase(null);
+            setPaymentSupplier(null);
             queryClient.invalidateQueries({ queryKey: ['purchases'] });
           }}
         />
@@ -432,6 +433,23 @@ export default function Purchases() {
                     )}
                   </div>
 
+                  {/* Payment button at supplier level */}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={(e) => { 
+                      e.stopPropagation(); 
+                      setPaymentSupplier({ 
+                        name: supplierGroup.name, 
+                        purchases: supplierGroup.purchases 
+                      }); 
+                    }}
+                    className="text-green-600 border-green-300 hover:bg-green-50"
+                  >
+                    <CreditCard className="w-4 h-4 ml-1" />
+                    תשלום
+                  </Button>
+
                   <Button variant="ghost" size="sm">
                     {isSupplierExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
                   </Button>
@@ -516,14 +534,6 @@ export default function Purchases() {
                                       </div>
 
                                       <div className="flex items-center gap-1">
-                                        <Button
-                                          size="sm"
-                                          variant="outline"
-                                          onClick={(e) => { e.stopPropagation(); setPaymentPurchase(purchase); }}
-                                          className="text-green-600 border-green-300 hover:bg-green-50 h-8 w-8 p-0"
-                                        >
-                                          <CreditCard className="w-3 h-3" />
-                                        </Button>
                                         <Button
                                           size="sm"
                                           variant="outline"
