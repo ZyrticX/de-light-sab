@@ -324,6 +324,7 @@ export default function SupplierPaymentModal({ supplierName, purchases, onClose 
                     <Label className="text-xs">סכום</Label>
                     <Input
                       type="number"
+                      step="0.01"
                       placeholder="סכום לתשלום"
                       value={paymentAmount}
                       onChange={(e) => setPaymentAmount(e.target.value)}
