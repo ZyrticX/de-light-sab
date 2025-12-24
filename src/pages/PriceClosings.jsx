@@ -17,10 +17,11 @@ import {
 import { 
   Plus, Trash2, Edit, DollarSign, Calendar, Search, 
   TrendingUp, Package, Users, BarChart3, ChevronDown, ChevronLeft,
-  Building2, CheckCircle2, XCircle
+  Building2, CheckCircle2, XCircle, Copy
 } from 'lucide-react';
 import { toast } from 'sonner';
 import PriceClosingForm from '../components/purchases/PriceClosingForm';
+import CopyPriceClosingsModal from '../components/purchases/CopyPriceClosingsModal';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
@@ -48,6 +49,9 @@ export default function PriceClosings() {
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedSuppliers, setExpandedSuppliers] = useState({});
   const [expandedPeriods, setExpandedPeriods] = useState({});
+  const [copyModalOpen, setCopyModalOpen] = useState(false);
+  const [copySourceSupplier, setCopySourceSupplier] = useState('');
+  const [closingsToCopy, setClosingsToCopy] = useState([]);
 
   const queryClient = useQueryClient();
 
@@ -181,6 +185,18 @@ export default function PriceClosings() {
     return fromDate <= today && toDate >= today;
   };
 
+  const handleCopyPeriod = (supplier, period) => {
+    setCopySourceSupplier(supplier.name);
+    setClosingsToCopy(period.items);
+    setCopyModalOpen(true);
+  };
+
+  const handleCopySupplier = (supplier) => {
+    setCopySourceSupplier(supplier.name);
+    setClosingsToCopy(supplier.closings);
+    setCopyModalOpen(true);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -200,6 +216,13 @@ export default function PriceClosings() {
           onClose={() => { setShowForm(false); setEditingItem(null); }} 
         />
       )}
+
+      <CopyPriceClosingsModal
+        isOpen={copyModalOpen}
+        onClose={() => setCopyModalOpen(false)}
+        sourceSupplier={copySourceSupplier}
+        closingsToCopy={closingsToCopy}
+      />
 
       <Tabs defaultValue="closings" className="w-full">
         <TabsList className="grid w-full grid-cols-3">
@@ -257,10 +280,24 @@ export default function PriceClosings() {
                           </div>
                         </div>
                       </div>
-                      {expandedSuppliers[supplier.name] ? 
-                        <ChevronDown className="w-5 h-5 text-muted-foreground" /> : 
-                        <ChevronLeft className="w-5 h-5 text-muted-foreground" />
-                      }
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCopySupplier(supplier);
+                          }}
+                        >
+                          <Copy className="w-4 h-4 ml-1" />
+                          העתק לספק אחר
+                        </Button>
+                        {expandedSuppliers[supplier.name] ? 
+                          <ChevronDown className="w-5 h-5 text-muted-foreground" /> : 
+                          <ChevronLeft className="w-5 h-5 text-muted-foreground" />
+                        }
+                      </div>
                     </div>
                   </CollapsibleTrigger>
                   
@@ -288,10 +325,24 @@ export default function PriceClosings() {
                                       </span>
                                     )}
                                   </div>
-                                  {expandedPeriods[periodKey] !== false ? 
-                                    <ChevronDown className="w-4 h-4 text-muted-foreground" /> : 
-                                    <ChevronLeft className="w-4 h-4 text-muted-foreground" />
-                                  }
+                                  <div className="flex items-center gap-2">
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-7 w-7"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleCopyPeriod(supplier, period);
+                                      }}
+                                      title="העתק תקופה לספק אחר"
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                    </Button>
+                                    {expandedPeriods[periodKey] !== false ? 
+                                      <ChevronDown className="w-4 h-4 text-muted-foreground" /> : 
+                                      <ChevronLeft className="w-4 h-4 text-muted-foreground" />
+                                    }
+                                  </div>
                                 </div>
                               </CollapsibleTrigger>
                               
