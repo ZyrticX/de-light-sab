@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { X, Plus, Trash2 } from 'lucide-react';
+import { X, Plus, Trash2, Calendar } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 
 export default function PurchaseForm({ purchase, onClose }) {
   const [formData, setFormData] = useState(purchase || {
@@ -20,6 +21,7 @@ export default function PurchaseForm({ purchase, onClose }) {
     payment_status: 'ממתין_לתשלום',
     notes: ''
   });
+  const [isWeeklyPurchase, setIsWeeklyPurchase] = useState(!!purchase?.from_date || !!purchase?.to_date);
 
   const queryClient = useQueryClient();
   const { data: products = [] } = useQuery({
@@ -203,7 +205,7 @@ export default function PurchaseForm({ purchase, onClose }) {
                 )}
               </div>
               <div className="space-y-2">
-                <Label>תאריך רכישה *</Label>
+                <Label>תאריך *</Label>
                 <Input
                   type="date"
                   required
@@ -211,34 +213,56 @@ export default function PurchaseForm({ purchase, onClose }) {
                   onChange={(e) => setFormData({...formData, purchase_date: e.target.value})}
                 />
               </div>
+            </div>
+
+            {/* Weekly Purchase Date Range */}
+            <div className="border rounded-lg p-4 bg-gray-50 space-y-3">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="weeklyPurchase"
+                  checked={isWeeklyPurchase}
+                  onCheckedChange={(checked) => {
+                    setIsWeeklyPurchase(checked);
+                    if (!checked) {
+                      setFormData(prev => ({ ...prev, from_date: '', to_date: '' }));
+                    }
+                  }}
+                />
+                <Label htmlFor="weeklyPurchase" className="cursor-pointer flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-blue-600" />
+                  רכישה שבועית (טווח תאריכים)
+                </Label>
+              </div>
+              
+              {isWeeklyPurchase && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-sm text-gray-600">מתאריך</Label>
+                    <Input
+                      type="date"
+                      value={formData.from_date || ''}
+                      onChange={(e) => setFormData({...formData, from_date: e.target.value})}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-sm text-gray-600">עד תאריך</Label>
+                    <Input
+                      type="date"
+                      value={formData.to_date || ''}
+                      onChange={(e) => setFormData({...formData, to_date: e.target.value})}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>מספר רכישה</Label>
                 <Input
                   value={formData.purchase_number}
                   onChange={(e) => setFormData({...formData, purchase_number: e.target.value})}
                   placeholder="אופציונלי"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 p-4 bg-muted/50 rounded-lg border">
-              <div className="col-span-2">
-                <Label className="text-base font-semibold">תקופת רכש (אופציונלי - לניהול רכש שבועי)</Label>
-              </div>
-              <div className="space-y-2">
-                <Label>מתאריך</Label>
-                <Input
-                  type="date"
-                  value={formData.from_date || ''}
-                  onChange={(e) => setFormData({...formData, from_date: e.target.value})}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>עד תאריך</Label>
-                <Input
-                  type="date"
-                  value={formData.to_date || ''}
-                  onChange={(e) => setFormData({...formData, to_date: e.target.value})}
                 />
               </div>
               <div className="space-y-2">
@@ -277,42 +301,20 @@ export default function PurchaseForm({ purchase, onClose }) {
                 </Button>
               </div>
 
-              <div className="grid grid-cols-[1fr,80px,100px,80px,40px] gap-2 text-sm font-medium text-muted-foreground mb-2">
-                <span>מוצר</span>
-                <span>כמות</span>
-                <span>יחידה</span>
-                <span>מחיר</span>
-                <span></span>
-              </div>
               {formData.items.map((item, index) => (
-                <div key={index} className="grid grid-cols-[1fr,80px,100px,80px,40px] gap-2 items-center">
+                <div key={index} className="flex gap-2">
                   <Select value={item.product_id} onValueChange={(v) => updateItem(index, 'product_id', v)}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="בחר מוצר" />
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="מוצר" />
                     </SelectTrigger>
                     <SelectContent>
-                      {products.map(p => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name} {p.unit ? `(${p.unit})` : ''}
-                        </SelectItem>
-                      ))}
+                      {products.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
-                  <Input 
-                    type="number" 
-                    placeholder="כמות" 
-                    value={item.quantity}
-                    onChange={(e) => updateItem(index, 'quantity', parseFloat(e.target.value))} 
-                  />
-                  <div className="text-center px-2 py-1.5 bg-muted rounded text-sm font-medium">
-                    {item.unit || 'ק״ג'}
-                  </div>
-                  <Input 
-                    type="number" 
-                    placeholder="מחיר" 
-                    value={item.purchase_price}
-                    onChange={(e) => updateItem(index, 'purchase_price', parseFloat(e.target.value))} 
-                  />
+                  <Input className="w-20" type="number" placeholder="כמות" value={item.quantity}
+                         onChange={(e) => updateItem(index, 'quantity', parseFloat(e.target.value))} />
+                  <Input className="w-24" type="number" placeholder="מחיר" value={item.purchase_price}
+                         onChange={(e) => updateItem(index, 'purchase_price', parseFloat(e.target.value))} />
                   <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)}>
                     <Trash2 className="w-4 h-4 text-red-500" />
                   </Button>

@@ -37,7 +37,7 @@ export default function Orders() {
     },
   });
 
-  const deleteDayOrdersMutation = useMutation({
+  const deleteDayMutation = useMutation({
     mutationFn: async (orderIds) => {
       for (const id of orderIds) {
         await base44.entities.Order.delete(id);
@@ -45,14 +45,17 @@ export default function Orders() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
-      toast.success('כל ההזמנות של היום נמחקו בהצלחה');
+      toast.success('כל ההזמנות ליום נמחקו בהצלחה');
     },
+    onError: (error) => {
+      toast.error('שגיאה במחיקה: ' + error.message);
+    }
   });
 
-  const handleDeleteDayOrders = (date, dateOrders, e) => {
-    e.stopPropagation();
-    if (confirm(`למחוק את כל ${dateOrders.length} ההזמנות של ${format(new Date(date), 'dd/MM/yyyy')}?`)) {
-      deleteDayOrdersMutation.mutate(dateOrders.map(o => o.id));
+  const handleDeleteDay = (date, dateOrders) => {
+    if (confirm(`למחוק את כל ${dateOrders.length} ההזמנות מתאריך ${date}?`)) {
+      const orderIds = dateOrders.map(o => o.id);
+      deleteDayMutation.mutate(orderIds);
     }
   };
 
@@ -184,10 +187,14 @@ export default function Orders() {
                   <Button
                     size="sm"
                     variant="destructive"
-                    onClick={(e) => handleDeleteDayOrders(date, dateOrders, e)}
-                    disabled={deleteDayOrdersMutation.isPending}
+                    className="opacity-70 hover:opacity-100"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteDay(date, dateOrders);
+                    }}
+                    disabled={deleteDayMutation.isPending}
                   >
-                    <Trash2 className="w-4 h-4 ml-1" />
+                    <Trash2 className="w-3 h-3 ml-1" />
                     מחק יום
                   </Button>
                   {isExpanded ? <ChevronUp className="text-gray-400" /> : <ChevronDown className="text-gray-400" />}

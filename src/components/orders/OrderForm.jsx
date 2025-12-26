@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,56 +7,43 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { X, Plus, Trash2 } from 'lucide-react';
+import { X, Plus, Trash2, Clock } from 'lucide-react';
 
 export default function OrderForm({ order, onClose }) {
-  // Check if order date is historical
-  const isHistoricalDate = (dateStr) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const orderDate = new Date(dateStr);
-    orderDate.setHours(0, 0, 0, 0);
-    return orderDate < today;
-  };
-
-  const [formData, setFormData] = useState(() => {
-    if (order) return order;
-    
-    const initialData = {
-      customer_id: '',
-      customer_name: '',
-      branch_id: '',
-      branch_name: '',
-      branch_address: '',
-      branch_city: '',
-      order_date: new Date().toISOString().split('T')[0],
-      delivery_date: '',
-      items: [],
-      boxes_ordered: 0,
-      boxes_delivered: 0,
-      total_amount: 0,
-      status: 'חדשה',
-      notes: ''
-    };
-    return initialData;
+  const [formData, setFormData] = useState(order || {
+    customer_id: '',
+    customer_name: '',
+    branch_id: '',
+    branch_name: '',
+    branch_address: '',
+    branch_city: '',
+    order_date: new Date().toISOString().split('T')[0],
+    delivery_date: '',
+    items: [],
+    boxes_ordered: 0,
+    total_amount: 0,
+    status: 'חדשה',
+    notes: ''
   });
-
-  // Auto-update status when date changes to historical
-  const handleDateChange = (newDate) => {
-    const isHistorical = isHistoricalDate(newDate);
-    setFormData(prev => ({
-      ...prev,
-      order_date: newDate,
-      // Auto-set status to delivered for historical dates
-      status: isHistorical ? 'נמסרה' : prev.status,
-      // Auto-set boxes_delivered to boxes_ordered for historical dates
-      boxes_delivered: isHistorical ? prev.boxes_ordered : prev.boxes_delivered
-    }));
-  };
 
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
   const queryClient = useQueryClient();
+
+  // Check if order date is in the past (historical mode)
+  const isHistoricalDate = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const orderDate = new Date(formData.order_date);
+    return orderDate < today;
+  }, [formData.order_date]);
+
+  // Auto-set status to "נמסרה" for historical orders (new orders only)
+  useEffect(() => {
+    if (!order && isHistoricalDate && formData.status === 'חדשה') {
+      setFormData(prev => ({ ...prev, status: 'נמסרה' }));
+    }
+  }, [isHistoricalDate, order]);
 
   const { data: customers = [] } = useQuery({
     queryKey: ['customers'],
@@ -245,12 +232,13 @@ export default function OrderForm({ order, onClose }) {
                   type="date"
                   required
                   value={formData.order_date}
-                  onChange={(e) => handleDateChange(e.target.value)}
+                  onChange={(e) => setFormData({...formData, order_date: e.target.value})}
                 />
-                {isHistoricalDate(formData.order_date) && (
-                  <p className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded">
-                    📋 מצב היסטוריה - ההזמנה תסומן כ"נמסרה"
-                  </p>
+                {isHistoricalDate && (
+                  <div className="flex items-center gap-2 p-2 bg-amber-50 border border-amber-200 rounded-lg text-xs">
+                    <Clock className="w-3 h-3 text-amber-600" />
+                    <span className="text-amber-700">הזנת היסטוריה - סטטוס "נמסרה" אוטומטי</span>
+                  </div>
                 )}
               </div>
 

@@ -1,12 +1,23 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.4';
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
 Deno.serve(async (req) => {
+  // Handle CORS preflight request
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
   const base44 = createClientFromRequest(req);
   
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), { 
       status: 405,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
   }
 
@@ -16,25 +27,45 @@ Deno.serve(async (req) => {
     if (!user) {
       return new Response(JSON.stringify({ error: 'Unauthorized', details: 'User not authenticated' }), { 
         status: 401,
-        headers: { 'Content-Type': 'application/json' }
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
     const { branches } = await req.json();
     
     if (!branches || !Array.isArray(branches)) {
-      return new Response(JSON.stringify({ error: 'Invalid branches data' }), { status: 400 });
+      return new Response(JSON.stringify({ error: 'Invalid branches data' }), { 
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
     }
 
     const apiKey = Deno.env.get('GOOGLE_DIRECTIONS_API_KEY') || Deno.env.get('GOOGLE_ROUTE_OPTIMIZATION_API_KEY');
     if (!apiKey) {
-      throw new Error('Missing Google API Key');
+      return new Response(JSON.stringify({ error: 'Missing Google API Key' }), { 
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
     }
 
     const BATCH_SIZE = 5;
-    const results = {};
+    const resultsArray: any[] = [];
     
-    const geocodeAddress = async (branch) => {
+    const geocodeAddress = async (branch: any) => {
+      // If branch already has valid coordinates, return them directly
+      if (branch.latitude && branch.longitude && 
+          typeof branch.latitude === 'number' && 
+          typeof branch.longitude === 'number') {
+        return {
+          id: branch.id,
+          latitude: branch.latitude,
+          longitude: branch.longitude,
+          formatted_address: branch.address || '',
+          precision: 'stored',
+          source: 'database'
+        };
+      }
+
       const cleanAddress = (branch.address || '').trim();
       const cleanCity = (branch.city || '').trim();
       
@@ -61,8 +92,8 @@ Deno.serve(async (req) => {
           if (isPrecise || (cleanCity && res.formatted_address.includes(cleanCity))) {
              return {
                id: branch.id,
-               lat: res.geometry.location.lat,
-               lng: res.geometry.location.lng,
+               latitude: res.geometry.location.lat,
+               longitude: res.geometry.location.lng,
                formatted_address: res.formatted_address,
                precision: isPrecise ? 'exact' : 'approximate',
                source: 'geocoding'
@@ -83,8 +114,8 @@ Deno.serve(async (req) => {
             const place = placesData.results[0];
             return {
               id: branch.id,
-              lat: place.geometry.location.lat,
-              lng: place.geometry.location.lng,
+              latitude: place.geometry.location.lat,
+              longitude: place.geometry.location.lng,
               formatted_address: place.formatted_address,
               precision: 'exact',
               source: 'places'
@@ -105,8 +136,8 @@ Deno.serve(async (req) => {
                 const res = cityData.results[0];
                 return {
                    id: branch.id,
-                   lat: res.geometry.location.lat,
-                   lng: res.geometry.location.lng,
+                   latitude: res.geometry.location.lat,
+                   longitude: res.geometry.location.lng,
                    formatted_address: res.formatted_address,
                    precision: 'city',
                    source: 'city_fallback'
@@ -125,20 +156,21 @@ Deno.serve(async (req) => {
       
       batchResults.forEach(res => {
         if (res) {
-          results[res.id] = res;
+          resultsArray.push(res);
         }
       });
     }
 
-    return new Response(JSON.stringify({ success: true, locations: results }), {
-      headers: { 'Content-Type': 'application/json' }
+    // Return results as array with latitude/longitude fields
+    return new Response(JSON.stringify({ success: true, results: resultsArray }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
 
   } catch (error) {
     console.error('Geocoding error:', error);
     return new Response(JSON.stringify({ error: error.message || 'Internal server error' }), { 
       status: 500,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
   }
 });

@@ -295,7 +295,7 @@ export default function RouteMap({ route }) {
             <Marker position={[stopsWithCoords[0].latitude, stopsWithCoords[0].longitude]} icon={createStartFlagIcon()}>
               <Popup>
                 <strong>נקודת יציאה</strong><br />
-                {route.loading_point || 'התחלה'}
+                {route.loading_point || route.start_location || 'התחלה'}
               </Popup>
             </Marker>
           )}

@@ -1,6 +1,12 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.4";
 import { GoogleAuth } from "npm:google-auth-library@9.6.3";
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
 // --- Helper: Normalize Strings for Comparison ---
 function normalizeString(str) {
   if (!str) return "";
@@ -13,13 +19,18 @@ function normalizeString(str) {
 }
 
 Deno.serve(async (req) => {
+  // Handle CORS preflight request
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) {
       return new Response(JSON.stringify({ error: "Unauthorized", details: "User not authenticated" }), { 
         status: 401,
-        headers: { "Content-Type": "application/json" }
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
@@ -33,16 +44,18 @@ Deno.serve(async (req) => {
         details: parseError?.message || "Invalid JSON" 
       }), { 
         status: 400,
-        headers: { "Content-Type": "application/json" }
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
     const {
       driver_id,
       origin_location,
-      destination_location, // Optional - defaults to origin
+      destination_location, // Optional - defaults to origin for closed routes
       selected_date,
       selected_branches_with_boxes,
+      route_type = "open",    // "open" (no return) or "closed" (return to origin)
+      vehicle_mode = "truck", // "truck" or "car" - affects routing
     } = requestBody;
 
     // --- Configuration & Secrets ---
@@ -53,19 +66,19 @@ Deno.serve(async (req) => {
     if (!serviceAccountKey) {
       return new Response(JSON.stringify({ error: "חסר Service Account Key", details: "GOOGLE_CLOUD_SERVICE_ACCOUNT_KEY not configured" }), { 
         status: 500,
-        headers: { "Content-Type": "application/json" }
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
     if (!apiKey) {
       return new Response(JSON.stringify({ error: "חסר מפתח API", details: "GOOGLE_ROUTE_OPTIMIZATION_API_KEY or GOOGLE_DIRECTIONS_API_KEY not configured" }), { 
         status: 500,
-        headers: { "Content-Type": "application/json" }
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
     if (!projectId) {
       return new Response(JSON.stringify({ error: "חסר מזהה פרויקט", details: "GOOGLE_CLOUD_PROJECT_ID not configured" }), { 
         status: 500,
-        headers: { "Content-Type": "application/json" }
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
@@ -89,14 +102,14 @@ Deno.serve(async (req) => {
         details: e?.message || "Failed to authenticate with Google Cloud" 
       }), { 
         status: 500,
-        headers: { "Content-Type": "application/json" }
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
     if (!driver_id) {
       return new Response(JSON.stringify({ error: "לא נבחר נהג", details: "driver_id is required" }), { 
         status: 400,
-        headers: { "Content-Type": "application/json" }
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
     if (!selected_branches_with_boxes || !Array.isArray(selected_branches_with_boxes) || selected_branches_with_boxes.length < 2) {
@@ -105,11 +118,11 @@ Deno.serve(async (req) => {
         details: "selected_branches_with_boxes must be an array with at least 2 items" 
       }), { 
         status: 400,
-        headers: { "Content-Type": "application/json" }
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
-    console.log(`Starting Smart VRP for ${selected_branches_with_boxes.length} branches. Driver: ${driver_id}`);
+    console.log(`Starting Smart VRP for ${selected_branches_with_boxes.length} branches. Driver: ${driver_id}. Route type: ${route_type}. Vehicle: ${vehicle_mode}`);
 
     // --- 1. Fetch Data (Driver & Customer Details) ---
     let driverName = "General Driver";
@@ -191,13 +204,20 @@ Deno.serve(async (req) => {
     const originStr = origin_location || "תל אביב";
     const originGeocodePromise = geocodeAddressStrict(originStr, null, "ORIGIN");
 
-    // Destination (if different from origin)
-    const destinationStr = destination_location && destination_location.trim() !== "" 
-      ? destination_location 
-      : originStr;
-    const destinationGeocodePromise = destinationStr !== originStr 
-      ? geocodeAddressStrict(destinationStr, null, "DESTINATION")
-      : null;
+    // Destination - only needed for closed routes or if explicitly provided
+    let destinationGeocodePromise = null;
+    let destinationStr = "";
+    
+    if (route_type === "closed") {
+      // For closed routes, destination = origin (return to start)
+      destinationStr = destination_location && destination_location.trim() !== "" 
+        ? destination_location 
+        : originStr;
+      destinationGeocodePromise = destinationStr !== originStr 
+        ? geocodeAddressStrict(destinationStr, null, "DESTINATION")
+        : null;
+    }
+    // For open routes, no destination is needed - route ends at last stop
 
     // Branches
     const branchGeocodePromises = branchesData.map(b => {
@@ -220,15 +240,15 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ 
         error: "שגיאה בזיהוי נקודת מוצא", 
         details: `הכתובת '${originStr}' לא נמצאה או לא תקינה.` 
-      }), { status: 400, headers: { "Content-Type": "application/json" } });
+      }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    // Validate Destination (if different from origin)
-    if (destinationRes !== originRes && destinationRes.status !== 'VALID') {
+    // Validate Destination (only for closed routes with different destination)
+    if (route_type === "closed" && destinationRes !== originRes && destinationRes?.status !== 'VALID') {
       return new Response(JSON.stringify({ 
         error: "שגיאה בזיהוי נקודת יעד", 
         details: `הכתובת '${destinationStr}' לא נמצאה או לא תקינה.` 
-      }), { status: 400, headers: { "Content-Type": "application/json" } });
+      }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     // Validate Branches
@@ -249,10 +269,10 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ 
         error: "חלק מהכתובות לא זוהו בצורה תקינה", 
         details: `נכשל עבור: ${failedBranches.join(", ")}` 
-      }), { status: 400 });
+      }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    console.log(`Geocoding success. Origin OK. Destination: ${destinationRes !== originRes ? 'Different from origin' : 'Same as origin'}. Valid Branches: ${validBranches.length}`);
+    console.log(`Geocoding success. Origin OK. Route type: ${route_type}. ${route_type === 'closed' ? `Destination: ${destinationRes !== originRes ? 'Different from origin' : 'Same as origin'}` : 'Open route (no destination)'}. Valid Branches: ${validBranches.length}`);
 
     // --- 4. Prepare Fleet Routing Request ---
     
@@ -260,27 +280,28 @@ Deno.serve(async (req) => {
     const maxWorkingHours = 14;
     const travelDurationLimitSeconds = maxWorkingHours * 3600; // Convert hours to seconds
     
-    console.log("DEBUG fleet duration:", travelDurationLimitSeconds);
+    // For trucks, use a time multiplier (1.2x) to account for slower speeds on some roads
+    const isTruck = vehicle_mode === "truck";
+    const timeMultiplier = isTruck ? 1.2 : 1.0;
     
-    const vehicle = {
+    console.log(`DEBUG fleet duration: ${travelDurationLimitSeconds}s. Vehicle mode: ${vehicle_mode}. Time multiplier: ${timeMultiplier}`);
+    
+    // Build vehicle definition
+    const vehicleDefinition: any = {
       label: "vehicle-1",
       startLocation: {
         latitude: originRes.lat,
         longitude: originRes.lng
       },
-      endLocation: {
-        latitude: destinationRes.lat,
-        longitude: destinationRes.lng
-      },
       // Time constraints
       travelDurationLimit: { seconds: travelDurationLimitSeconds },
       // Cost parameters - higher values = more incentive to minimize
-      costPerKilometer: 10.0,        // High cost per km encourages shorter routes
-      costPerHour: 35.0,             // Cost per hour of travel time
-      costPerTraveledHour: 35.0,     // Additional cost per hour actually driving
+      costPerKilometer: isTruck ? 12.0 : 10.0, // Higher cost for trucks (fuel)
+      costPerHour: isTruck ? 40.0 : 35.0,      // Higher hourly cost for trucks
+      costPerTraveledHour: isTruck ? 40.0 : 35.0,
       // Load constraints
       loadLimits: {
-        "boxes": { "maxLoad": "200" }
+        "boxes": { "maxLoad": isTruck ? "500" : "200" } // Trucks can carry more
       },
       // Route mode - use driving with traffic
       travelMode: "DRIVING",
@@ -290,6 +311,19 @@ Deno.serve(async (req) => {
         avoidFerries: true
       }
     };
+
+    // Only add endLocation for closed routes (return to origin)
+    if (route_type === "closed") {
+      vehicleDefinition.endLocation = {
+        latitude: destinationRes?.lat || originRes.lat,
+        longitude: destinationRes?.lng || originRes.lng
+      };
+      console.log("Closed route: Vehicle will return to origin/destination");
+    } else {
+      console.log("Open route: Vehicle will end at last stop (no return)");
+    }
+
+    const vehicle = vehicleDefinition;
 
     // Define Shipments
     const shipments = validBranches.map((b, index) => {
@@ -370,7 +404,7 @@ Deno.serve(async (req) => {
           details: fleetData.error?.message || fleetData.error?.status || "Unknown error from Google" 
         }), { 
           status: 400,
-          headers: { "Content-Type": "application/json" }
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
         });
       }
     } catch (fetchError) {
@@ -380,7 +414,7 @@ Deno.serve(async (req) => {
         details: fetchError?.message || "Network error" 
       }), { 
         status: 500,
-        headers: { "Content-Type": "application/json" }
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
@@ -391,7 +425,7 @@ Deno.serve(async (req) => {
         details: "הסניפים שנבחרו לא יכלו להיות מאורגנים במסלול (אולי עומס יתר או מגבלות זמן)" 
       }), { 
         status: 400,
-        headers: { "Content-Type": "application/json" }
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
@@ -440,6 +474,7 @@ Deno.serve(async (req) => {
         latitude: loc.lat,
         longitude: loc.lng,
         boxes_planned: boxes,
+        items: branch.items || [], // Product breakdown for this stop
         status: "ממתין",
         estimated_arrival: visit.startTime 
           ? new Date(visit.startTime).toLocaleTimeString('he-IL', {hour: '2-digit', minute:'2-digit'}) 
@@ -465,7 +500,9 @@ Deno.serve(async (req) => {
     }
 
     // --- 7. Save Entities ---
-    const routeName = `מסלול חכם (Fleet) - ${driverName} - ${selected_date || new Date().toISOString().split('T')[0]}`;
+    const routeTypeLabel = route_type === "closed" ? "סגור" : "פתוח";
+    const vehicleLabel = vehicle_mode === "truck" ? "משאית" : "רכב";
+    const routeName = `מסלול חכם (${routeTypeLabel}, ${vehicleLabel}) - ${driverName} - ${selected_date || new Date().toISOString().split('T')[0]}`;
     const totalDistKm = (routeResult.metrics?.travelDistanceMeters || 0) / 1000;
     const totalDurMin = (routeResult.metrics?.travelDuration?.seconds || 0) / 60;
 
@@ -509,7 +546,7 @@ Deno.serve(async (req) => {
         stops: optimizedStops
       }
     }), {
-      headers: { "Content-Type": "application/json" }
+      headers: { ...corsHeaders, "Content-Type": "application/json" }
     });
 
   } catch (error) {
@@ -519,7 +556,7 @@ Deno.serve(async (req) => {
       details: error?.message || "Internal Server Error" 
     }), { 
       status: 500,
-      headers: { "Content-Type": "application/json" }
+      headers: { ...corsHeaders, "Content-Type": "application/json" }
     });
   }
 });

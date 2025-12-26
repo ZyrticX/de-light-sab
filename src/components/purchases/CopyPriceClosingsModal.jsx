@@ -1,101 +1,68 @@
 import { useState, useMemo } from 'react';
-import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Card, CardContent } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { Copy, Calendar, DollarSign, Loader2, Package } from 'lucide-react';
 import { toast } from 'sonner';
-import { Copy, Calendar, Building2 } from 'lucide-react';
 
 export default function CopyPriceClosingsModal({ 
   isOpen, 
   onClose, 
-  sourceSupplier, 
-  closingsToCopy = [] 
+  sourceClosings = [], // Array of price closings to copy
+  sourceSupplierName = '' 
 }) {
+  const [targetSupplier, setTargetSupplier] = useState('');
+  const [isNewSupplier, setIsNewSupplier] = useState(false);
+  const [newSupplierName, setNewSupplierName] = useState('');
+  const [keepOriginalDates, setKeepOriginalDates] = useState(true);
+  const [newFromDate, setNewFromDate] = useState(new Date().toISOString().split('T')[0]);
+  const [newToDate, setNewToDate] = useState('');
+  const [selectedProducts, setSelectedProducts] = useState(
+    sourceClosings.reduce((acc, pc) => ({ ...acc, [pc.id]: true }), {})
+  );
+  const [priceAdjustments, setPriceAdjustments] = useState(
+    sourceClosings.reduce((acc, pc) => ({ 
+      ...acc, 
+      [pc.id]: { 
+        price_per_unit: pc.price_per_unit || 0, 
+        price_per_box: pc.price_per_box || 0 
+      } 
+    }), {})
+  );
+
   const queryClient = useQueryClient();
 
-  // Get list of existing suppliers
+  // Fetch existing price closings to get list of suppliers
   const { data: allClosings = [] } = useQuery({
     queryKey: ['price-closings'],
-    queryFn: () => base44.entities.PriceClosing.list('-created_date'),
+    queryFn: () => base44.entities.PriceClosing.list(),
   });
 
+  // Get unique suppliers
   const existingSuppliers = useMemo(() => {
-    const suppliers = new Set();
-    allClosings.forEach(pc => {
-      if (pc.supplier_name && pc.supplier_name !== sourceSupplier) {
-        suppliers.add(pc.supplier_name);
+    return [...new Set(allClosings.map(c => c.supplier_name).filter(Boolean))]
+      .filter(s => s !== sourceSupplierName)
+      .sort();
+  }, [allClosings, sourceSupplierName]);
+
+  const createMutation = useMutation({
+    mutationFn: async (closingsToCreate) => {
+      const results = [];
+      for (const closing of closingsToCreate) {
+        const result = await base44.entities.PriceClosing.create(closing);
+        results.push(result);
       }
-    });
-    return Array.from(suppliers).sort((a, b) => a.localeCompare(b, 'he'));
-  }, [allClosings, sourceSupplier]);
-
-  // Form state
-  const [targetSupplier, setTargetSupplier] = useState('');
-  const [newSupplierName, setNewSupplierName] = useState('');
-  const [useOriginalDates, setUseOriginalDates] = useState(true);
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [selectedItems, setSelectedItems] = useState(() => {
-    return closingsToCopy.reduce((acc, item) => {
-      acc[item.id] = { 
-        selected: true, 
-        price_per_unit: item.price_per_unit || 0,
-        price_per_box: item.price_per_box || 0
-      };
-      return acc;
-    }, {});
-  });
-
-  // Reset state when modal opens with new data
-  useMemo(() => {
-    if (isOpen && closingsToCopy.length > 0) {
-      setSelectedItems(
-        closingsToCopy.reduce((acc, item) => {
-          acc[item.id] = { 
-            selected: true, 
-            price_per_unit: item.price_per_unit || 0,
-            price_per_box: item.price_per_box || 0
-          };
-          return acc;
-        }, {})
-      );
-      // Set default dates from first item
-      if (closingsToCopy[0]) {
-        setFromDate(closingsToCopy[0].from_date || '');
-        setToDate(closingsToCopy[0].to_date || '');
-      }
-    }
-  }, [isOpen, closingsToCopy]);
-
-  const copyMutation = useMutation({
-    mutationFn: async (newClosings) => {
-      // Create all closings in parallel
-      const results = await Promise.all(
-        newClosings.map(closing => base44.entities.PriceClosing.create(closing))
-      );
       return results;
     },
-    onSuccess: (results) => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['price-closings'] });
-      toast.success(`${results.length} סגירות מחיר הועתקו בהצלחה`);
+      toast.success(`${data.length} סגירות מחיר הועתקו בהצלחה!`);
       onClose();
     },
     onError: (error) => {
@@ -104,199 +71,243 @@ export default function CopyPriceClosingsModal({
   });
 
   const handleCopy = () => {
-    const finalSupplier = targetSupplier === '__new__' ? newSupplierName : targetSupplier;
+    const finalSupplier = isNewSupplier ? newSupplierName : targetSupplier;
     
-    if (!finalSupplier?.trim()) {
+    if (!finalSupplier) {
       toast.error('יש לבחור או להזין שם ספק');
       return;
     }
 
-    const selectedClosings = closingsToCopy.filter(item => selectedItems[item.id]?.selected);
+    const selectedClosings = sourceClosings.filter(pc => selectedProducts[pc.id]);
     
     if (selectedClosings.length === 0) {
       toast.error('יש לבחור לפחות מוצר אחד להעתקה');
       return;
     }
 
-    if (!useOriginalDates && (!fromDate || !toDate)) {
-      toast.error('יש להזין תאריכים');
+    if (!keepOriginalDates && (!newFromDate || !newToDate)) {
+      toast.error('יש להזין תאריכי התחלה וסיום');
       return;
     }
 
-    const newClosings = selectedClosings.map(item => ({
-      supplier_name: finalSupplier.trim(),
-      product_id: item.product_id,
-      product_name: item.product_name,
-      price_per_unit: selectedItems[item.id]?.price_per_unit || item.price_per_unit,
-      price_per_box: selectedItems[item.id]?.price_per_box || item.price_per_box,
-      unit: item.unit,
-      closing_type: item.closing_type,
-      from_date: useOriginalDates ? item.from_date : fromDate,
-      to_date: useOriginalDates ? item.to_date : toDate,
-      min_quantity: item.min_quantity,
-      max_quantity: item.max_quantity,
-      notes: item.notes,
-      status: 'פעיל'
+    const closingsToCreate = selectedClosings.map(pc => ({
+      supplier_name: finalSupplier,
+      product_id: pc.product_id,
+      product_name: pc.product_name,
+      price_per_unit: priceAdjustments[pc.id]?.price_per_unit || pc.price_per_unit,
+      price_per_box: priceAdjustments[pc.id]?.price_per_box || pc.price_per_box,
+      unit: pc.unit,
+      from_date: keepOriginalDates ? pc.from_date : newFromDate,
+      to_date: keepOriginalDates ? pc.to_date : newToDate,
+      closing_type: pc.closing_type,
+      min_quantity: pc.min_quantity,
+      max_quantity: pc.max_quantity,
+      notes: pc.notes ? `הועתק מ-${sourceSupplierName}: ${pc.notes}` : `הועתק מ-${sourceSupplierName}`
     }));
 
-    copyMutation.mutate(newClosings);
+    createMutation.mutate(closingsToCreate);
   };
 
-  const toggleItem = (itemId) => {
-    setSelectedItems(prev => ({
+  const toggleProduct = (id) => {
+    setSelectedProducts(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleAllProducts = () => {
+    const allSelected = Object.values(selectedProducts).every(v => v);
+    const newState = sourceClosings.reduce((acc, pc) => ({ ...acc, [pc.id]: !allSelected }), {});
+    setSelectedProducts(newState);
+  };
+
+  const updatePrice = (id, field, value) => {
+    setPriceAdjustments(prev => ({
       ...prev,
-      [itemId]: { ...prev[itemId], selected: !prev[itemId]?.selected }
+      [id]: { ...prev[id], [field]: parseFloat(value) || 0 }
     }));
   };
 
-  const updateItemPrice = (itemId, field, value) => {
-    setSelectedItems(prev => ({
-      ...prev,
-      [itemId]: { ...prev[itemId], [field]: parseFloat(value) || 0 }
-    }));
-  };
-
-  const selectedCount = Object.values(selectedItems).filter(i => i?.selected).length;
+  const selectedCount = Object.values(selectedProducts).filter(Boolean).length;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh]" dir="rtl">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Copy className="w-5 h-5" />
-            העתקת סגירות מחיר לספק אחר
+            <Copy className="w-5 h-5 text-blue-600" />
+            העתקת סגירות מחירים מ-{sourceSupplierName}
           </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
-          {/* Source supplier info */}
-          <div className="bg-muted/50 p-3 rounded-lg">
-            <p className="text-sm text-muted-foreground">מספק:</p>
-            <p className="font-medium flex items-center gap-2">
-              <Building2 className="w-4 h-4" />
-              {sourceSupplier}
-            </p>
-          </div>
-
-          {/* Target supplier selection */}
-          <div className="space-y-2">
-            <Label>ספק יעד</Label>
-            <Select value={targetSupplier} onValueChange={setTargetSupplier}>
-              <SelectTrigger>
-                <SelectValue placeholder="בחר ספק יעד" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__new__">➕ ספק חדש...</SelectItem>
-                {existingSuppliers.map(supplier => (
-                  <SelectItem key={supplier} value={supplier}>
-                    {supplier}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            
-            {targetSupplier === '__new__' && (
-              <Input
-                placeholder="הזן שם ספק חדש"
-                value={newSupplierName}
-                onChange={(e) => setNewSupplierName(e.target.value)}
-                className="mt-2"
-              />
-            )}
-          </div>
-
-          {/* Date options */}
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Checkbox 
-                id="useOriginalDates" 
-                checked={useOriginalDates}
-                onCheckedChange={setUseOriginalDates}
-              />
-              <Label htmlFor="useOriginalDates" className="cursor-pointer">
-                שמור תאריכים מקוריים
-              </Label>
-            </div>
-            
-            {!useOriginalDates && (
-              <div className="grid grid-cols-2 gap-3 mt-2">
-                <div>
-                  <Label className="text-sm">מתאריך</Label>
-                  <Input 
-                    type="date" 
-                    value={fromDate} 
-                    onChange={(e) => setFromDate(e.target.value)} 
-                  />
-                </div>
-                <div>
-                  <Label className="text-sm">עד תאריך</Label>
-                  <Input 
-                    type="date" 
-                    value={toDate} 
-                    onChange={(e) => setToDate(e.target.value)} 
-                  />
-                </div>
+          {/* Target Supplier Selection */}
+          <Card>
+            <CardContent className="p-4 space-y-3">
+              <h4 className="font-semibold flex items-center gap-2">
+                <Package className="w-4 h-4" />
+                ספק יעד
+              </h4>
+              
+              <div className="flex items-center gap-2">
+                <Checkbox 
+                  id="newSupplier" 
+                  checked={isNewSupplier} 
+                  onCheckedChange={setIsNewSupplier} 
+                />
+                <Label htmlFor="newSupplier" className="cursor-pointer">ספק חדש</Label>
               </div>
-            )}
-          </div>
 
-          {/* Products list */}
-          <div className="space-y-2">
-            <Label>מוצרים להעתקה ({selectedCount}/{closingsToCopy.length})</Label>
-            <ScrollArea className="h-[250px] border rounded-lg p-2">
-              <div className="space-y-2">
-                {closingsToCopy.map(item => (
+              {isNewSupplier ? (
+                <Input
+                  placeholder="הזן שם ספק חדש"
+                  value={newSupplierName}
+                  onChange={(e) => setNewSupplierName(e.target.value)}
+                />
+              ) : (
+                <Select value={targetSupplier} onValueChange={setTargetSupplier}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="בחר ספק קיים" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {existingSuppliers.map(supplier => (
+                      <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Date Options */}
+          <Card>
+            <CardContent className="p-4 space-y-3">
+              <h4 className="font-semibold flex items-center gap-2">
+                <Calendar className="w-4 h-4" />
+                תאריכים
+              </h4>
+              
+              <div className="flex items-center gap-2">
+                <Checkbox 
+                  id="keepDates" 
+                  checked={keepOriginalDates} 
+                  onCheckedChange={setKeepOriginalDates} 
+                />
+                <Label htmlFor="keepDates" className="cursor-pointer">שמור תאריכים מקוריים</Label>
+              </div>
+
+              {!keepOriginalDates && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">מתאריך</Label>
+                    <Input
+                      type="date"
+                      value={newFromDate}
+                      onChange={(e) => setNewFromDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">עד תאריך</Label>
+                    <Input
+                      type="date"
+                      value={newToDate}
+                      onChange={(e) => setNewToDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Products Selection */}
+          <Card>
+            <CardContent className="p-4 space-y-3">
+              <div className="flex justify-between items-center">
+                <h4 className="font-semibold flex items-center gap-2">
+                  <DollarSign className="w-4 h-4" />
+                  מוצרים להעתקה ({selectedCount}/{sourceClosings.length})
+                </h4>
+                <Button variant="outline" size="sm" onClick={toggleAllProducts}>
+                  {Object.values(selectedProducts).every(v => v) ? 'בטל הכל' : 'בחר הכל'}
+                </Button>
+              </div>
+
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {sourceClosings.map(pc => (
                   <div 
-                    key={item.id} 
-                    className={`flex items-center gap-3 p-3 rounded-lg transition-colors ${
-                      selectedItems[item.id]?.selected 
-                        ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800' 
-                        : 'bg-muted/30 border border-transparent'
+                    key={pc.id} 
+                    className={`p-3 rounded-lg border transition-colors ${
+                      selectedProducts[pc.id] 
+                        ? 'bg-blue-50 border-blue-200' 
+                        : 'bg-gray-50 border-gray-200'
                     }`}
                   >
-                    <Checkbox
-                      checked={selectedItems[item.id]?.selected}
-                      onCheckedChange={() => toggleItem(item.id)}
-                    />
-                    <div className="flex-1">
-                      <p className="font-medium">{item.product_name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {item.unit} | {item.closing_type}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="text-left">
-                        <Label className="text-xs">מחיר ליחידה</Label>
-                        <Input
-                          type="number"
-                          step="0.01"
-                          className="w-24 h-8 text-sm"
-                          value={selectedItems[item.id]?.price_per_unit || ''}
-                          onChange={(e) => updateItemPrice(item.id, 'price_per_unit', e.target.value)}
-                          disabled={!selectedItems[item.id]?.selected}
-                        />
+                    <div className="flex items-start gap-3">
+                      <Checkbox 
+                        checked={selectedProducts[pc.id]} 
+                        onCheckedChange={() => toggleProduct(pc.id)}
+                        className="mt-1"
+                      />
+                      <div className="flex-1 space-y-2">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <p className="font-medium">{pc.product_name}</p>
+                            <p className="text-xs text-gray-500">
+                              {pc.from_date} - {pc.to_date} | {pc.closing_type}
+                            </p>
+                          </div>
+                        </div>
+                        
+                        {selectedProducts[pc.id] && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-1">
+                              <Label className="text-xs">מחיר ליחידה ({pc.unit})</Label>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                value={priceAdjustments[pc.id]?.price_per_unit || ''}
+                                onChange={(e) => updatePrice(pc.id, 'price_per_unit', e.target.value)}
+                                className="h-8 text-sm"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs">מחיר לקרטון</Label>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                value={priceAdjustments[pc.id]?.price_per_box || ''}
+                                onChange={(e) => updatePrice(pc.id, 'price_per_box', e.target.value)}
+                                className="h-8 text-sm"
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
-            </ScrollArea>
+            </CardContent>
+          </Card>
+
+          {/* Actions */}
+          <div className="flex gap-3 pt-2">
+            <Button 
+              onClick={handleCopy}
+              disabled={createMutation.isPending || selectedCount === 0}
+              className="flex-1 bg-blue-600 hover:bg-blue-700"
+            >
+              {createMutation.isPending ? (
+                <Loader2 className="w-4 h-4 ml-2 animate-spin" />
+              ) : (
+                <Copy className="w-4 h-4 ml-2" />
+              )}
+              העתק {selectedCount} סגירות מחיר
+            </Button>
+            <Button variant="outline" onClick={onClose}>
+              ביטול
+            </Button>
           </div>
         </div>
-
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" onClick={onClose}>
-            ביטול
-          </Button>
-          <Button 
-            onClick={handleCopy} 
-            disabled={copyMutation.isPending || selectedCount === 0}
-            className="bg-green-600 hover:bg-green-700"
-          >
-            {copyMutation.isPending ? 'מעתיק...' : `העתק ${selectedCount} סגירות`}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
+

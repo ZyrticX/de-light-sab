@@ -1,59 +1,72 @@
 import { useState, useEffect } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { X, Store } from 'lucide-react';
+import { X, Store, RefreshCw, Loader2, Map, Clock } from 'lucide-react';
+import { useMemo } from 'react';
 import { toast } from 'sonner';
 import DraggableStopsList from './DraggableStopsList';
 import AddStopModal from './AddStopModal';
+import RouteResultMap from './RouteResultMap';
 
 export default function RouteForm({ route, onClose, drivers = [] }) {
   const [isAddStopModalOpen, setIsAddStopModalOpen] = useState(false);
-  
-  // Check if a date is historical
-  const isHistoricalDate = (dateStr) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const routeDate = new Date(dateStr);
-    routeDate.setHours(0, 0, 0, 0);
-    return routeDate < today;
-  };
-
-  const [formData, setFormData] = useState(() => {
-    if (route) return route;
-    
-    const today = new Date().toISOString().split('T')[0];
-    return {
-      route_name: '',
-      route_date: today,
-      driver_id: '',
-      driver_name: '',
-      loading_point: '',
-      stops: [],
-      vehicle_capacity: 0,
-      boxes_loaded: 0,
-      total_weight: 0,
-      estimated_duration: 0,
-      status: 'מתוכנן',
-    };
+  const [isRecalculating, setIsRecalculating] = useState(false);
+  const [stopsReordered, setStopsReordered] = useState(false);
+  const [showMap, setShowMap] = useState(true);
+  const [mapPolyline, setMapPolyline] = useState('');
+  const [formData, setFormData] = useState(route || {
+    route_name: '',
+    route_date: new Date().toISOString().split('T')[0],
+    driver_id: '',
+    driver_name: '',
+    loading_point: '',
+    stops: [],
+    vehicle_capacity: 0,
+    boxes_loaded: 0,
+    total_weight: 0,
+    estimated_duration: 0,
+    status: 'מתוכנן',
   });
 
-  // Auto-update status when date changes to historical
-  const handleDateChange = (newDate) => {
-    const isHistorical = isHistoricalDate(newDate);
-    setFormData(prev => ({
-      ...prev,
-      route_date: newDate,
-      // Auto-set status to completed for historical dates
-      status: isHistorical ? 'הושלם' : (prev.status === 'הושלם' ? 'מתוכנן' : prev.status)
-    }));
-  };
-
   const queryClient = useQueryClient();
+
+  // Check if route date is in the past (historical mode)
+  const isHistoricalDate = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const routeDate = new Date(formData.route_date);
+    return routeDate < today;
+  }, [formData.route_date]);
+
+  // Auto-set status to "הושלם" for historical routes (new routes only)
+  useEffect(() => {
+    if (!route && isHistoricalDate && formData.status === 'מתוכנן') {
+      setFormData(prev => ({ ...prev, status: 'הושלם' }));
+    }
+  }, [isHistoricalDate, route]);
+
+  // Fetch existing map data for the route
+  const { data: routeMapData } = useQuery({
+    queryKey: ['routeMapData', route?.id],
+    queryFn: async () => {
+      if (!route?.id) return null;
+      const results = await base44.entities.RouteMapData.filter({ route_id: route.id });
+      return results[0] || null;
+    },
+    enabled: !!route?.id,
+  });
+
+  // Set polyline from existing map data
+  useEffect(() => {
+    if (routeMapData?.overview_polyline) {
+      setMapPolyline(routeMapData.overview_polyline);
+    }
+  }, [routeMapData]);
 
   useEffect(() => {
     if (formData.driver_id && drivers.length > 0) {
@@ -135,15 +148,111 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
   };
 
   const handleReorderStops = (newStops) => {
-    // Update stop numbers to match new order
+    // Update stop numbers and ensure coordinates are preserved as numbers
     const updatedStops = newStops.map((stop, index) => ({
       ...stop,
-      stop_number: index + 1
+      stop_number: index + 1,
+      latitude: typeof stop.latitude === 'number' ? stop.latitude : parseFloat(stop.latitude) || null,
+      longitude: typeof stop.longitude === 'number' ? stop.longitude : parseFloat(stop.longitude) || null
     }));
+    
+    console.log('📍 Reorder: stops with coords:', updatedStops.filter(s => s.latitude && s.longitude).length);
+    
     setFormData({
       ...formData,
       stops: updatedStops
     });
+    setStopsReordered(true); // Flag that stops were reordered
+  };
+
+  // Handle map stops reorder (from RouteResultMap drag & drop)
+  const handleMapStopsReorder = (newStops) => {
+    // Ensure coordinates are preserved as numbers
+    const updatedStops = newStops.map((stop, index) => ({
+      ...stop,
+      stop_number: index + 1,
+      latitude: typeof stop.latitude === 'number' ? stop.latitude : parseFloat(stop.latitude) || null,
+      longitude: typeof stop.longitude === 'number' ? stop.longitude : parseFloat(stop.longitude) || null
+    }));
+    
+    console.log('📍 Map reorder: stops with coords:', updatedStops.filter(s => s.latitude && s.longitude).length);
+    
+    setFormData({
+      ...formData,
+      stops: updatedStops
+    });
+    setStopsReordered(true);
+    toast.info('סדר התחנות עודכן. לחץ "חשב מסלול מחדש" לעדכון קו המסלול');
+  };
+
+  // Recalculate polyline after stops are reordered
+  const recalculatePolyline = async () => {
+    // Validate stops have valid numeric coordinates
+    const validStops = (formData.stops || []).filter(s => {
+      const lat = typeof s.latitude === 'number' ? s.latitude : parseFloat(s.latitude);
+      const lng = typeof s.longitude === 'number' ? s.longitude : parseFloat(s.longitude);
+      const isValid = lat && lng && !isNaN(lat) && !isNaN(lng);
+      if (!isValid) {
+        console.warn('⚠️ Stop missing coords:', s.customer_name, s.branch_name);
+      }
+      return isValid;
+    });
+    
+    console.log(`📍 Recalculate: ${formData.stops?.length || 0} total, ${validStops.length} with valid coords`);
+    
+    if (validStops.length < 2) {
+      toast.error('נדרשות לפחות 2 תחנות עם מיקום לחישוב מסלול');
+      return;
+    }
+
+    setIsRecalculating(true);
+    try {
+      const stopsData = validStops.map(s => ({
+        latitude: typeof s.latitude === 'number' ? s.latitude : parseFloat(s.latitude),
+        longitude: typeof s.longitude === 'number' ? s.longitude : parseFloat(s.longitude)
+      }));
+
+      // Call Edge Function to get new polyline
+      const response = await base44.functions.invoke('getRoutePolyline', {
+        stops: stopsData,
+        vehicle_mode: 'truck'
+      });
+      const data = response?.data || response;
+
+      if (data?.success && data.polyline) {
+        // Update RouteMapData with new polyline
+        if (route?.id) {
+          const mapDataResults = await base44.entities.RouteMapData.filter({ route_id: route.id });
+          if (mapDataResults.length > 0) {
+            await base44.entities.RouteMapData.update(mapDataResults[0].id, {
+              overview_polyline: data.polyline,
+              total_distance: data.total_distance_km,
+              total_duration: data.total_duration_minutes
+            });
+            
+            // Update form data with new totals
+            setFormData(prev => ({
+              ...prev,
+              total_distance: data.total_distance_km,
+              estimated_duration: data.total_duration_minutes
+            }));
+            
+            queryClient.invalidateQueries({ queryKey: ['routeMapData', route.id] });
+            toast.success('קו המסלול חושב מחדש בהצלחה');
+            setStopsReordered(false);
+          } else {
+            toast.error('לא נמצאו נתוני מפה לעדכון');
+          }
+        }
+      } else {
+        toast.error('שגיאה בחישוב המסלול');
+      }
+    } catch (error) {
+      console.error('Recalculate polyline error:', error);
+      toast.error('שגיאה: ' + (error.message || 'נסה שוב'));
+    } finally {
+      setIsRecalculating(false);
+    }
   };
 
   const handleSubmit = (e) => {
@@ -178,12 +287,13 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                   required
                   type="date"
                   value={formData.route_date}
-                  onChange={(e) => handleDateChange(e.target.value)}
+                  onChange={(e) => setFormData({...formData, route_date: e.target.value})}
                 />
-                {isHistoricalDate(formData.route_date) && (
-                  <p className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded">
-                    📋 מצב היסטוריה - המסלול יסומן כ"הושלם"
-                  </p>
+                {isHistoricalDate && (
+                  <div className="flex items-center gap-2 p-2 bg-amber-50 border border-amber-200 rounded-lg text-xs">
+                    <Clock className="w-3 h-3 text-amber-600" />
+                    <span className="text-amber-700">הזנת היסטוריה - סטטוס "הושלם" אוטומטי</span>
+                  </div>
                 )}
               </div>
 
@@ -264,13 +374,39 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
 
             {/* Stops Section */}
             <div className="space-y-3 pt-4 border-t">
-              <div className="flex justify-between items-center">
+              <div className="flex justify-between items-center flex-wrap gap-2">
                 <Label className="text-base font-semibold">תחנות במסלול ({formData.stops?.length || 0})</Label>
-                <Button type="button" variant="outline" size="sm" onClick={() => setIsAddStopModalOpen(true)}>
-                  <Store className="w-4 h-4 ml-1" />
-                  בחר סניפים
-                </Button>
+                <div className="flex gap-2">
+                  {route && stopsReordered && (
+                    <Button 
+                      type="button" 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={recalculatePolyline}
+                      disabled={isRecalculating}
+                      className="bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100"
+                    >
+                      {isRecalculating ? (
+                        <Loader2 className="w-4 h-4 ml-1 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-4 h-4 ml-1" />
+                      )}
+                      חשב מסלול מחדש
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" size="sm" onClick={() => setIsAddStopModalOpen(true)}>
+                    <Store className="w-4 h-4 ml-1" />
+                    בחר סניפים
+                  </Button>
+                </div>
               </div>
+
+              {stopsReordered && route && (
+                <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-sm text-orange-700">
+                  <RefreshCw className="w-4 h-4 inline ml-1" />
+                  סדר התחנות שונה. לחץ על "חשב מסלול מחדש" לעדכון קו המסלול במפה.
+                </div>
+              )}
 
               <AddStopModal 
                 isOpen={isAddStopModalOpen} 
@@ -290,6 +426,39 @@ export default function RouteForm({ route, onClose, drivers = [] }) {
                 גרור את התחנות כדי לשנות את הסדר
               </p>
             </div>
+
+            {/* Map Section */}
+            {route && (formData.stops?.length >= 2) && (
+              <div className="space-y-3 pt-4 border-t">
+                <div className="flex justify-between items-center">
+                  <Label className="text-base font-semibold flex items-center gap-2">
+                    <Map className="w-4 h-4" />
+                    מפת המסלול
+                  </Label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowMap(!showMap)}
+                  >
+                    {showMap ? 'הסתר מפה' : 'הצג מפה'}
+                  </Button>
+                </div>
+                
+                {showMap && (
+                  <div className="rounded-lg overflow-hidden border">
+                    <RouteResultMap
+                      stops={formData.stops || []}
+                      polyline={mapPolyline}
+                      origin={{ address: formData.loading_point }}
+                      onStopsReorder={handleMapStopsReorder}
+                      isEditMode={true}
+                      showInstructions={true}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex gap-3 pt-4">
               <Button type="submit" className="flex-1 bg-green-600 hover:bg-green-700">

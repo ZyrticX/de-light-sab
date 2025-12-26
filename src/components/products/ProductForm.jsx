@@ -85,40 +85,20 @@ export default function ProductForm({ product, onClose }) {
 
               <div className="space-y-2">
                 <Label>יחידת מידה</Label>
-                <div className="flex gap-2">
-                  <Select
-                    value={['ק״ג', 'יחידה', 'ארגז', 'מארז', 'טון', 'ליטר', 'גרם'].includes(formData.unit) ? formData.unit : '__custom__'}
-                    onValueChange={(value) => {
-                      if (value === '__custom__') {
-                        setFormData({...formData, unit: ''});
-                      } else {
-                        setFormData({...formData, unit: value});
-                      }
-                    }}
-                  >
-                    <SelectTrigger className="flex-1">
-                      <SelectValue placeholder="בחר יחידה" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ק״ג">ק״ג</SelectItem>
-                      <SelectItem value="יחידה">יחידה</SelectItem>
-                      <SelectItem value="ארגז">ארגז</SelectItem>
-                      <SelectItem value="מארז">מארז</SelectItem>
-                      <SelectItem value="טון">טון</SelectItem>
-                      <SelectItem value="ליטר">ליטר</SelectItem>
-                      <SelectItem value="גרם">גרם</SelectItem>
-                      <SelectItem value="__custom__">אחר (הזן ידנית)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {(!['ק״ג', 'יחידה', 'ארגז', 'מארז', 'טון', 'ליטר', 'גרם'].includes(formData.unit)) && (
-                    <Input
-                      className="w-28"
-                      placeholder="יחידה מותאמת"
-                      value={formData.unit}
-                      onChange={(e) => setFormData({...formData, unit: e.target.value})}
-                    />
-                  )}
-                </div>
+                <Select
+                  value={formData.unit}
+                  onValueChange={(value) => setFormData({...formData, unit: value})}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ק״ג">ק״ג</SelectItem>
+                    <SelectItem value="יחידה">יחידה</SelectItem>
+                    <SelectItem value="ארגז">ארגז</SelectItem>
+                    <SelectItem value="מארז">מארז</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-2">

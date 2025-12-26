@@ -13,7 +13,10 @@ export default function SmartVRPButton({
   originLocation,
   selectedDate,
   selectedBranches,
-  branchProducts
+  branchBoxQuantities,
+  branchProducts = {},
+  routeType = 'open',
+  vehicleMode = 'truck'
 }) {
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState(null);
@@ -21,20 +24,58 @@ export default function SmartVRPButton({
   const queryClient = useQueryClient();
 
   const optimizeMutation = useMutation({
-    mutationFn: async ({ driver_id, origin_location, selected_date, selected_branches_with_boxes }) => {
-      console.log("🚀 Mutation started with:", { driver_id, origin_location, selected_date, branches_count: selected_branches_with_boxes.length });
-      const response = await base44.functions.invoke('smartRouteOptimizer', {
-        driver_id,
-        origin_location,
-        selected_date,
-        selected_branches_with_boxes
-      });
-      console.log("✅ Response received:", response);
-      return response.data;
+    mutationFn: async ({ driver_id, origin_location, selected_date, selected_branches_with_boxes, route_type, vehicle_mode }) => {
+      console.log("🚀 Mutation started with:", { driver_id, origin_location, selected_date, branches_count: selected_branches_with_boxes.length, route_type, vehicle_mode });
+      
+      try {
+        const response = await base44.functions.invoke('smartRouteOptimizer', {
+          driver_id,
+          origin_location,
+          selected_date,
+          selected_branches_with_boxes,
+          route_type,
+          vehicle_mode
+        });
+        console.log("✅ Response received:", response);
+        
+        // Handle both response.data and direct response
+        const data = response?.data || response;
+        
+        // Check for error in response
+        if (data?.error) {
+          throw new Error(data.details || data.error);
+        }
+        
+        return data;
+      } catch (err) {
+        console.error("❌ Function invoke error:", err);
+        console.error("❌ Error context:", err.context);
+        
+        // Try to extract error details from response
+        let errorMsg = err.message || 'שגיאה לא ידועה';
+        
+        // If it's a FunctionsHttpError, try to get more details
+        if (err.context) {
+          try {
+            const errorBody = await err.context.json();
+            console.error("❌ Error body:", errorBody);
+            errorMsg = errorBody?.details || errorBody?.error || errorMsg;
+          } catch (e) {
+            console.error("Could not parse error body:", e);
+          }
+        }
+        
+        // Check for CORS or network errors
+        if (err.message?.includes('Failed to send') || err.message?.includes('CORS') || err.message?.includes('NetworkError')) {
+          throw new Error('שגיאת תקשורת עם השרת. נסה לרענן את הדף.');
+        }
+        
+        throw new Error(errorMsg);
+      }
     },
     onSuccess: (data) => {
       console.log("✅ onSuccess called with data:", data);
-      if (data.success) {
+      if (data?.success) {
         setResult({
           ...data.summary,
           stops: (data.route?.stops || []).map(s => ({ ...s, _uid: Math.random().toString(36).substr(2, 9) })),
@@ -43,22 +84,36 @@ export default function SmartVRPButton({
         setOpen(true);
         toast.success('המסלול החכם נוצר בהצלחה!');
       } else {
-        const errorMsg = data.details || data.error || 'שגיאה באופטימיזציה';
+        const errorMsg = data?.details || data?.error || 'שגיאה באופטימיזציה';
         console.error('❌ Smart VRP Error Response:', data);
         toast.error('שגיאה: ' + errorMsg, { duration: 10000 });
       }
     },
     onError: (error) => {
       console.error("❌ onError called:", error);
-      const errorDetails = error.response?.data?.details || error.response?.data?.error || error.message;
-      console.error('❌ Smart VRP Error:', error.response?.data || error);
-      toast.error('שגיאה: ' + errorDetails, { duration: 10000 });
+      let errorMessage = 'שגיאה לא ידועה';
+      
+      if (error.response?.data?.details) {
+        errorMessage = error.response.data.details;
+      } else if (error.response?.data?.error) {
+        errorMessage = error.response.data.error;
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      console.error('❌ Smart VRP Error Details:', { 
+        message: errorMessage, 
+        response: error.response?.data,
+        status: error.response?.status 
+      });
+      
+      toast.error('שגיאה: ' + errorMessage, { duration: 10000 });
     }
   });
 
   const handleOptimize = () => {
     console.log("🎯 handleOptimize called");
-    console.log("Props received:", { driverId, originLocation, selectedBranches, branchBoxQuantities });
+    console.log("Props received:", { driverId, originLocation, selectedBranches, branchBoxQuantities, routeType, vehicleMode });
     
     // Validate inputs
     if (!driverId) {
@@ -74,25 +129,25 @@ export default function SmartVRPButton({
       return;
     }
 
-    const selectedBranchesWithBoxes = selectedBranches.map(branchId => {
-      const items = branchProducts?.[branchId] || [];
-      const totalBoxes = items.reduce((sum, item) => sum + (item.quantity || 0), 0);
-      return {
-        branch_id: branchId,
-        boxes_planned: totalBoxes,
-        items: items
-      };
-    });
+    const selectedBranchesWithBoxes = selectedBranches.map(branchId => ({
+      branch_id: branchId,
+      boxes_planned: (branchBoxQuantities && branchBoxQuantities[branchId]) || 0,
+      items: branchProducts[branchId] || []
+    }));
 
     const payload = {
       driver_id: driverId,
       origin_location: originLocation,
       selected_date: selectedDate,
-      selected_branches_with_boxes: selectedBranchesWithBoxes
+      selected_branches_with_boxes: selectedBranchesWithBoxes,
+      route_type: routeType,
+      vehicle_mode: vehicleMode
     };
 
     console.log("🚀 Calling optimizeMutation.mutate with payload:", payload);
-    toast.info('מתחיל אופטימיזציה...');
+    const routeTypeLabel = routeType === 'closed' ? 'סגור' : 'פתוח';
+    const vehicleLabel = vehicleMode === 'truck' ? 'משאית' : 'רכב';
+    toast.info(`מתחיל אופטימיזציה (${routeTypeLabel}, ${vehicleLabel})...`);
     
     try {
       optimizeMutation.mutate(payload);
@@ -116,11 +171,16 @@ export default function SmartVRPButton({
     const targetIndex = Math.min(Math.max(0, parsedOrder - 1), newStops.length);
     newStops.splice(targetIndex, 0, stopToMove);
     
+    // Ensure coordinates are preserved as numbers
     const updatedStops = newStops.map((stop, idx) => ({
       ...stop,
       stop_number: idx + 1,
+      latitude: typeof stop.latitude === 'number' ? stop.latitude : parseFloat(stop.latitude) || null,
+      longitude: typeof stop.longitude === 'number' ? stop.longitude : parseFloat(stop.longitude) || null,
       _uid: stop._uid || Math.random().toString(36).substr(2, 9)
     }));
+
+    console.log('📍 Order change: stops with coords:', updatedStops.filter(s => s.latitude && s.longitude).length);
 
     setResult({
       ...result,
@@ -135,13 +195,29 @@ export default function SmartVRPButton({
       return;
     }
     
+    // Validate stops have valid coordinates
+    const validStops = result.stops.filter(s => {
+      const lat = typeof s.latitude === 'number' ? s.latitude : parseFloat(s.latitude);
+      const lng = typeof s.longitude === 'number' ? s.longitude : parseFloat(s.longitude);
+      const isValid = lat && lng && !isNaN(lat) && !isNaN(lng);
+      if (!isValid) {
+        console.warn('⚠️ Stop missing coords:', s.customer_name, s.branch_name);
+      }
+      return isValid;
+    });
+    
+    if (validStops.length < 2) {
+      toast.error('אין מספיק תחנות עם קואורדינטות תקינות');
+      return;
+    }
+    
     setIsRecalculating(true);
-    console.log('🔄 Recalculating route with stops:', result.stops.length);
+    console.log(`🔄 Recalculating route: ${result.stops.length} total, ${validStops.length} with valid coords`);
     
     try {
-      const stopsData = result.stops.map(s => ({ 
-        latitude: s.latitude, 
-        longitude: s.longitude 
+      const stopsData = validStops.map(s => ({ 
+        latitude: typeof s.latitude === 'number' ? s.latitude : parseFloat(s.latitude), 
+        longitude: typeof s.longitude === 'number' ? s.longitude : parseFloat(s.longitude)
       }));
       
       console.log('📍 Sending stops to getRoutePolyline:', stopsData);
@@ -155,9 +231,14 @@ export default function SmartVRPButton({
       if (stopsData.length <= 25) {
         // Single request
         const response = await base44.functions.invoke('getRoutePolyline', {
-          stops: stopsData
+          stops: stopsData,
+          vehicle_mode: vehicleMode
         });
         const responseData = response?.data || response;
+        
+        if (responseData?.error) {
+          throw new Error(responseData.details || responseData.error);
+        }
         
         if (responseData && responseData.success) {
           combinedPolyline = responseData.polyline || '';
@@ -175,9 +256,14 @@ export default function SmartVRPButton({
           if (chunk.length < 2) break;
 
           const response = await base44.functions.invoke('getRoutePolyline', {
-            stops: chunk
+            stops: chunk,
+            vehicle_mode: vehicleMode
           });
           const responseData = response?.data || response;
+          
+          if (responseData?.error) {
+            throw new Error(responseData.details || responseData.error);
+          }
           
           if (responseData?.polyline) {
             combinedPolyline += responseData.polyline;
@@ -197,7 +283,11 @@ export default function SmartVRPButton({
       toast.success('המסלול חושב מחדש בהצלחה');
     } catch (error) {
       console.error('❌ Recalculate error:', error);
-      toast.error('שגיאה בתקשורת: ' + (error.message || 'Unknown error'));
+      let errorMsg = error.message || 'שגיאה לא ידועה';
+      if (errorMsg.includes('Failed to send') || errorMsg.includes('CORS')) {
+        errorMsg = 'שגיאת תקשורת עם השרת. נסה לרענן את הדף.';
+      }
+      toast.error('שגיאה: ' + errorMsg, { duration: 8000 });
     } finally {
       setIsRecalculating(false);
     }

@@ -2,8 +2,8 @@ import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { GripVertical, Trash2, MapPin, Package, CheckCircle, ShoppingBag } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { GripVertical, Trash2, MapPin, Package, CheckCircle } from 'lucide-react';
 
 export default function DraggableStopsList({ stops, onReorder, onUpdateStop, onRemoveStop }) {
   const handleDragEnd = (result) => {
@@ -22,27 +22,6 @@ export default function DraggableStopsList({ stops, onReorder, onUpdateStop, onR
     onReorder(updatedItems);
   };
 
-  // Handle item quantity change
-  const handleItemQuantityChange = (stopIndex, itemIndex, field, value) => {
-    const stop = stops[stopIndex];
-    if (!stop.items) return;
-    
-    const updatedItems = stop.items.map((item, idx) => {
-      if (idx === itemIndex) {
-        return { ...item, [field]: parseInt(value) || 0 };
-      }
-      return item;
-    });
-    
-    // Calculate total boxes
-    const totalPlanned = updatedItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
-    const totalDelivered = updatedItems.reduce((sum, item) => sum + (item.delivered || 0), 0);
-    
-    onUpdateStop(stopIndex, 'items', updatedItems);
-    onUpdateStop(stopIndex, 'boxes_planned', totalPlanned);
-    onUpdateStop(stopIndex, 'boxes_delivered', totalDelivered);
-  };
-
   return (
     <DragDropContext onDragEnd={handleDragEnd}>
       <Droppable droppableId="stops">
@@ -57,8 +36,6 @@ export default function DraggableStopsList({ stops, onReorder, onUpdateStop, onR
             {stops.map((stop, index) => {
               // Create unique ID based on stop data, not just index
               const stopUniqueId = stop._uid || stop.branch_id || `${stop.customer_name}-${stop.branch_name}-${index}`;
-              const hasItems = stop.items && stop.items.length > 0;
-              
               return (
               <Draggable key={stopUniqueId} draggableId={stopUniqueId} index={index}>
                 {(provided, snapshot) => (
@@ -110,83 +87,48 @@ export default function DraggableStopsList({ stops, onReorder, onUpdateStop, onR
                               <span>{stop.address}</span>
                             </div>
 
-                            {/* Products Table */}
-                            {hasItems ? (
-                              <div className="border rounded-lg overflow-hidden bg-slate-50/50">
-                                <table className="w-full text-sm">
-                                  <thead className="bg-slate-100">
-                                    <tr>
-                                      <th className="text-right px-2 py-1 font-medium text-slate-600">מוצר</th>
-                                      <th className="text-center px-2 py-1 font-medium text-slate-600 w-20">מתוכנן</th>
-                                      <th className="text-center px-2 py-1 font-medium text-slate-600 w-20">חולק</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody>
-                                    {stop.items.map((item, itemIdx) => (
-                                      <tr key={item.product_id || itemIdx} className="border-t border-slate-100">
-                                        <td className="px-2 py-1">
-                                          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
-                                            {item.product_name}
-                                          </Badge>
-                                        </td>
-                                        <td className="px-2 py-1">
-                                          <Input
-                                            type="number"
-                                            min="0"
-                                            className="h-7 w-16 text-center text-sm mx-auto"
-                                            value={item.quantity || ''}
-                                            onChange={(e) => handleItemQuantityChange(index, itemIdx, 'quantity', e.target.value)}
-                                          />
-                                        </td>
-                                        <td className="px-2 py-1">
-                                          <Input
-                                            type="number"
-                                            min="0"
-                                            className="h-7 w-16 text-center text-sm mx-auto"
-                                            value={item.delivered || ''}
-                                            onChange={(e) => handleItemQuantityChange(index, itemIdx, 'delivered', e.target.value)}
-                                          />
-                                        </td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                  <tfoot className="bg-slate-100 border-t border-slate-200">
-                                    <tr>
-                                      <td className="px-2 py-1 font-medium text-slate-700">סה"כ</td>
-                                      <td className="text-center px-2 py-1 font-bold text-blue-700">
-                                        {stop.items.reduce((sum, item) => sum + (item.quantity || 0), 0)}
-                                      </td>
-                                      <td className="text-center px-2 py-1 font-bold text-green-700">
-                                        {stop.items.reduce((sum, item) => sum + (item.delivered || 0), 0)}
-                                      </td>
-                                    </tr>
-                                  </tfoot>
-                                </table>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="flex items-center gap-2">
+                                <Package className="w-4 h-4 text-orange-500" />
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  placeholder="קרטונים מתוכננים"
+                                  value={stop.boxes_planned || ''}
+                                  onChange={(e) => onUpdateStop(index, 'boxes_planned', parseInt(e.target.value) || 0)}
+                                  className="h-8 text-sm"
+                                />
                               </div>
-                            ) : (
-                              // Fallback for stops without items - show simple inputs
-                              <div className="grid grid-cols-2 gap-2">
-                                <div className="flex items-center gap-2">
-                                  <Package className="w-4 h-4 text-orange-500" />
-                                  <Input
-                                    type="number"
-                                    min="0"
-                                    placeholder="קרטונים מתוכננים"
-                                    value={stop.boxes_planned || ''}
-                                    onChange={(e) => onUpdateStop(index, 'boxes_planned', parseInt(e.target.value) || 0)}
-                                    className="h-8 text-sm"
-                                  />
+                              <div className="flex items-center gap-2">
+                                <CheckCircle className="w-4 h-4 text-green-500" />
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  placeholder="קרטונים חולקו"
+                                  value={stop.boxes_delivered || ''}
+                                  onChange={(e) => onUpdateStop(index, 'boxes_delivered', parseInt(e.target.value) || 0)}
+                                  className="h-8 text-sm"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Product Items Display */}
+                            {stop.items && stop.items.length > 0 && (
+                              <div className="mt-2 pt-2 border-t border-gray-100">
+                                <div className="flex items-center gap-1 text-xs text-gray-500 mb-1.5">
+                                  <ShoppingBag className="w-3 h-3" />
+                                  <span>פירוט מוצרים:</span>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                  <CheckCircle className="w-4 h-4 text-green-500" />
-                                  <Input
-                                    type="number"
-                                    min="0"
-                                    placeholder="קרטונים חולקו"
-                                    value={stop.boxes_delivered || ''}
-                                    onChange={(e) => onUpdateStop(index, 'boxes_delivered', parseInt(e.target.value) || 0)}
-                                    className="h-8 text-sm"
-                                  />
+                                <div className="flex flex-wrap gap-1">
+                                  {stop.items.map((item, itemIdx) => (
+                                    <Badge 
+                                      key={itemIdx} 
+                                      variant="outline" 
+                                      className="text-xs bg-purple-50 text-purple-700 border-purple-200"
+                                    >
+                                      {item.product_name}: {item.quantity}
+                                    </Badge>
+                                  ))}
                                 </div>
                               </div>
                             )}

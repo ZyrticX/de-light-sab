@@ -12,6 +12,7 @@ import LoadingPoints from './pages/LoadingPoints';
 import DriverPayments from './pages/DriverPayments';
 import OrderSubmission from './pages/OrderSubmission';
 import PriceClosings from './pages/PriceClosings';
+import AdminSettings from './pages/AdminSettings';
 import Auth from './pages/Auth';
 import __Layout from './Layout.jsx';
 
@@ -31,6 +32,7 @@ export const PAGES = {
     "DriverPayments": DriverPayments,
     "OrderSubmission": OrderSubmission,
     "PriceClosings": PriceClosings,
+    "AdminSettings": AdminSettings,
     "Auth": Auth,
 }
 

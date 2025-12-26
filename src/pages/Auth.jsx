@@ -31,7 +31,6 @@ const Auth = () => {
         title: 'שגיאה',
         description: 'נא למלא את כל השדות',
         variant: 'destructive',
-        duration: 3000,
       });
       return;
     }
@@ -57,18 +56,21 @@ const Auth = () => {
           title: 'שגיאה בהתחברות',
           description: errorMessage,
           variant: 'destructive',
-          duration: 3000,
         });
         return;
       }
 
+      toast({
+        title: 'התחברת בהצלחה',
+        description: 'ברוך הבא למערכת',
+      });
+      
       navigate('/');
     } catch (error) {
       toast({
         title: 'שגיאה',
         description: 'אירעה שגיאה בהתחברות. נסה שוב מאוחר יותר.',
         variant: 'destructive',
-        duration: 3000,
       });
     } finally {
       setIsLoading(false);

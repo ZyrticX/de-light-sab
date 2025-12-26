@@ -4,14 +4,13 @@ import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Card, CardContent } from '@/components/ui/card';
-import { Navigation, Loader2, RefreshCw, Save, MapPin } from 'lucide-react';
+import { Navigation, Loader2, RefreshCw, Save } from 'lucide-react';
 import { toast } from 'sonner';
-import VisualRouteSummary from './VisualRouteSummary';
-import EditableRouteMap from './EditableRouteMap';
+import RouteResultMap from './RouteResultMap';
 
-// Haversine formula to calculate distance between two coordinates
+// Haversine formula to calculate distance between two coordinates (in km)
 const haversineDistance = (lat1, lon1, lat2, lon2) => {
-  const R = 6371; // Earth's radius in km
+  const R = 6371;
   const dLat = (lat2 - lat1) * Math.PI / 180;
   const dLon = (lon2 - lon1) * Math.PI / 180;
   const a = 
@@ -22,15 +21,15 @@ const haversineDistance = (lat1, lon1, lat2, lon2) => {
   return R * c;
 };
 
-// Nearest Neighbor algorithm
-const nearestNeighborOptimize = (origin, stops) => {
+// Nearest Neighbor algorithm - sorts stops by proximity
+const nearestNeighborSort = (originLat, originLon, stops) => {
   if (!stops || stops.length === 0) return [];
   if (stops.length === 1) return [{ ...stops[0], stop_number: 1 }];
 
   const result = [];
   const unvisited = [...stops];
-  let currentLat = origin.latitude;
-  let currentLon = origin.longitude;
+  let currentLat = originLat;
+  let currentLon = originLon;
 
   while (unvisited.length > 0) {
     let nearestIndex = 0;
@@ -40,11 +39,7 @@ const nearestNeighborOptimize = (origin, stops) => {
       const stop = unvisited[i];
       if (!stop.latitude || !stop.longitude) continue;
       
-      const distance = haversineDistance(
-        currentLat, currentLon,
-        stop.latitude, stop.longitude
-      );
-
+      const distance = haversineDistance(currentLat, currentLon, stop.latitude, stop.longitude);
       if (distance < nearestDistance) {
         nearestDistance = distance;
         nearestIndex = i;
@@ -55,7 +50,6 @@ const nearestNeighborOptimize = (origin, stops) => {
     result.push({
       ...nearest,
       stop_number: result.length + 1,
-      distance_km: nearestDistance.toFixed(1),
       _uid: Math.random().toString(36).substr(2, 9)
     });
 
@@ -71,10 +65,13 @@ export default function NearestNeighborOptimizer({
   originLocation,
   selectedDate,
   selectedBranches,
-  branchProducts,
+  branchBoxQuantities,
+  branchProducts = {},
   allBranches,
   ordersMap,
-  drivers
+  drivers,
+  routeType = 'open',
+  vehicleMode = 'truck'
 }) {
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState(null);
@@ -83,221 +80,298 @@ export default function NearestNeighborOptimizer({
   const queryClient = useQueryClient();
 
   const handleOptimize = async () => {
-    // Validate inputs
-    if (!driverId) {
-      toast.error('יש לבחור נהג');
-      return;
-    }
-    if (!originLocation) {
-      toast.error('יש להזין כתובת התחלה');
-      return;
-    }
-    if (!selectedBranches || selectedBranches.length < 1) {
-      toast.error('יש לבחור לפחות סניף אחד');
-      return;
-    }
+    if (!driverId) { toast.error('יש לבחור נהג'); return; }
+    if (!originLocation) { toast.error('יש להזין כתובת התחלה'); return; }
+    if (!selectedBranches || selectedBranches.length < 1) { toast.error('יש לבחור לפחות סניף אחד'); return; }
 
     setIsOptimizing(true);
-    toast.info('מחשב מסלול אופטימלי...');
+    const routeTypeLabel = routeType === 'closed' ? 'סגור' : 'פתוח';
+    const vehicleLabel = vehicleMode === 'truck' ? 'משאית' : 'רכב';
+    toast.info(`מחשב מסלול (${routeTypeLabel}, ${vehicleLabel})...`);
 
     try {
-      // Get selected branch data
-      const selectedBranchData = selectedBranches.map(branchId => {
+      // Build branch data with stored coordinates
+      const branchData = selectedBranches.map(branchId => {
         const branch = allBranches.find(b => b.id === branchId);
         if (!branch) return null;
-        
-        // Get items from branchProducts or fallback to ordersMap
-        const items = branchProducts[branchId] || ordersMap[branchId]?.items || [];
-        const boxes = items.reduce((sum, item) => sum + (item.quantity || 0), 0);
-        
+        const order = ordersMap[branchId];
+        // Use branchProducts if available, otherwise fall back to order items
+        const items = branchProducts[branchId]?.length > 0 
+          ? branchProducts[branchId] 
+          : (order?.items || []);
         return {
           branch_id: branchId,
           customer_name: branch.customer_name,
           branch_name: branch.branch_name,
           address: `${branch.address}, ${branch.city}`,
           city: branch.city,
-          boxes_planned: boxes,
-          items: items
+          boxes_planned: branchBoxQuantities[branchId] || order?.boxes_ordered || 0,
+          items: items,
+          // Include stored coordinates if available
+          latitude: branch.latitude || null,
+          longitude: branch.longitude || null,
+          hasStoredCoords: !!(branch.latitude && branch.longitude)
         };
       }).filter(Boolean);
 
-      // Geocode branches
-      const geocodeResponse = await base44.functions.invoke('geocodeBranches', {
-        branches: selectedBranchData.map(b => ({
-          id: b.branch_id,
-          address: b.address
-        }))
-      });
+      // Separate branches with and without coordinates
+      const branchesWithCoords = branchData.filter(b => b.hasStoredCoords);
+      const branchesNeedingGeocode = branchData.filter(b => !b.hasStoredCoords);
 
-      const geocodeData = geocodeResponse?.data || geocodeResponse;
-      
-      if (!geocodeData?.success) {
-        throw new Error(geocodeData?.error || 'שגיאה בגאוקודינג');
-      }
+      console.log(`📍 Branches: ${branchesWithCoords.length} with coords, ${branchesNeedingGeocode.length} need geocoding`);
 
-      // Merge geocode results with branch data
-      const stopsWithCoords = selectedBranchData.map(branch => {
-        const geo = geocodeData.results?.find(r => r.id === branch.branch_id);
-        return {
-          ...branch,
-          latitude: geo?.latitude,
-          longitude: geo?.longitude
-        };
-      }).filter(s => s.latitude && s.longitude);
-
-      if (stopsWithCoords.length === 0) {
-        throw new Error('לא נמצאו קואורדינטות לסניפים');
-      }
-
-      // Geocode origin location
-      const originGeoResponse = await base44.functions.invoke('geocodeBranches', {
-        branches: [{ id: 'origin', address: originLocation }]
-      });
-
-      const originGeoData = originGeoResponse?.data || originGeoResponse;
-      const originCoords = originGeoData?.results?.[0];
-
-      if (!originCoords?.latitude || !originCoords?.longitude) {
-        throw new Error('לא ניתן למצוא קואורדינטות לנקודת ההתחלה');
-      }
-
-      // Apply Nearest Neighbor algorithm
-      const optimizedStops = nearestNeighborOptimize(
-        { latitude: originCoords.latitude, longitude: originCoords.longitude },
-        stopsWithCoords
-      );
-
-      // Google Directions API allows max 25 waypoints per request
-      // Split into chunks if needed and combine polylines
-      const MAX_WAYPOINTS = 23; // Leave room for origin/destination in each chunk
-      const allStopsWithOrigin = [
-        { latitude: originCoords.latitude, longitude: originCoords.longitude },
-        ...optimizedStops.map(s => ({ latitude: s.latitude, longitude: s.longitude }))
+      // Only geocode branches that need it + origin
+      const addressesToGeocode = [
+        { id: 'origin', address: originLocation },
+        ...branchesNeedingGeocode.map(b => ({ id: b.branch_id, address: b.address, city: b.city }))
       ];
 
-      let combinedPolyline = '';
-      let totalDistanceKm = 0;
-      let totalDurationMinutes = 0;
-
-      if (allStopsWithOrigin.length <= 25) {
-        // Single request - under the limit
-        const polylineResponse = await base44.functions.invoke('getRoutePolyline', {
-          stops: allStopsWithOrigin
-        });
-        const polylineData = polylineResponse?.data || polylineResponse;
-        combinedPolyline = polylineData?.polyline || '';
-        totalDistanceKm = polylineData?.total_distance_km || 0;
-        totalDurationMinutes = polylineData?.total_duration_minutes || 0;
-      } else {
-        // Split into chunks for routes with more than 25 stops
-        toast.info(`מעבד ${allStopsWithOrigin.length} תחנות בחלקים...`);
-        
-        for (let i = 0; i < allStopsWithOrigin.length - 1; i += MAX_WAYPOINTS) {
-          const chunkEnd = Math.min(i + MAX_WAYPOINTS + 1, allStopsWithOrigin.length);
-          const chunk = allStopsWithOrigin.slice(i, chunkEnd);
+      let geoData = { success: true, results: [] };
+      
+      if (addressesToGeocode.length > 0) {
+        console.log(`📍 Geocoding ${addressesToGeocode.length} addresses...`);
+        try {
+          const geoResponse = await base44.functions.invoke('geocodeBranches', { branches: addressesToGeocode });
+          geoData = geoResponse?.data || geoResponse;
           
-          if (chunk.length < 2) break;
-
-          const polylineResponse = await base44.functions.invoke('getRoutePolyline', {
-            stops: chunk
-          });
-          const polylineData = polylineResponse?.data || polylineResponse;
-          
-          if (polylineData?.polyline) {
-            combinedPolyline += polylineData.polyline;
+          // Check for errors in response
+          if (geoData?.error) {
+            throw new Error(geoData.details || geoData.error);
           }
-          totalDistanceKm += polylineData?.total_distance_km || 0;
-          totalDurationMinutes += polylineData?.total_duration_minutes || 0;
+          
+          if (!geoData?.success) {
+            throw new Error(geoData?.error || 'שגיאה בקבלת מיקומים');
+          }
+        } catch (err) {
+          console.error('❌ Geocoding error:', err);
+          // Check for CORS or network errors
+          if (err.message?.includes('Failed to send') || err.message?.includes('CORS') || err.message?.includes('NetworkError')) {
+            throw new Error('שגיאת תקשורת עם השרת. נסה לרענן את הדף.');
+          }
+          throw err;
         }
       }
 
-      // Calculate totals
-      const totalBoxes = optimizedStops.reduce((sum, s) => sum + (s.boxes_planned || 0), 0);
-      
+      // Get origin coordinates
+      const originGeo = geoData.results?.find(r => r.id === 'origin');
+      if (!originGeo?.latitude || !originGeo?.longitude) {
+        throw new Error('לא ניתן למצוא מיקום נקודת ההתחלה');
+      }
+
+      // Merge coordinates with branch data - use stored coords or geocoded
+      const stopsWithCoords = branchData.map(branch => {
+        // If branch has stored coordinates, use them
+        if (branch.hasStoredCoords) {
+          return { ...branch };
+        }
+        // Otherwise, use geocoded coordinates
+        const geo = geoData.results?.find(r => r.id === branch.branch_id);
+        if (!geo?.latitude || !geo?.longitude) return null;
+        return { ...branch, latitude: geo.latitude, longitude: geo.longitude };
+      }).filter(Boolean);
+
+      if (stopsWithCoords.length === 0) {
+        throw new Error('לא נמצאו מיקומים לסניפים');
+      }
+
+      console.log(`✅ Geocoded ${stopsWithCoords.length} branches`);
+
+      // Sort by nearest neighbor algorithm
+      const sortedStops = nearestNeighborSort(originGeo.latitude, originGeo.longitude, stopsWithCoords);
+
+      // For closed routes, we need to include return to origin in the route calculation
+      // Get driving route from Google
+      const routeResult = await getGoogleRoute(originGeo, sortedStops, routeType === 'closed');
+
+      // Update stops with actual driving data
+      const stopsWithDrivingData = sortedStops.map((stop, idx) => ({
+        ...stop,
+        distance_km: routeResult.legDistances?.[idx] || 0,
+        duration_minutes: routeResult.legDurations?.[idx] || 0
+      }));
+
       setResult({
-        stops: optimizedStops,
-        total_distance_km: Math.round(totalDistanceKm * 10) / 10,
-        total_duration_minutes: Math.round(totalDurationMinutes),
-        total_boxes: totalBoxes,
-        polyline: combinedPolyline,
-        origin: originCoords,
+        origin: { latitude: originGeo.latitude, longitude: originGeo.longitude, address: originLocation },
+        stops: stopsWithDrivingData,
+        polyline: routeResult.polyline,
+        total_distance_km: routeResult.totalDistance,
+        total_duration_minutes: routeResult.totalDuration,
+        total_boxes: stopsWithDrivingData.reduce((sum, s) => sum + (s.boxes_planned || 0), 0),
         _uid: Math.random().toString(36).substr(2, 9)
       });
 
       setOpen(true);
-      toast.success(`מסלול אופטימלי נוצר! ${optimizedStops.length} תחנות`);
+      toast.success(`מסלול נוצר! ${stopsWithDrivingData.length} תחנות, ${routeResult.totalDistance} ק"מ`);
 
     } catch (error) {
-      console.error('Optimization error:', error);
-      toast.error('שגיאה: ' + (error.message || 'נסה שוב'));
+      console.error('❌ Optimization error:', error);
+      let errorMsg = error.message || 'שגיאה לא ידועה';
+      if (errorMsg.includes('Failed to send') || errorMsg.includes('CORS')) {
+        errorMsg = 'שגיאת תקשורת עם השרת. נסה לרענן את הדף.';
+      }
+      toast.error('שגיאה: ' + errorMsg, { duration: 10000 });
     } finally {
       setIsOptimizing(false);
     }
   };
 
-  const handleStopsReorder = (newStops) => {
+  // Get route from Google Directions API
+  // If isClosedRoute is true, adds origin as the final destination (return to start)
+  const getGoogleRoute = async (origin, stops, isClosedRoute = false) => {
+    const waypoints = [
+      { latitude: origin.latitude, longitude: origin.longitude },
+      ...stops.map(s => ({ latitude: s.latitude, longitude: s.longitude }))
+    ];
+    
+    // For closed routes, add origin as the final destination
+    if (isClosedRoute) {
+      waypoints.push({ latitude: origin.latitude, longitude: origin.longitude });
+    }
+
+    // Split into chunks if more than 25 waypoints
+    const MAX_WAYPOINTS = 25;
+    let combinedPolyline = '';
+    let totalDistance = 0;
+    let totalDuration = 0;
+    const legDistances = [];
+    const legDurations = [];
+
+    try {
+      if (waypoints.length <= MAX_WAYPOINTS) {
+        const response = await base44.functions.invoke('getRoutePolyline', { 
+          stops: waypoints,
+          vehicle_mode: vehicleMode
+        });
+        const data = response?.data || response;
+        
+        // Check for errors
+        if (data?.error) {
+          console.warn('⚠️ Route polyline error:', data.error);
+        } else if (data?.success) {
+          combinedPolyline = data.polyline || '';
+          totalDistance = data.total_distance_km || 0;
+          totalDuration = data.total_duration_minutes || 0;
+          
+          // Parse leg data if available
+          if (data.legs) {
+            data.legs.forEach(leg => {
+              legDistances.push(leg.distance_km || 0);
+              legDurations.push(leg.duration_minutes || 0);
+            });
+          }
+        }
+      } else {
+        // Process in chunks
+        for (let i = 0; i < waypoints.length - 1; i += (MAX_WAYPOINTS - 1)) {
+          const chunkEnd = Math.min(i + MAX_WAYPOINTS, waypoints.length);
+          const chunk = waypoints.slice(i, chunkEnd);
+          
+          if (chunk.length < 2) break;
+
+          const response = await base44.functions.invoke('getRoutePolyline', { 
+            stops: chunk,
+            vehicle_mode: vehicleMode
+          });
+          const data = response?.data || response;
+          
+          if (data?.error) {
+            console.warn('⚠️ Route polyline chunk error:', data.error);
+          } else if (data?.polyline) {
+            combinedPolyline += data.polyline;
+            totalDistance += data.total_distance_km || 0;
+            totalDuration += data.total_duration_minutes || 0;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('⚠️ Error fetching route polyline:', err);
+      // Continue without polyline - not critical
+    }
+
+    return {
+      polyline: combinedPolyline,
+      totalDistance: Math.round(totalDistance * 10) / 10,
+      totalDuration: Math.round(totalDuration),
+      legDistances,
+      legDurations
+    };
+  };
+
+  const handleStopsReorder = async (newStops) => {
+    if (!result) return;
+    
+    // Validate and ensure all stops have coordinates
+    const validatedStops = newStops.map((s, i) => {
+      const lat = typeof s.latitude === 'number' ? s.latitude : parseFloat(s.latitude);
+      const lng = typeof s.longitude === 'number' ? s.longitude : parseFloat(s.longitude);
+      
+      if (!lat || !lng || isNaN(lat) || isNaN(lng)) {
+        console.warn(`⚠️ Stop ${i + 1} missing coordinates:`, s.customer_name, s.branch_name);
+      }
+      
+      return { 
+        ...s, 
+        stop_number: i + 1,
+        latitude: lat || s.latitude,
+        longitude: lng || s.longitude
+      };
+    });
+    
+    const stopsWithCoords = validatedStops.filter(s => s.latitude && s.longitude);
+    console.log(`📍 Reorder: ${validatedStops.length} stops, ${stopsWithCoords.length} with valid coords`);
+    
     setResult(prev => ({
       ...prev,
-      stops: newStops.map((s, i) => ({ ...s, stop_number: i + 1 })),
-      polyline: null // Clear polyline to trigger recalculation
+      stops: validatedStops,
+      polyline: null
     }));
   };
 
   const recalculateRoute = async () => {
-    if (!result || !result.stops || result.stops.length < 1) {
+    if (!result?.stops || result.stops.length < 1) {
       toast.error('אין תחנות לחישוב');
+      return;
+    }
+
+    // Validate stops have coordinates
+    const stopsWithCoords = result.stops.filter(s => {
+      const hasCoords = s.latitude && s.longitude && 
+                        typeof s.latitude === 'number' && 
+                        typeof s.longitude === 'number';
+      if (!hasCoords) {
+        console.warn('⚠️ Stop missing coords:', s.customer_name, s.branch_name, 'lat:', s.latitude, 'lng:', s.longitude);
+      }
+      return hasCoords;
+    });
+    
+    console.log(`📍 Recalculate: ${result.stops.length} total stops, ${stopsWithCoords.length} with valid coords`);
+    console.log('📍 Origin:', result.origin);
+    console.log('📍 First 3 stops:', result.stops.slice(0, 3).map(s => ({ 
+      name: s.customer_name, 
+      lat: s.latitude, 
+      lng: s.longitude 
+    })));
+
+    if (stopsWithCoords.length < 1) {
+      toast.error('אין תחנות עם קואורדינטות תקינות');
       return;
     }
 
     setIsRecalculating(true);
     try {
-      const stopsForPolyline = result.origin 
-        ? [{ latitude: result.origin.latitude, longitude: result.origin.longitude }, ...result.stops.map(s => ({ latitude: s.latitude, longitude: s.longitude }))]
-        : result.stops.map(s => ({ latitude: s.latitude, longitude: s.longitude }));
-
-      const MAX_WAYPOINTS = 23;
-      let combinedPolyline = '';
-      let totalDistanceKm = 0;
-      let totalDurationMinutes = 0;
-
-      if (stopsForPolyline.length <= 25) {
-        // Single request
-        const response = await base44.functions.invoke('getRoutePolyline', {
-          stops: stopsForPolyline
-        });
-        const responseData = response?.data || response;
-        combinedPolyline = responseData?.polyline || '';
-        totalDistanceKm = responseData?.total_distance_km || 0;
-        totalDurationMinutes = responseData?.total_duration_minutes || 0;
-      } else {
-        // Split into chunks for routes with more than 25 stops
-        for (let i = 0; i < stopsForPolyline.length - 1; i += MAX_WAYPOINTS) {
-          const chunkEnd = Math.min(i + MAX_WAYPOINTS + 1, stopsForPolyline.length);
-          const chunk = stopsForPolyline.slice(i, chunkEnd);
-          
-          if (chunk.length < 2) break;
-
-          const response = await base44.functions.invoke('getRoutePolyline', {
-            stops: chunk
-          });
-          const responseData = response?.data || response;
-          
-          if (responseData?.polyline) {
-            combinedPolyline += responseData.polyline;
-          }
-          totalDistanceKm += responseData?.total_distance_km || 0;
-          totalDurationMinutes += responseData?.total_duration_minutes || 0;
-        }
-      }
-
+      const routeResult = await getGoogleRoute(result.origin, stopsWithCoords, routeType === 'closed');
+      
+      console.log('📍 Route result:', routeResult.totalDistance, 'km,', routeResult.totalDuration, 'min');
+      
       setResult(prev => ({
         ...prev,
-        polyline: combinedPolyline,
-        total_distance_km: Math.round(totalDistanceKm * 10) / 10,
-        total_duration_minutes: Math.round(totalDurationMinutes),
+        polyline: routeResult.polyline,
+        total_distance_km: routeResult.totalDistance,
+        total_duration_minutes: routeResult.totalDuration,
         _uid: Math.random().toString(36).substr(2, 9)
       }));
-      toast.success('המסלול חושב מחדש');
+      
+      toast.success(`המסלול חושב מחדש: ${routeResult.totalDistance} ק"מ`);
     } catch (error) {
       console.error('Recalculate error:', error);
       toast.error('שגיאה: ' + error.message);
@@ -307,36 +381,73 @@ export default function NearestNeighborOptimizer({
   };
 
   const saveRoute = async () => {
-    if (!result || !result.stops) return;
+    if (!result?.stops) return;
 
     try {
       const driver = drivers?.find(d => d.id === driverId);
+      const routeTypeLabel = routeType === 'closed' ? 'סגור' : 'פתוח';
+      const vehicleLabel = vehicleMode === 'truck' ? 'משאית' : 'רכב';
       
-      const routeData = {
-        route_name: `מסלול ${selectedDate} - ${driver?.name || 'נהג'}`,
+      // Create the Route entity
+      const newRoute = await base44.entities.Route.create({
+        route_name: `מסלול (${routeTypeLabel}, ${vehicleLabel}) ${selectedDate} - ${driver?.name || 'נהג'}`,
         driver_id: driverId,
         driver_name: driver?.name || '',
         route_date: selectedDate,
         status: 'מתוכנן',
-        stops: result.stops,
+        stops: result.stops.map(stop => ({
+          ...stop,
+          items: stop.items || [] // Include items array for product breakdown
+        })),
         total_distance: result.total_distance_km,
         estimated_duration: result.total_duration_minutes,
         boxes_loaded: result.total_boxes,
-        optimization_score: 85,
-        start_location: originLocation
-      };
+        loading_point: originLocation // Use loading_point for consistency with RouteMap.jsx
+      });
 
-      await base44.entities.Route.create(routeData);
+      // Create RouteMapData entity for map display (polyline and stops with coordinates)
+      const mapStops = result.stops
+        .filter(s => s.latitude && s.longitude)
+        .map((s, index) => ({
+          stop_number: s.stop_number || index + 1,
+          latitude: s.latitude,
+          longitude: s.longitude,
+          address: s.address,
+          customer_name: s.customer_name,
+          branch_name: s.branch_name,
+          boxes_planned: s.boxes_planned || 0,
+          distance_km: s.distance_km || 0,
+          duration_minutes: s.duration_minutes || 0
+        }));
+
+      await base44.entities.RouteMapData.create({
+        route_id: newRoute.id,
+        route_name: newRoute.route_name,
+        driver_name: driver?.name || '',
+        route_date: selectedDate,
+        overview_polyline: result.polyline || '',
+        stops: mapStops,
+        center_lat: result.origin.latitude,
+        center_lng: result.origin.longitude,
+        zoom_level: 10,
+        total_distance: result.total_distance_km,
+        total_duration: result.total_duration_minutes,
+        loading_point_lat: result.origin.latitude,
+        loading_point_lng: result.origin.longitude,
+        loading_point_name: originLocation,
+        status: 'completed'
+      });
 
       queryClient.invalidateQueries({ queryKey: ['routes'] });
       queryClient.invalidateQueries({ queryKey: ['routes-for-occupied'] });
+      queryClient.invalidateQueries({ queryKey: ['routeMapData'] });
       
       setResult(null);
       setOpen(false);
-      toast.success('המסלול נשמר בהצלחה!');
+      toast.success('המסלול נשמר!');
     } catch (error) {
       console.error('Save error:', error);
-      toast.error('שגיאה בשמירת המסלול: ' + error.message);
+      toast.error('שגיאה בשמירה: ' + error.message);
     }
   };
 
@@ -348,15 +459,9 @@ export default function NearestNeighborOptimizer({
         className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold shadow-md"
       >
         {isOptimizing ? (
-          <>
-            <Loader2 className="w-5 h-5 ml-2 animate-spin" />
-            מחשב מסלול...
-          </>
+          <><Loader2 className="w-5 h-5 ml-2 animate-spin" />מחשב מסלול...</>
         ) : (
-          <>
-            <Navigation className="w-5 h-5 ml-2" />
-            צור מסלול לנהג
-          </>
+          <><Navigation className="w-5 h-5 ml-2" />חשב מסלול אופטימלי</>
         )}
       </Button>
 
@@ -365,7 +470,7 @@ export default function NearestNeighborOptimizer({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Navigation className="w-5 h-5 text-blue-600" />
-              מסלול אופטימלי - לפי קרבה גיאוגרפית
+              תוצאות מסלול - {result?.stops?.length || 0} תחנות
             </DialogTitle>
           </DialogHeader>
 
@@ -387,19 +492,19 @@ export default function NearestNeighborOptimizer({
                 </Card>
                 <Card className="bg-purple-50">
                   <CardContent className="p-3 text-center">
-                    <p className="text-xs text-purple-600">מרחק</p>
+                    <p className="text-xs text-purple-600">מרחק נסיעה</p>
                     <p className="text-xl font-bold text-purple-700">{result.total_distance_km} ק״מ</p>
                   </CardContent>
                 </Card>
                 <Card className="bg-orange-50">
                   <CardContent className="p-3 text-center">
-                    <p className="text-xs text-orange-600">זמן משוער</p>
+                    <p className="text-xs text-orange-600">זמן נסיעה</p>
                     <p className="text-xl font-bold text-orange-700">{result.total_duration_minutes} דק׳</p>
                   </CardContent>
                 </Card>
               </div>
 
-              {/* Action buttons */}
+              {/* Actions */}
               <div className="flex gap-2">
                 <Button 
                   size="sm" 
@@ -409,30 +514,47 @@ export default function NearestNeighborOptimizer({
                   className="flex-1"
                 >
                   {isRecalculating ? <Loader2 className="w-4 h-4 animate-spin ml-2" /> : <RefreshCw className="w-4 h-4 ml-2" />}
-                  חשב מסלול מחדש
+                  חשב מחדש
                 </Button>
-                <Button 
-                  size="sm" 
-                  className="flex-1 bg-green-600 hover:bg-green-700"
-                  onClick={saveRoute}
-                >
+                <Button size="sm" className="flex-1 bg-green-600 hover:bg-green-700" onClick={saveRoute}>
                   <Save className="w-4 h-4 ml-2" />
                   שמור מסלול
                 </Button>
               </div>
 
               {/* Map */}
-              <div className="border rounded-lg overflow-hidden">
-                <EditableRouteMap 
-                  stops={result.stops}
-                  onReorder={handleStopsReorder}
-                  autoRefresh={true}
-                />
-              </div>
+              <RouteResultMap 
+                origin={result.origin}
+                stops={result.stops}
+                polyline={result.polyline}
+                onStopsReorder={handleStopsReorder}
+              />
 
-              {/* Route Summary Table */}
-              <div className="border rounded-lg overflow-hidden max-h-[300px] overflow-y-auto">
-                <VisualRouteSummary stops={result.stops} />
+              {/* Stops List */}
+              <div className="border rounded-lg max-h-[250px] overflow-y-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-100 sticky top-0">
+                    <tr>
+                      <th className="p-2 text-center">#</th>
+                      <th className="p-2 text-right">לקוח / סניף</th>
+                      <th className="p-2 text-right">כתובת</th>
+                      <th className="p-2 text-center">קרטונים</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.stops.map((stop, idx) => (
+                      <tr key={stop._uid || idx} className="border-t hover:bg-slate-50">
+                        <td className="p-2 text-center font-bold text-blue-600">{idx + 1}</td>
+                        <td className="p-2">
+                          <div className="font-medium">{stop.customer_name}</div>
+                          <div className="text-xs text-gray-500">{stop.branch_name}</div>
+                        </td>
+                        <td className="p-2 text-gray-600">{stop.address}</td>
+                        <td className="p-2 text-center">{stop.boxes_planned || 0}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
@@ -441,4 +563,3 @@ export default function NearestNeighborOptimizer({
     </>
   );
 }
-

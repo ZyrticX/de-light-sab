@@ -1,12 +1,20 @@
 import { useState, useEffect, useRef } from 'react';
 import { Input } from '@/components/ui/input';
-import { MapPin, Loader2 } from 'lucide-react';
+import { MapPin, Loader2, CheckCircle } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 
-export default function AddressAutocomplete({ value, onChange, placeholder = "הקלד כתובת..." }) {
+export default function AddressAutocomplete({ 
+  value, 
+  onChange, 
+  onCoordinatesChange,
+  placeholder = "הקלד כתובת...",
+  showCoordinateStatus = false
+}) {
   const [inputValue, setInputValue] = useState(value || '');
   const [suggestions, setSuggestions] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isFetchingCoords, setIsFetchingCoords] = useState(false);
+  const [hasCoordinates, setHasCoordinates] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const wrapperRef = useRef(null);
   const debounceRef = useRef(null);
@@ -50,10 +58,32 @@ export default function AddressAutocomplete({ value, onChange, placeholder = "ה
     }
   };
 
+  const fetchCoordinates = async (placeId) => {
+    setIsFetchingCoords(true);
+    try {
+      const response = await base44.functions.invoke('addressAutocomplete', {
+        place_id: placeId,
+        fetchCoordinates: true
+      });
+      
+      if (response.data?.success && response.data?.coordinates) {
+        setHasCoordinates(true);
+        return response.data.coordinates;
+      }
+      return null;
+    } catch (error) {
+      console.error('Failed to fetch coordinates:', error);
+      return null;
+    } finally {
+      setIsFetchingCoords(false);
+    }
+  };
+
   const handleInputChange = (e) => {
     const newValue = e.target.value;
     setInputValue(newValue);
     setShowSuggestions(true);
+    setHasCoordinates(false);
 
     // Debounce the search
     if (debounceRef.current) {
@@ -64,11 +94,23 @@ export default function AddressAutocomplete({ value, onChange, placeholder = "ה
     }, 300);
   };
 
-  const handleSelectSuggestion = (suggestion) => {
+  const handleSelectSuggestion = async (suggestion) => {
     setInputValue(suggestion.description);
     onChange(suggestion.description);
     setShowSuggestions(false);
     setSuggestions([]);
+    
+    // Fetch and return coordinates if callback is provided
+    if (onCoordinatesChange && suggestion.place_id) {
+      const coords = await fetchCoordinates(suggestion.place_id);
+      if (coords) {
+        onCoordinatesChange({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          formatted_address: coords.formatted_address || suggestion.description
+        });
+      }
+    }
   };
 
   return (
@@ -84,6 +126,12 @@ export default function AddressAutocomplete({ value, onChange, placeholder = "ה
         />
         {isLoading && (
           <Loader2 className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4 animate-spin" />
+        )}
+        {isFetchingCoords && (
+          <Loader2 className="absolute left-3 top-1/2 transform -translate-y-1/2 text-blue-500 w-4 h-4 animate-spin" />
+        )}
+        {showCoordinateStatus && hasCoordinates && !isFetchingCoords && (
+          <CheckCircle className="absolute left-3 top-1/2 transform -translate-y-1/2 text-green-500 w-4 h-4" />
         )}
       </div>
 

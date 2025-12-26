@@ -5,8 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { X, Plus, Trash2, Search } from 'lucide-react';
+import { X, Plus, Trash2, Search, MapPin, CheckCircle } from 'lucide-react';
 import CityAutocomplete from '../common/CityAutocomplete';
 import AddressAutocomplete from '../common/AddressAutocomplete';
 
@@ -53,14 +54,36 @@ export default function CustomerForm({ customer, onClose }) {
         delivery_zone: 'מרכז',
         contact_person: '',
         phone: '',
-        email: ''
+        email: '',
+        latitude: null,
+        longitude: null,
+        coordinates_source: null
       }]
     });
   };
 
   const updateBranch = (index, field, value) => {
     const newBranches = [...(formData.branches || [])];
-    newBranches[index][field] = value;
+    newBranches[index] = { ...newBranches[index], [field]: value };
+    
+    // If address is being changed manually, clear coordinates
+    if (field === 'address' && !value.includes(',')) {
+      newBranches[index].latitude = null;
+      newBranches[index].longitude = null;
+      newBranches[index].coordinates_source = null;
+    }
+    
+    setFormData({ ...formData, branches: newBranches });
+  };
+
+  const updateBranchCoordinates = (index, coords) => {
+    const newBranches = [...(formData.branches || [])];
+    newBranches[index] = {
+      ...newBranches[index],
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      coordinates_source: 'google_places'
+    };
     setFormData({ ...formData, branches: newBranches });
   };
 
@@ -74,6 +97,13 @@ export default function CustomerForm({ customer, onClose }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     mutation.mutate(formData);
+  };
+
+  // Check if branch has valid coordinates
+  const hasBranchCoordinates = (branch) => {
+    return branch.latitude && branch.longitude && 
+           typeof branch.latitude === 'number' && 
+           typeof branch.longitude === 'number';
   };
 
   return (
@@ -163,8 +193,13 @@ export default function CustomerForm({ customer, onClose }) {
                 <AddressAutocomplete
                   value={formData.address}
                   onChange={(value) => setFormData({...formData, address: value})}
+                  onCoordinatesChange={(coords) => setFormData({
+                    ...formData, 
+                    lat: coords.latitude, 
+                    lng: coords.longitude
+                  })}
                   placeholder="הקלד כתובת מלאה..."
-                  required
+                  showCoordinateStatus={true}
                 />
               </div>
 
@@ -260,7 +295,20 @@ export default function CustomerForm({ customer, onClose }) {
                   <Card key={index} className="bg-gray-50">
                     <CardContent className="p-4 space-y-3">
                       <div className="flex justify-between items-center">
-                        <Label className="font-medium">סניף {index + 1}</Label>
+                        <div className="flex items-center gap-2">
+                          <Label className="font-medium">סניף {index + 1}</Label>
+                          {hasBranchCoordinates(branch) ? (
+                            <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                              <CheckCircle className="w-3 h-3 ml-1" />
+                              קואורדינטות
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
+                              <MapPin className="w-3 h-3 ml-1" />
+                              חסרות קואורדינטות
+                            </Badge>
+                          )}
+                        </div>
                         <Button
                           type="button"
                           variant="ghost"
@@ -290,11 +338,20 @@ export default function CustomerForm({ customer, onClose }) {
                         </div>
 
                         <div className="space-y-2 md:col-span-2">
-                          <Label className="text-sm">כתובת</Label>
+                          <Label className="text-sm flex items-center gap-2">
+                            כתובת
+                            {hasBranchCoordinates(branch) && (
+                              <span className="text-xs text-green-600">
+                                ({branch.latitude?.toFixed(4)}, {branch.longitude?.toFixed(4)})
+                              </span>
+                            )}
+                          </Label>
                           <AddressAutocomplete
                             value={branch.address}
                             onChange={(value) => updateBranch(index, 'address', value)}
+                            onCoordinatesChange={(coords) => updateBranchCoordinates(index, coords)}
                             placeholder="הקלד כתובת מלאה..."
+                            showCoordinateStatus={true}
                           />
                         </div>
 

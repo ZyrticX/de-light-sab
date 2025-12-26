@@ -246,6 +246,7 @@ export default function PaymentModal({ purchase, onClose }) {
                     <Label className="text-xs">סכום</Label>
                     <Input
                       type="number"
+                      step="0.01"
                       placeholder="סכום לתשלום"
                       value={paymentAmount}
                       onChange={(e) => setPaymentAmount(e.target.value)}
@@ -480,7 +481,6 @@ export default function PaymentModal({ purchase, onClose }) {
                 updateMutation.mutate({
                   payment_history: paymentHistory,
                   amount_paid: newAmountPaid,
-                  remaining_debt: newRemainingDebt,
                   payment_status: newStatus
                 });
                 onClose();

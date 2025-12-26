@@ -4,25 +4,25 @@ import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-  MapPin, Truck, Clock, Route as RouteIcon, Zap,
-  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2, GripVertical
+import { 
+  MapPin, Truck, Clock, Route as RouteIcon, Zap, 
+  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2
 } from 'lucide-react';
 import { toast } from 'sonner';
-import EditableRouteMap from '../components/routes/EditableRouteMap';
-
+import RouteMap from '../components/routes/RouteMap';
+import RouteResultMap from '../components/routes/RouteResultMap';
+import SmartVRPButton from '../components/routes/SmartVRPButton';
 import NearestNeighborOptimizer from '../components/routes/NearestNeighborOptimizer';
 import ExcelImportModal from '../components/routes/ExcelImportModal';
 import RouteForm from '../components/routes/RouteForm';
 import CityAutocomplete from '../components/common/CityAutocomplete';
+import BranchProductSelector from '../components/routes/BranchProductSelector';
 import { useOccupiedBranches, isBranchOccupied } from '../components/routes/useOccupiedBranches';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Search, List, Package } from 'lucide-react';
-import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import BranchProductSelector from '../components/routes/BranchProductSelector';
 
 export default function RoutePlanning() {
   const [selectedRoute, setSelectedRoute] = useState(null);
@@ -34,26 +34,40 @@ export default function RoutePlanning() {
   const [originLocation, setOriginLocation] = useState('');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedBranches, setSelectedBranches] = useState([]);
-  // branchProducts holds items array per branch: { branchId: [{ product_id, product_name, quantity }] }
-  const [branchProducts, setBranchProducts] = useState({});
+  const [branchBoxQuantities, setBranchBoxQuantities] = useState({});
+  const [branchProducts, setBranchProducts] = useState({}); // { branchId: [{ product_id, product_name, quantity }] }
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('branches');
+  
+  // Route configuration
+  const [routeType, setRouteType] = useState('open'); // "open" or "closed"
+  const [vehicleMode, setVehicleMode] = useState('truck'); // "truck" or "car"
 
-  // Check if selected date is historical (before today)
-  const isHistoricalMode = React.useMemo(() => {
+  // Check if selected date is in the past (historical mode)
+  const isHistoricalDate = React.useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const selected = new Date(selectedDate);
-    selected.setHours(0, 0, 0, 0);
     return selected < today;
   }, [selectedDate]);
 
-  const { occupiedBranches } = useOccupiedBranches(isHistoricalMode ? null : selectedDate);
+  const { occupiedBranches } = useOccupiedBranches();
   const queryClient = useQueryClient();
 
   const { data: routes = [], isLoading } = useQuery({
     queryKey: ['routes'],
     queryFn: () => base44.entities.Route.list('-created_date'),
+  });
+
+  // Fetch RouteMapData for selected route (to get polyline)
+  const { data: selectedRouteMapData } = useQuery({
+    queryKey: ['routeMapData', selectedRoute?.id],
+    queryFn: async () => {
+      if (!selectedRoute?.id) return null;
+      const results = await base44.entities.RouteMapData.filter({ route_id: selectedRoute.id });
+      return results[0] || null;
+    },
+    enabled: !!selectedRoute?.id,
   });
 
   // Keep selectedRoute in sync with routes data
@@ -82,48 +96,18 @@ export default function RoutePlanning() {
     enabled: !!selectedDate
   });
 
-  // Fetch products for selection
-  const { data: products = [] } = useQuery({
-    queryKey: ['products'],
-    queryFn: () => base44.entities.Product.list(),
-  });
-
-  // Get only active products
-  const activeProducts = React.useMemo(() => 
-    products.filter(p => p.is_active !== false), 
-    [products]
-  );
-
-  // Effect to populate products from orders
+  // Effect to populate box quantities from orders
   React.useEffect(() => {
     if (dailyOrders && dailyOrders.length > 0) {
-      const orderProducts = {};
+      const orderQuantities = {};
       dailyOrders.forEach(order => {
-        if (order.branch_id && order.items && Array.isArray(order.items)) {
-          orderProducts[order.branch_id] = order.items.map(item => ({
-            product_id: item.product_id,
-            product_name: item.product_name,
-            quantity: item.quantity || 0
-          }));
+        if (order.branch_id && order.boxes_ordered) {
+          orderQuantities[order.branch_id] = order.boxes_ordered;
         }
       });
-      setBranchProducts(prev => ({ ...prev, ...orderProducts }));
+      setBranchBoxQuantities(prev => ({ ...prev, ...orderQuantities }));
     }
   }, [dailyOrders]);
-
-  // Helper to calculate total boxes from branchProducts
-  const getBranchTotalBoxes = (branchId) => {
-    const items = branchProducts[branchId] || [];
-    return items.reduce((sum, item) => sum + (item.quantity || 0), 0);
-  };
-
-  // Handle product change for a branch
-  const handleBranchProductsChange = (branchId, items) => {
-    setBranchProducts(prev => ({
-      ...prev,
-      [branchId]: items
-    }));
-  };
 
   // Derived Data
   const ordersMap = React.useMemo(() => {
@@ -142,8 +126,12 @@ export default function RoutePlanning() {
       address: branch.address,
       city: branch.city,
       region: branch.region || customer.region || "לא ידוע",
-      // In historical mode, no branch is occupied
-      isOccupied: isHistoricalMode ? false : isBranchOccupied(occupiedBranches, `${customer.id}_${idx}`, customer.name, branch.branch_name)
+      // Include stored coordinates if available
+      latitude: branch.latitude || null,
+      longitude: branch.longitude || null,
+      coordinates_source: branch.coordinates_source || null,
+      // For historical dates, never mark branches as occupied
+      isOccupied: isHistoricalDate ? false : isBranchOccupied(occupiedBranches, `${customer.id}_${idx}`, customer.name, branch.branch_name)
     }))
   ).filter(b => b.address && b.city);
 
@@ -158,7 +146,8 @@ export default function RoutePlanning() {
 
   // Helper Functions
   const toggleBranch = (branchId, isOccupied) => {
-    if (isOccupied) {
+    // For historical dates, ignore occupied status
+    if (isOccupied && !isHistoricalDate) {
       toast.error('סניף זה כבר משויך למסלול פעיל');
       return;
     }
@@ -249,39 +238,6 @@ export default function RoutePlanning() {
     toast.success('נפתח בווצאפ');
   };
 
-  const saveRouteStops = async (routeId, newStops) => {
-    await base44.entities.Route.update(routeId, { stops: newStops });
-
-    const mapDataResults = await base44.entities.RouteMapData.filter({ route_id: routeId });
-    if (mapDataResults[0]) {
-      await base44.entities.RouteMapData.update(mapDataResults[0].id, { stops: newStops });
-    }
-
-    queryClient.invalidateQueries({ queryKey: ['routes'] });
-    queryClient.invalidateQueries({ queryKey: ['routeMapData', routeId] });
-  };
-
-  const handleStopsDragEnd = async (result) => {
-    if (!result.destination) return;
-    if (!selectedRoute?.stops?.length) return;
-
-    const items = Array.from(selectedRoute.stops);
-    const [reorderedItem] = items.splice(result.source.index, 1);
-    items.splice(result.destination.index, 0, reorderedItem);
-
-    const updatedStops = items.map((s, i) => ({ ...s, stop_number: i + 1 }));
-
-    setSelectedRoute(prev => ({ ...prev, stops: updatedStops }));
-
-    try {
-      await saveRouteStops(selectedRoute.id, updatedStops);
-      toast.success('סדר התחנות עודכן');
-    } catch (error) {
-      console.error('Error saving stops reorder:', error);
-      toast.error('שגיאה בעדכון סדר התחנות');
-    }
-  };
-
   const statusColors = {
     'מתוכנן': 'bg-blue-100 text-blue-700',
     'פעיל': 'bg-green-100 text-green-700',
@@ -316,7 +272,7 @@ export default function RoutePlanning() {
           </CardTitle>
         </CardHeader>
         <CardContent className="p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
             <div className="space-y-2">
               <Label>נהג *</Label>
               <Select value={driverId} onValueChange={setDriverId}>
@@ -340,10 +296,10 @@ export default function RoutePlanning() {
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
               />
-              {isHistoricalMode && (
-                <div className="flex items-center gap-1 text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded">
-                  <AlertCircle className="w-3 h-3" />
-                  <span>מצב הזנת היסטוריה - סניפים תפוסים יהיו זמינים</span>
+              {isHistoricalDate && (
+                <div className="flex items-center gap-2 p-2 bg-amber-50 border border-amber-200 rounded-lg text-sm">
+                  <Clock className="w-4 h-4 text-amber-600" />
+                  <span className="text-amber-700 font-medium">מצב הזנת היסטוריה</span>
                 </div>
               )}
             </div>
@@ -355,6 +311,52 @@ export default function RoutePlanning() {
                 onChange={setOriginLocation}
                 placeholder="הקלד עיר התחלה..."
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label>סוג מסלול</Label>
+              <Select value={routeType} onValueChange={setRouteType}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="open">
+                    <div className="flex items-center gap-2">
+                      <Navigation className="w-4 h-4 text-blue-500" />
+                      <span>פתוח (בלי חזרה)</span>
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="closed">
+                    <div className="flex items-center gap-2">
+                      <RouteIcon className="w-4 h-4 text-green-500" />
+                      <span>סגור (חזרה להתחלה)</span>
+                    </div>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>סוג רכב</Label>
+              <Select value={vehicleMode} onValueChange={setVehicleMode}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="truck">
+                    <div className="flex items-center gap-2">
+                      <Truck className="w-4 h-4 text-orange-500" />
+                      <span>משאית</span>
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="car">
+                    <div className="flex items-center gap-2">
+                      <Truck className="w-4 h-4 text-blue-500" />
+                      <span>רכב רגיל</span>
+                    </div>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -406,6 +408,7 @@ export default function RoutePlanning() {
                   size="sm"
                   onClick={() => {
                     setSelectedBranches([]);
+                    setBranchBoxQuantities({});
                     setBranchProducts({});
                   }}
                   className="h-9"
@@ -478,13 +481,25 @@ export default function RoutePlanning() {
                         </div>
                        </div>
                        {selectedBranches.includes(branch.id) && !branch.isOccupied && (
-                         <div className="min-w-48">
-                           <BranchProductSelector
-                             branchId={branch.id}
-                             products={activeProducts}
-                             selectedProducts={branchProducts[branch.id] || []}
-                             onChange={handleBranchProductsChange}
-                           />
+                         <div className="flex items-center gap-1">
+                            <span className="text-xs text-slate-500">קרטונים:</span>
+                            <BranchProductSelector
+                              branchId={branch.id}
+                              branchName={branch.branch_name}
+                              customerName={branch.customer_name}
+                              selectedProducts={branchProducts[branch.id] || []}
+                              existingOrderItems={ordersMap[branch.id]?.items || []}
+                              onProductsChange={(branchId, products, totalBoxes) => {
+                                setBranchProducts(prev => ({
+                                  ...prev,
+                                  [branchId]: products
+                                }));
+                                setBranchBoxQuantities(prev => ({
+                                  ...prev,
+                                  [branchId]: totalBoxes
+                                }));
+                              }}
+                            />
                          </div>
                        )}
                      </div>
@@ -536,10 +551,26 @@ export default function RoutePlanning() {
                 originLocation={originLocation}
                 selectedDate={selectedDate}
                 selectedBranches={selectedBranches}
+                branchBoxQuantities={branchBoxQuantities}
                 branchProducts={branchProducts}
                 allBranches={allBranches}
                 ordersMap={ordersMap}
                 drivers={drivers}
+                routeType={routeType}
+                vehicleMode={vehicleMode}
+              />
+            </div>
+            
+            <div className="flex-1">
+              <SmartVRPButton 
+                driverId={driverId}
+                originLocation={originLocation}
+                selectedDate={selectedDate}
+                selectedBranches={selectedBranches}
+                branchBoxQuantities={branchBoxQuantities}
+                branchProducts={branchProducts}
+                routeType={routeType}
+                vehicleMode={vehicleMode}
               />
             </div>
           </div>
@@ -749,6 +780,7 @@ export default function RoutePlanning() {
           <h2 className="text-xl font-bold">פרטי מסלול</h2>
           {selectedRoute ? (
             <>
+              {/* Interactive Route Map */}
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
@@ -757,21 +789,12 @@ export default function RoutePlanning() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <EditableRouteMap
+                  <RouteResultMap
                     stops={selectedRoute.stops || []}
-                    onReorder={(newStops) => {
-                      setSelectedRoute(prev => ({ ...prev, stops: newStops }));
-                    }}
-                    onSave={async (newStops) => {
-                      try {
-                        await saveRouteStops(selectedRoute.id, newStops);
-                        toast.success('סדר התחנות נשמר בהצלחה');
-                      } catch (error) {
-                        console.error('Error saving stops:', error);
-                        toast.error('שגיאה בשמירת סדר התחנות');
-                      }
-                    }}
-                    routeId={selectedRoute.id}
+                    polyline={selectedRouteMapData?.overview_polyline || ''}
+                    origin={{ address: selectedRoute.loading_point }}
+                    isEditMode={false}
+                    showInstructions={false}
                   />
                 </CardContent>
               </Card>
@@ -781,94 +804,61 @@ export default function RoutePlanning() {
                   <CardTitle>תחנות במסלול</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <DragDropContext onDragEnd={handleStopsDragEnd}>
-                    <Droppable droppableId="route-details-stops">
-                      {(provided, snapshot) => (
-                        <div
-                          ref={provided.innerRef}
-                          {...provided.droppableProps}
-                          className={`space-y-3 ${snapshot.isDraggingOver ? 'bg-blue-50/50 rounded-lg p-2' : ''}`}
-                        >
-                          {(selectedRoute.stops || []).map((stop, index) => {
-                            const StatusIcon = stopStatusIcons[stop.status] || Clock;
-                            const stopNumber = stop.stop_number || index + 1;
-                            const draggableId = String(stop._uid || stop.branch_id || `stop-${index}-${stop.customer_name}`);
-
-                            return (
-                              <Draggable key={draggableId} draggableId={draggableId} index={index}>
-                                {(provided, snapshot) => (
-                                  <div
-                                    ref={provided.innerRef}
-                                    {...provided.draggableProps}
-                                    className={snapshot.isDragging ? 'z-50' : ''}
-                                  >
-                                    <div className={`flex gap-3 p-3 border rounded-lg bg-background ${snapshot.isDragging ? 'shadow-lg ring-2 ring-primary/30' : ''}`}>
-                                      <div className="flex flex-col items-center">
-                                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white ${
-                                          stop.status === 'נמסר' ? 'bg-green-500' :
-                                          stop.status === 'תקלה' ? 'bg-red-500' :
-                                          stop.status === 'בדרך' ? 'bg-blue-500' :
-                                          'bg-gray-400'
-                                        }`}>
-                                          {stopNumber}
-                                        </div>
-                                        {index < (selectedRoute.stops?.length || 0) - 1 && (
-                                          <div className="w-0.5 h-8 bg-gray-300 my-1" />
-                                        )}
-                                      </div>
-
-                                      <div className="flex-1">
-                                        <div className="flex justify-between items-start">
-                                          <div>
-                                            <p className="font-medium">{stop.customer_name}</p>
-                                            {stop.branch_name && (
-                                              <p className="text-sm text-blue-600">{stop.branch_name}</p>
-                                            )}
-                                            <p className="text-sm text-gray-500">{stop.address}</p>
-                                            {stop.boxes_planned > 0 && (
-                                              <p className="text-xs text-gray-500 mt-1">
-                                                📦 {stop.boxes_planned} קרטונים
-                                              </p>
-                                            )}
-                                            {stop.estimated_arrival && (
-                                              <p className="text-xs text-gray-400 mt-1">
-                                                <Clock className="w-3 h-3 inline ml-1" />
-                                                {stop.estimated_arrival}
-                                              </p>
-                                            )}
-                                          </div>
-                                          <div className="flex items-center gap-2">
-                                            <div className="flex items-center gap-1">
-                                              <StatusIcon className={`w-4 h-4 ${
-                                                stop.status === 'נמסר' ? 'text-green-500' :
-                                                stop.status === 'תקלה' ? 'text-red-500' :
-                                                stop.status === 'בדרך' ? 'text-blue-500' :
-                                                'text-gray-400'
-                                              }`} />
-                                              <span className="text-xs">{stop.status}</span>
-                                            </div>
-                                            <div
-                                              {...provided.dragHandleProps}
-                                              className="cursor-grab active:cursor-grabbing p-1 rounded-md hover:bg-muted"
-                                              aria-label="גרור להזזת תחנה"
-                                              title="גרור להזזת תחנה"
-                                            >
-                                              <GripVertical className="w-4 h-4 text-muted-foreground" />
-                                            </div>
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </div>
+                  <div className="space-y-3">
+                    {selectedRoute.stops?.map((stop, index) => {
+                      const StatusIcon = stopStatusIcons[stop.status] || Clock;
+                      const stopNumber = stop.stop_number || index + 1;
+                      const uniqueKey = stop._uid || stop.branch_id || `stop-${index}-${stop.customer_name}`;
+                      return (
+                        <div key={uniqueKey} className="flex gap-3 p-3 border rounded-lg">
+                          <div className="flex flex-col items-center">
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white ${
+                              stop.status === 'נמסר' ? 'bg-green-500' :
+                              stop.status === 'תקלה' ? 'bg-red-500' :
+                              stop.status === 'בדרך' ? 'bg-blue-500' :
+                              'bg-gray-400'
+                            }`}>
+                              {stopNumber}
+                            </div>
+                            {index < (selectedRoute.stops?.length || 0) - 1 && (
+                              <div className="w-0.5 h-8 bg-gray-300 my-1" />
+                            )}
+                          </div>
+                          <div className="flex-1">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <p className="font-medium">{stop.customer_name}</p>
+                                {stop.branch_name && (
+                                  <p className="text-sm text-blue-600">{stop.branch_name}</p>
                                 )}
-                              </Draggable>
-                            );
-                          })}
-                          {provided.placeholder}
+                                <p className="text-sm text-gray-500">{stop.address}</p>
+                                {stop.boxes_planned > 0 && (
+                                  <p className="text-xs text-gray-500 mt-1">
+                                    📦 {stop.boxes_planned} קרטונים
+                                  </p>
+                                )}
+                                {stop.estimated_arrival && (
+                                  <p className="text-xs text-gray-400 mt-1">
+                                    <Clock className="w-3 h-3 inline ml-1" />
+                                    {stop.estimated_arrival}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <StatusIcon className={`w-4 h-4 ${
+                                  stop.status === 'נמסר' ? 'text-green-500' :
+                                  stop.status === 'תקלה' ? 'text-red-500' :
+                                  stop.status === 'בדרך' ? 'text-blue-500' :
+                                  'text-gray-400'
+                                }`} />
+                                <span className="text-xs">{stop.status}</span>
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                      )}
-                    </Droppable>
-                  </DragDropContext>
+                      );
+                    })}
+                  </div>
                 </CardContent>
               </Card>
             </>
