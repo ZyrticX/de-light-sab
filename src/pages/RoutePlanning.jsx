@@ -4,9 +4,9 @@ import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { 
-  MapPin, Truck, Clock, Route as RouteIcon, Zap, 
-  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2
+import {
+  MapPin, Truck, Clock, Route as RouteIcon, Zap,
+  ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2, GripVertical
 } from 'lucide-react';
 import { toast } from 'sonner';
 import EditableRouteMap from '../components/routes/EditableRouteMap';
@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Search, List, Package } from 'lucide-react';
+import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import BranchProductSelector from '../components/routes/BranchProductSelector';
 
 export default function RoutePlanning() {
@@ -246,6 +247,39 @@ export default function RoutePlanning() {
     const whatsappUrl = `https://wa.me/972${phone}?text=${encodeURIComponent(message)}`;
     window.open(whatsappUrl, '_blank');
     toast.success('נפתח בווצאפ');
+  };
+
+  const saveRouteStops = async (routeId, newStops) => {
+    await base44.entities.Route.update(routeId, { stops: newStops });
+
+    const mapDataResults = await base44.entities.RouteMapData.filter({ route_id: routeId });
+    if (mapDataResults[0]) {
+      await base44.entities.RouteMapData.update(mapDataResults[0].id, { stops: newStops });
+    }
+
+    queryClient.invalidateQueries({ queryKey: ['routes'] });
+    queryClient.invalidateQueries({ queryKey: ['routeMapData', routeId] });
+  };
+
+  const handleStopsDragEnd = async (result) => {
+    if (!result.destination) return;
+    if (!selectedRoute?.stops?.length) return;
+
+    const items = Array.from(selectedRoute.stops);
+    const [reorderedItem] = items.splice(result.source.index, 1);
+    items.splice(result.destination.index, 0, reorderedItem);
+
+    const updatedStops = items.map((s, i) => ({ ...s, stop_number: i + 1 }));
+
+    setSelectedRoute(prev => ({ ...prev, stops: updatedStops }));
+
+    try {
+      await saveRouteStops(selectedRoute.id, updatedStops);
+      toast.success('סדר התחנות עודכן');
+    } catch (error) {
+      console.error('Error saving stops reorder:', error);
+      toast.error('שגיאה בעדכון סדר התחנות');
+    }
   };
 
   const statusColors = {
@@ -730,17 +764,7 @@ export default function RoutePlanning() {
                     }}
                     onSave={async (newStops) => {
                       try {
-                        await base44.entities.Route.update(selectedRoute.id, {
-                          stops: newStops
-                        });
-                        // Update route map data as well
-                        const mapDataResults = await base44.entities.RouteMapData.filter({ route_id: selectedRoute.id });
-                        if (mapDataResults[0]) {
-                          await base44.entities.RouteMapData.update(mapDataResults[0].id, {
-                            stops: newStops
-                          });
-                        }
-                        queryClient.invalidateQueries({ queryKey: ['routes'] });
+                        await saveRouteStops(selectedRoute.id, newStops);
                         toast.success('סדר התחנות נשמר בהצלחה');
                       } catch (error) {
                         console.error('Error saving stops:', error);
@@ -757,61 +781,94 @@ export default function RoutePlanning() {
                   <CardTitle>תחנות במסלול</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-3">
-                    {selectedRoute.stops?.map((stop, index) => {
-                      const StatusIcon = stopStatusIcons[stop.status] || Clock;
-                      const stopNumber = stop.stop_number || index + 1;
-                      const uniqueKey = stop._uid || stop.branch_id || `stop-${index}-${stop.customer_name}`;
-                      return (
-                        <div key={uniqueKey} className="flex gap-3 p-3 border rounded-lg">
-                          <div className="flex flex-col items-center">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white ${
-                              stop.status === 'נמסר' ? 'bg-green-500' :
-                              stop.status === 'תקלה' ? 'bg-red-500' :
-                              stop.status === 'בדרך' ? 'bg-blue-500' :
-                              'bg-gray-400'
-                            }`}>
-                              {stopNumber}
-                            </div>
-                            {index < (selectedRoute.stops?.length || 0) - 1 && (
-                              <div className="w-0.5 h-8 bg-gray-300 my-1" />
-                            )}
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex justify-between items-start">
-                              <div>
-                                <p className="font-medium">{stop.customer_name}</p>
-                                {stop.branch_name && (
-                                  <p className="text-sm text-blue-600">{stop.branch_name}</p>
+                  <DragDropContext onDragEnd={handleStopsDragEnd}>
+                    <Droppable droppableId="route-details-stops">
+                      {(provided, snapshot) => (
+                        <div
+                          ref={provided.innerRef}
+                          {...provided.droppableProps}
+                          className={`space-y-3 ${snapshot.isDraggingOver ? 'bg-blue-50/50 rounded-lg p-2' : ''}`}
+                        >
+                          {(selectedRoute.stops || []).map((stop, index) => {
+                            const StatusIcon = stopStatusIcons[stop.status] || Clock;
+                            const stopNumber = stop.stop_number || index + 1;
+                            const draggableId = String(stop._uid || stop.branch_id || `stop-${index}-${stop.customer_name}`);
+
+                            return (
+                              <Draggable key={draggableId} draggableId={draggableId} index={index}>
+                                {(provided, snapshot) => (
+                                  <div
+                                    ref={provided.innerRef}
+                                    {...provided.draggableProps}
+                                    className={snapshot.isDragging ? 'z-50' : ''}
+                                  >
+                                    <div className={`flex gap-3 p-3 border rounded-lg bg-background ${snapshot.isDragging ? 'shadow-lg ring-2 ring-primary/30' : ''}`}>
+                                      <div className="flex flex-col items-center">
+                                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white ${
+                                          stop.status === 'נמסר' ? 'bg-green-500' :
+                                          stop.status === 'תקלה' ? 'bg-red-500' :
+                                          stop.status === 'בדרך' ? 'bg-blue-500' :
+                                          'bg-gray-400'
+                                        }`}>
+                                          {stopNumber}
+                                        </div>
+                                        {index < (selectedRoute.stops?.length || 0) - 1 && (
+                                          <div className="w-0.5 h-8 bg-gray-300 my-1" />
+                                        )}
+                                      </div>
+
+                                      <div className="flex-1">
+                                        <div className="flex justify-between items-start">
+                                          <div>
+                                            <p className="font-medium">{stop.customer_name}</p>
+                                            {stop.branch_name && (
+                                              <p className="text-sm text-blue-600">{stop.branch_name}</p>
+                                            )}
+                                            <p className="text-sm text-gray-500">{stop.address}</p>
+                                            {stop.boxes_planned > 0 && (
+                                              <p className="text-xs text-gray-500 mt-1">
+                                                📦 {stop.boxes_planned} קרטונים
+                                              </p>
+                                            )}
+                                            {stop.estimated_arrival && (
+                                              <p className="text-xs text-gray-400 mt-1">
+                                                <Clock className="w-3 h-3 inline ml-1" />
+                                                {stop.estimated_arrival}
+                                              </p>
+                                            )}
+                                          </div>
+                                          <div className="flex items-center gap-2">
+                                            <div className="flex items-center gap-1">
+                                              <StatusIcon className={`w-4 h-4 ${
+                                                stop.status === 'נמסר' ? 'text-green-500' :
+                                                stop.status === 'תקלה' ? 'text-red-500' :
+                                                stop.status === 'בדרך' ? 'text-blue-500' :
+                                                'text-gray-400'
+                                              }`} />
+                                              <span className="text-xs">{stop.status}</span>
+                                            </div>
+                                            <div
+                                              {...provided.dragHandleProps}
+                                              className="cursor-grab active:cursor-grabbing p-1 rounded-md hover:bg-muted"
+                                              aria-label="גרור להזזת תחנה"
+                                              title="גרור להזזת תחנה"
+                                            >
+                                              <GripVertical className="w-4 h-4 text-muted-foreground" />
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
                                 )}
-                                <p className="text-sm text-gray-500">{stop.address}</p>
-                                {stop.boxes_planned > 0 && (
-                                  <p className="text-xs text-gray-500 mt-1">
-                                    📦 {stop.boxes_planned} קרטונים
-                                  </p>
-                                )}
-                                {stop.estimated_arrival && (
-                                  <p className="text-xs text-gray-400 mt-1">
-                                    <Clock className="w-3 h-3 inline ml-1" />
-                                    {stop.estimated_arrival}
-                                  </p>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <StatusIcon className={`w-4 h-4 ${
-                                  stop.status === 'נמסר' ? 'text-green-500' :
-                                  stop.status === 'תקלה' ? 'text-red-500' :
-                                  stop.status === 'בדרך' ? 'text-blue-500' :
-                                  'text-gray-400'
-                                }`} />
-                                <span className="text-xs">{stop.status}</span>
-                              </div>
-                            </div>
-                          </div>
+                              </Draggable>
+                            );
+                          })}
+                          {provided.placeholder}
                         </div>
-                      );
-                    })}
-                  </div>
+                      )}
+                    </Droppable>
+                  </DragDropContext>
                 </CardContent>
               </Card>
             </>
