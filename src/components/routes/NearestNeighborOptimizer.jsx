@@ -355,7 +355,7 @@ export default function NearestNeighborOptimizer({
         ) : (
           <>
             <Navigation className="w-5 h-5 ml-2" />
-            אופטימיזציה לפי קרבה (Nearest)
+            צור מסלול לנהג
           </>
         )}
       </Button>
