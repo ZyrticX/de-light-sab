@@ -9,7 +9,7 @@ import {
   ExternalLink, CheckCircle, AlertCircle, Navigation, Edit, Trash2
 } from 'lucide-react';
 import { toast } from 'sonner';
-import RouteMap from '../components/routes/RouteMap';
+import EditableRouteMap from '../components/routes/EditableRouteMap';
 
 import NearestNeighborOptimizer from '../components/routes/NearestNeighborOptimizer';
 import ExcelImportModal from '../components/routes/ExcelImportModal';
@@ -715,7 +715,42 @@ export default function RoutePlanning() {
           <h2 className="text-xl font-bold">פרטי מסלול</h2>
           {selectedRoute ? (
             <>
-              <RouteMap route={selectedRoute} />
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <MapPin className="w-5 h-5 text-blue-600" />
+                    מפת המסלול - {selectedRoute.route_name}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <EditableRouteMap
+                    stops={selectedRoute.stops || []}
+                    onReorder={(newStops) => {
+                      setSelectedRoute(prev => ({ ...prev, stops: newStops }));
+                    }}
+                    onSave={async (newStops) => {
+                      try {
+                        await base44.entities.Route.update(selectedRoute.id, {
+                          stops: newStops
+                        });
+                        // Update route map data as well
+                        const mapDataResults = await base44.entities.RouteMapData.filter({ route_id: selectedRoute.id });
+                        if (mapDataResults[0]) {
+                          await base44.entities.RouteMapData.update(mapDataResults[0].id, {
+                            stops: newStops
+                          });
+                        }
+                        queryClient.invalidateQueries({ queryKey: ['routes'] });
+                        toast.success('סדר התחנות נשמר בהצלחה');
+                      } catch (error) {
+                        console.error('Error saving stops:', error);
+                        toast.error('שגיאה בשמירת סדר התחנות');
+                      }
+                    }}
+                    routeId={selectedRoute.id}
+                  />
+                </CardContent>
+              </Card>
               
               <Card>
                 <CardHeader>
