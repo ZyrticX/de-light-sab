@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import RouteMap from '../components/routes/RouteMap';
-import SmartVRPButton from '../components/routes/SmartVRPButton';
+
 import NearestNeighborOptimizer from '../components/routes/NearestNeighborOptimizer';
 import ExcelImportModal from '../components/routes/ExcelImportModal';
 import RouteForm from '../components/routes/RouteForm';
@@ -506,16 +506,6 @@ export default function RoutePlanning() {
                 allBranches={allBranches}
                 ordersMap={ordersMap}
                 drivers={drivers}
-              />
-            </div>
-            
-            <div className="flex-1">
-              <SmartVRPButton 
-                driverId={driverId}
-                originLocation={originLocation}
-                selectedDate={selectedDate}
-                selectedBranches={selectedBranches}
-                branchProducts={branchProducts}
               />
             </div>
           </div>
