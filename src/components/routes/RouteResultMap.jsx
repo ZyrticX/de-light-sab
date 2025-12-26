@@ -246,29 +246,32 @@ function FitBounds({ bounds, padding = [60, 60] }) {
 }
 
 // Draggable marker component
-function DraggableMarker({ position, icon, children, onDragEnd, index, eventHandlers }) {
+function DraggableMarker({ position, icon, children, onDragEnd, index, eventHandlers, isDraggable = false }) {
   const markerRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  const handlers = useMemo(() => ({
-    ...eventHandlers,
-    dragstart: () => setIsDragging(true),
-    dragend: (e) => {
-      setIsDragging(false);
-      const marker = markerRef.current;
-      if (marker && onDragEnd) {
-        const newPos = marker.getLatLng();
-        onDragEnd(index, newPos);
+  const handlers = useMemo(() => {
+    if (!isDraggable) return eventHandlers || {};
+    return {
+      ...eventHandlers,
+      dragstart: () => setIsDragging(true),
+      dragend: (e) => {
+        setIsDragging(false);
+        const marker = markerRef.current;
+        if (marker && onDragEnd) {
+          const newPos = marker.getLatLng();
+          onDragEnd(index, newPos);
+        }
       }
-    }
-  }), [eventHandlers, onDragEnd, index]);
+    };
+  }, [eventHandlers, onDragEnd, index, isDraggable]);
 
   return (
     <Marker
       ref={markerRef}
       position={position}
       icon={icon}
-      draggable={true}
+      draggable={isDraggable}
       eventHandlers={handlers}
     >
       {children}
@@ -281,7 +284,7 @@ export default function RouteResultMap({
   stops, 
   polyline, 
   onStopsReorder,
-  isEditMode = true,
+  isEditMode = false,
   showInstructions = true 
 }) {
   const [selectedStopIndex, setSelectedStopIndex] = useState(null);
@@ -568,6 +571,7 @@ export default function RouteResultMap({
                 position={[stop.latitude, stop.longitude]}
                 index={index}
                 onDragEnd={handleDragEnd}
+                isDraggable={isEditMode}
                 icon={createStopIcon(index + 1, { isSelected, isLast, isDragging, isSwapTarget })}
                 eventHandlers={{
                   click: () => handleStopClick(index, stop._index),

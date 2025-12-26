@@ -528,6 +528,8 @@ export default function NearestNeighborOptimizer({
                 stops={result.stops}
                 polyline={result.polyline}
                 onStopsReorder={handleStopsReorder}
+                isEditMode={true}
+                showInstructions={true}
               />
 
               {/* Stops List */}
