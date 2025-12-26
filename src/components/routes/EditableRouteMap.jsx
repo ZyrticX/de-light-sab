@@ -109,9 +109,16 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId, au
   const [selectedStopIndex, setSelectedStopIndex] = useState(null);
   const [routePolyline, setRoutePolyline] = useState(null);
   const [loadingPolyline, setLoadingPolyline] = useState(false);
+  const [internalUpdate, setInternalUpdate] = useState(false);
 
   // Track stops changes from parent (e.g., drag & drop reorder)
   useEffect(() => {
+    // Skip if this was an internal update
+    if (internalUpdate) {
+      setInternalUpdate(false);
+      return;
+    }
+    
     const stopsChanged = JSON.stringify(stops) !== JSON.stringify(localStops);
     if (stopsChanged) {
       setLocalStops(stops || []);
@@ -195,6 +202,7 @@ export default function EditableRouteMap({ stops, onReorder, onSave, routeId, au
     [newStops[fromIndex], newStops[toIndex]] = [newStops[toIndex], newStops[fromIndex]];
     const updatedStops = newStops.map((s, i) => ({ ...s, stop_number: i + 1 }));
     
+    setInternalUpdate(true);
     setLocalStops(updatedStops);
     setHasChanges(true);
     setSelectedStopIndex(null);
