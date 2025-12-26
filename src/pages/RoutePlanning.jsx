@@ -11,7 +11,6 @@ import {
 import { toast } from 'sonner';
 import RouteMap from '../components/routes/RouteMap';
 import RouteResultMap from '../components/routes/RouteResultMap';
-import SmartVRPButton from '../components/routes/SmartVRPButton';
 import NearestNeighborOptimizer from '../components/routes/NearestNeighborOptimizer';
 import ExcelImportModal from '../components/routes/ExcelImportModal';
 import RouteForm from '../components/routes/RouteForm';
@@ -544,35 +543,20 @@ export default function RoutePlanning() {
             </div>
           </div>
 
-          <div className="flex gap-4 pt-4 border-t">
-            <div className="flex-1">
-              <NearestNeighborOptimizer
-                driverId={driverId}
-                originLocation={originLocation}
-                selectedDate={selectedDate}
-                selectedBranches={selectedBranches}
-                branchBoxQuantities={branchBoxQuantities}
-                branchProducts={branchProducts}
-                allBranches={allBranches}
-                ordersMap={ordersMap}
-                drivers={drivers}
-                routeType={routeType}
-                vehicleMode={vehicleMode}
-              />
-            </div>
-            
-            <div className="flex-1">
-              <SmartVRPButton 
-                driverId={driverId}
-                originLocation={originLocation}
-                selectedDate={selectedDate}
-                selectedBranches={selectedBranches}
-                branchBoxQuantities={branchBoxQuantities}
-                branchProducts={branchProducts}
-                routeType={routeType}
-                vehicleMode={vehicleMode}
-              />
-            </div>
+          <div className="pt-4 border-t">
+            <NearestNeighborOptimizer
+              driverId={driverId}
+              originLocation={originLocation}
+              selectedDate={selectedDate}
+              selectedBranches={selectedBranches}
+              branchBoxQuantities={branchBoxQuantities}
+              branchProducts={branchProducts}
+              allBranches={allBranches}
+              ordersMap={ordersMap}
+              drivers={drivers}
+              routeType={routeType}
+              vehicleMode={vehicleMode}
+            />
           </div>
         </CardContent>
       </Card>
